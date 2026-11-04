@@ -1,5 +1,6 @@
 """`ion repo ci` : lecture du ci.yml, plans des jobs, exécution et verdict en note git."""
 
+import json
 import shutil
 import subprocess
 from datetime import datetime
@@ -11,6 +12,7 @@ import yaml
 from ion_repo.ci import execution
 from ion_repo.ci.execution import Workspace, run_job
 from ion_repo.ci.jobs import BACK_LANE, DEFAULTS, plan_job
+from ion_repo.ci.progress import Progress
 from ion_repo.ci.verdict import (
     FAILURE_LINE,
     SUCCESS_LINE,
@@ -133,6 +135,15 @@ def test_a_job_stops_at_its_first_failed_step(tmp_path: Path) -> None:
     assert outcome == JobOutcome("demo", is_success=False, failed_step="step 1")
     assert not (tmp_path / "reached").exists()
     assert "$ false" in (tmp_path / "demo.log").read_text()
+
+
+def test_progress_counts_the_steps_skipped_after_a_failure(tmp_path: Path) -> None:
+    progress = Progress(tmp_path / "repo.progress", "0" * 40, total=3)
+    workspace = Workspace(tmp_path, tmp_path, "ion-repo-ci-test", progress)
+    run_job(plan_job(Job("demo", INLINE_KIND, commands=("false", "true", "true"))), workspace)
+    assert json.loads((tmp_path / "repo.progress").read_text())["done"] == 3
+    progress.close()
+    assert not (tmp_path / "repo.progress").exists()
 
 
 def test_verdict_goes_to_origin_and_comes_back(tmp_path: Path) -> None:

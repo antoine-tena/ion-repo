@@ -11,11 +11,13 @@ import os
 import shutil
 import subprocess
 import time
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
 from ion_repo.ci.execution import Workspace, base_env, run_lanes, run_step, say
 from ion_repo.ci.jobs import Plan, Step, plan_job
+from ion_repo.ci.progress import Progress
 from ion_repo.ci.services import is_alive, remove_orphan_containers
 from ion_repo.ci.verdict import (
     LEGACY_SUCCESS_LINE,
@@ -56,8 +58,13 @@ def run_local_ci(
             f"ion repo ci {sha[:SHORT_SHA]}: {len(plans)} jobs replayed, {len(skipped)} not "
             f"replayed"
         )
-        outcomes = _prepare(plans, workspace) or run_lanes(plans, workspace)
+        preparation = _preparation_steps(plans)
+        total = len(preparation) + sum(len(plan.steps) for plan in plans)
+        workspace = replace(workspace, progress=Progress(progress_file(root), sha, total))
+        outcomes = _prepare(preparation, workspace) or run_lanes(plans, workspace)
     finally:
+        if workspace.progress:
+            workspace.progress.close()
         _owner_file(workspace.root).unlink(missing_ok=True)
         if not should_keep:
             _remove_workspace(root, workspace.root)
@@ -94,6 +101,11 @@ def _repo_name(root: Path) -> str:
     return Path(common_dir).parent.name
 
 
+def progress_file(root: Path) -> Path:
+    """Progress of the repo's running `ion repo ci`, read by the status line."""
+    return CACHE_DIR / f"{_repo_name(root)}.progress"
+
+
 def _owner_file(worktree: Path) -> Path:
     """PID of the `ion repo ci` using the worktree, next to it; gone once the run is over."""
     return worktree.with_name(f"{worktree.name}.pid")
@@ -128,18 +140,24 @@ def _remove_workspace(root: Path, worktree: Path) -> None:
     subprocess.run(["git", "worktree", "prune"], cwd=root, capture_output=True, check=False)
 
 
-def _prepare(plans: list[Plan], workspace: Workspace) -> list[JobOutcome]:
-    """Installs the dependencies once for all jobs; a failed outcome, otherwise nothing."""
+def _preparation_steps(plans: list[Plan]) -> list[Step]:
+    """Installs the dependencies once for all jobs."""
     python_dirs = sorted({directory for plan in plans for directory in plan.python_dirs})
     pnpm_dirs = sorted({directory for plan in plans for directory in plan.pnpm_dirs})
     steps = [Step(f"uv sync {path}", "uv sync --locked", path) for path in python_dirs]
     install = f"pnpm install --frozen-lockfile {PNPM_LENIENT_BUILDS}"
     steps += [Step(f"pnpm install {path}", install, path) for path in pnpm_dirs]
+    return steps
+
+
+def _prepare(steps: list[Step], workspace: Workspace) -> list[JobOutcome]:
+    """Runs the preparation steps; a failed outcome, otherwise nothing."""
     env = base_env({})
     log_path = workspace.log_dir / f"{PREPARATION}.log"
     for step in steps:
         if not run_step(step, workspace.root, env, log_path, PREPARATION):
             return [JobOutcome(PREPARATION, is_success=False, failed_step=step.label)]
+        workspace.advance()
     return []
 
 

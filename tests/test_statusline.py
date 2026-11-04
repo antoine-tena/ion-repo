@@ -5,6 +5,7 @@ import importlib.util
 import itertools
 import json
 import math
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -649,3 +650,16 @@ def test_levels_give_each_palette_its_four_colors(
         "to handle": "#f79628",
         "urgent": "#cd3223",
     }
+
+
+def test_the_status_line_shows_the_progress_of_a_running_ci(home: Path) -> None:
+    script = load_script()
+    cache = home / ".cache" / "ion-repo" / "ci"
+    cache.mkdir(parents=True)
+    progress = cache / "annski.progress"
+    progress.write_text(json.dumps({"pid": os.getpid(), "sha": "0", "done": 21, "total": 50}))
+    assert script.ci_progress("/code/annski") == 42
+    progress.write_text(json.dumps({"pid": 2**22 + 1, "sha": "0", "done": 1, "total": 2}))
+    assert script.ci_progress("/code/annski") is None  # its ion repo ci is dead
+    progress.unlink()
+    assert script.ci_progress("/code/annski") is None

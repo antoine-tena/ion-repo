@@ -990,6 +990,18 @@ def plural(n: int, word: str) -> str:
 # ---------------------------------------------------------------------------- collection
 
 
+def ci_progress(main: str) -> int | None:
+    """Percentage of the steps done by the `ion repo ci` running in the repo, None if none runs."""
+    path = os.path.expanduser(f"~/.cache/ion-repo/ci/{os.path.basename(main)}.progress")
+    try:
+        with open(path) as file:
+            data = json.load(file)
+        os.kill(int(data["pid"]), 0)
+        return min(100, 100 * int(data["done"]) // max(1, int(data["total"])))
+    except OSError, ValueError, KeyError, TypeError:
+        return None
+
+
 def opt(main: str, key: str) -> str:
     """A repo setting, set by `git config statusline.<key> …` (`ci false`, `prod-url …`)."""
     return sh("git", "-C", main, "config", "--get", f"statusline.{key}")
@@ -1244,8 +1256,11 @@ def collect_repo(status: Status, cwd: str, top: str) -> str:
 
     # CI of the integration branch: replayed on the machine by `ion repo ci` (`statusline.ci
     # locale`, verdict in the git note refs/notes/ci, ⏳ while its worktree exists), else GitHub
-    # (unless `statusline.ci false`)
-    if opt(main, "ci") == "locale":
+    # (unless `statusline.ci false`). While `ion repo ci` runs in the repo, its progress instead:
+    # steps done over all, from the file it rewrites after each step.
+    if (progress := ci_progress(main)) is not None:
+        status.env.append([Item(f"CI {progress}%")])
+    elif opt(main, "ci") == "locale":
         sha = sh("git", "-C", main, "rev-parse", "-q", "--verify", f"origin/{integ}")
         note = (
             sh("git", "-C", main, "notes", "--ref=ci", "show", sha).split("\n", 1)[0] if sha else ""

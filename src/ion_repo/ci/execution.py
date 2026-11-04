@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ion_repo.ci.jobs import Plan, Step
+from ion_repo.ci.progress import Progress
 from ion_repo.ci.services import running_services
 from ion_repo.ci.verdict import JobOutcome
 
@@ -55,6 +56,11 @@ class Workspace:
     root: Path
     log_dir: Path
     container_prefix: str
+    progress: Progress | None = None
+
+    def advance(self, count: int = 1) -> None:
+        if self.progress:
+            self.progress.advance(count)
 
 
 def say(message: str) -> None:
@@ -114,18 +120,22 @@ def run_job(plan: Plan, workspace: Workspace) -> JobOutcome:
     name = plan.job.name
     log_path = workspace.log_dir / f"{name}.log"
     say(f"[{name}] started (log: {log_path})")
-    failed_step = ""
+    failed_step, counted = "", 0
     try:
         with running_services(plan.services, f"{workspace.container_prefix}-{name}") as urls:
             env = base_env({**plan.env, **urls})
             for step in plan.steps:
+                counted += 1
                 if failed_step and not step.should_always_run:
+                    workspace.advance()
                     continue
                 if not run_step(step, workspace.root, env, log_path, name):
                     failed_step = failed_step or step.label
+                workspace.advance()
     except Exception as error:  # a service that does not start fails the job, not the CI
         _append(log_path, f"\n!! {error}\n")
         failed_step = failed_step or f"services : {error}"
+    workspace.advance(len(plan.steps) - counted)
     say(f"[{name}] {'FAILED at "' + failed_step + '"' if failed_step else 'ok'}")
     if failed_step:
         say(_tail(log_path))
