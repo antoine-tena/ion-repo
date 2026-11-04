@@ -111,6 +111,7 @@ def test_typing_follows_the_charter_when_it_declares_it(
 
 
 def test_a_docs_only_change_runs_the_charter_on_its_files_alone(tmp_path: Path) -> None:
+    (tmp_path / "charter.toml").write_text("")
     stack = Stack(backend="django", frontend="nuxt", has_podman=False)
     (tmp_path / "docs").mkdir()
     (tmp_path / "docs/notes.md").write_text("notes\n")
@@ -129,6 +130,7 @@ def test_a_backend_change_runs_the_backend_checks_not_the_frontend_ones(tmp_path
 
 
 def test_an_npm_front_is_checked_by_npm_and_only_with_its_own_scripts(tmp_path: Path) -> None:
+    (tmp_path / "charter.toml").write_text("")
     stack = Stack(backend="aucun", frontend="vite-react", has_podman=False, frontend_dir=".")
     (tmp_path / "package.json").write_text('{"scripts": {"lint": "eslint ."}}')
     (tmp_path / "package-lock.json").write_text("{}")
@@ -140,6 +142,7 @@ def test_an_npm_front_is_checked_by_npm_and_only_with_its_own_scripts(tmp_path: 
 
 
 def test_a_python_tool_the_repo_lacks_is_skipped_not_spawned(tmp_path: Path) -> None:
+    (tmp_path / "charter.toml").write_text("")
     stack = Stack(backend="django", frontend="aucun", has_podman=False)
     venv_bin = tmp_path / "backend" / ".venv" / "bin"
     venv_bin.mkdir(parents=True)
@@ -1023,3 +1026,9 @@ def test_an_npm_folder_installs_with_npm_and_no_pnpm_lock(tmp_path: Path) -> Non
     # leaving the tree dirty (ion repo update --all then stopped on it).
     (tmp_path / "package-lock.json").write_text("{}\n")
     assert pnpm_install_command(tmp_path) == ["npm", "ci"]
+
+
+def test_a_repo_without_charter_skips_the_charter(tmp_path: Path) -> None:
+    stack = Stack(backend="django", frontend="nuxt", has_podman=False)
+    commands = _check_commands(tmp_path, stack, changed=["README.md"])
+    assert "charter" not in [command.label for command in commands]

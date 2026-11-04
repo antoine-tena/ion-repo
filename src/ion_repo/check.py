@@ -107,6 +107,9 @@ def _check_commands(
     commands: list[Command] = []
     for command in stack.check_commands(with_tests):
         if command.label == "charter":
+            if not (root / "charter.toml").is_file():
+                ui.note("charter: no charter.toml at the root, check skipped")
+                continue
             if changed is not None:
                 files = [path for path in changed if (root / path).is_file()]
                 if files:
