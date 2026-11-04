@@ -32,6 +32,7 @@ import argparse
 import contextlib
 import datetime
 import fcntl
+import glob
 import hashlib
 import json
 import math
@@ -991,15 +992,19 @@ def plural(n: int, word: str) -> str:
 
 
 def ci_progress(main: str) -> int | None:
-    """Percentage of the steps done by the `ion repo ci` running in the repo, None if none runs."""
-    path = os.path.expanduser(f"~/.cache/ion-repo/ci/{os.path.basename(main)}.progress")
-    try:
-        with open(path) as file:
-            data = json.load(file)
-        os.kill(int(data["pid"]), 0)
-        return min(100, 100 * int(data["done"]) // max(1, int(data["total"])))
-    except OSError, ValueError, KeyError, TypeError:
-        return None
+    """Percentage of the steps done by the `ion repo ci` running in the repo (the slowest when
+    several do), None if none runs."""
+    cache = os.path.expanduser("~/.cache/ion-repo/ci")
+    percents = []
+    for path in glob.glob(os.path.join(glob.escape(cache), f"{os.path.basename(main)}-*.progress")):
+        try:
+            with open(path) as file:
+                data = json.load(file)
+            os.kill(int(data["pid"]), 0)
+            percents.append(min(100, 100 * int(data["done"]) // max(1, int(data["total"]))))
+        except OSError, ValueError, KeyError, TypeError:
+            continue
+    return min(percents, default=None)
 
 
 def opt(main: str, key: str) -> str:

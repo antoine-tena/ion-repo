@@ -1,8 +1,9 @@
 """Progress of a running `ion repo ci`, for the status line: steps done over all steps.
 
-One JSON file per repo, `<cache>/<repo>.progress` (`pid`, `sha`, `done`, `total`), rewritten
-atomically after each step and removed at the end; the status line reads it on each refresh and
-ignores it once its PID is dead.
+One JSON file per replayed commit, `<cache>/<repo>-<sha>.progress` (`pid`, `sha`, `done`,
+`total`), rewritten atomically after each step and removed at the end; the status line reads it
+on each refresh, ignores it once its PID is dead, and shows the slowest run when two replay the
+same repo.
 """
 
 import json

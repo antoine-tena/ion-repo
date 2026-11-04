@@ -60,7 +60,7 @@ def run_local_ci(
         )
         preparation = _preparation_steps(plans)
         total = len(preparation) + sum(len(plan.steps) for plan in plans)
-        workspace = replace(workspace, progress=Progress(progress_file(root), sha, total))
+        workspace = replace(workspace, progress=Progress(progress_file(root, sha), sha, total))
         outcomes = _prepare(preparation, workspace) or run_lanes(plans, workspace)
     finally:
         if workspace.progress:
@@ -101,9 +101,9 @@ def _repo_name(root: Path) -> str:
     return Path(common_dir).parent.name
 
 
-def progress_file(root: Path) -> Path:
-    """Progress of the repo's running `ion repo ci`, read by the status line."""
-    return CACHE_DIR / f"{_repo_name(root)}.progress"
+def progress_file(root: Path, sha: str) -> Path:
+    """Progress of the `ion repo ci` replaying `sha`, read by the status line."""
+    return CACHE_DIR / f"{_repo_name(root)}-{sha[:SHORT_SHA]}.progress"
 
 
 def _owner_file(worktree: Path) -> Path:
