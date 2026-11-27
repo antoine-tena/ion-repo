@@ -14,6 +14,7 @@ from ion_repo.adopted_names import HOOKS_FILE
 from ion_repo.config import UserConfig, ensure_system, load_config
 from ion_repo.dev.backing import start_backing_services
 from ion_repo.dev.processes import PNPM_LOCKFILE, pnpm_install_command
+from ion_repo.hook_runner import FALLBACK_RUNNER, PREFERRED_RUNNER, hook_runner
 from ion_repo.shell import KilnError, require_tools, run, step
 from ion_repo.stack import (
     MAVEN_WRAPPER,
@@ -94,7 +95,7 @@ def install_project(root: Path) -> None:
     config = ensure_system(load_config())
     stack = load_stack(root)
     _require_stack_tools(stack, config)
-    _ensure_uv_tool("pre-commit", "pre-commit-uv")
+    _ensure_hook_runner()
     if stack.has_podman:
         _ensure_uv_tool("podman-compose")
     for directory in stack.python_dirs:
@@ -119,7 +120,7 @@ def install_project(root: Path) -> None:
         run(["cargo", "fetch", "--locked"], root / stack.cargo_dir)
         if config.system != "macos" and not _has_webkit():
             ui.note(f"Tauri needs WebKitGTK to build on Linux: {TAURI_LINUX_HINT}")
-    step("git guards (pre-commit) and status line")
+    step("git guards (hooks) and status line")
     install_git_hooks(root)
     apply_statusline_settings(root)
     ensure_trailers(ensure_palette(ensure_statusline(config)))
@@ -128,12 +129,12 @@ def install_project(root: Path) -> None:
 
 
 def install_git_hooks(root: Path) -> None:
-    """pre-commit's hook, only with its configuration: without it, the hook refuses every
-    commit (an adopted repo may have none)."""
+    """The hook of prek (pre-commit when prek is absent), only with its configuration: without
+    it, the hook refuses every commit (an adopted repo may have none)."""
     if not (root / HOOKS_FILE).is_file():
         print(f"no {HOOKS_FILE}: git hooks not installed.")
         return
-    run(["pre-commit", "install"], root)
+    run([hook_runner(), "install"], root)
 
 
 def install_machine() -> None:
@@ -257,6 +258,17 @@ def _require_podman_machine() -> None:
     completed = subprocess.run(["podman", "info"], capture_output=True, check=False)
     if completed.returncode != 0:
         raise KilnError("podman does not answer: podman machine start (or podman machine init)")
+
+
+def _ensure_hook_runner() -> None:
+    """prek as a uv tool (its PyPI wheel, MIT); pre-commit when prek cannot be installed."""
+    if shutil.which(PREFERRED_RUNNER) is not None:
+        return
+    try:
+        _ensure_uv_tool(PREFERRED_RUNNER)
+    except KilnError:
+        ui.note(f"{PREFERRED_RUNNER} not installable here: using {FALLBACK_RUNNER}.")
+        _ensure_uv_tool(FALLBACK_RUNNER, "pre-commit-uv")
 
 
 def _ensure_uv_tool(tool: str, *extras: str) -> None:

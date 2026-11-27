@@ -18,6 +18,7 @@ from packaging.utils import canonicalize_name
 from packaging.version import Version
 
 from ion_repo.dev.processes import node_manager
+from ion_repo.hook_runner import hook_runner
 from ion_repo.shell import KilnError, run, step
 from ion_repo.stack import PNPM_LENIENT_BUILDS, Stack
 
@@ -92,7 +93,7 @@ def update_dependencies(root: Path, stack: Stack, *, allow_major: bool) -> None:
         run(["cargo", "update"], root / stack.cargo_dir)
     if allow_major:
         step("pre-commit hooks")
-        run(["pre-commit", "autoupdate"], root)
+        run([hook_runner(), "autoupdate"], root)
     sync_dependencies(root, stack)
 
 
