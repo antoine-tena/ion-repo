@@ -2,6 +2,7 @@
 # Prepares a new worktree: copies the local files ignored by git (.env, .env.local…) from the
 # main tree, then installs the JavaScript dependencies of each lockfile.
 # Python dependencies are not installed: `uv run` creates the venv on demand.
+# Then warms the mypy and ruff caches from the main tree's (warm-caches.sh).
 # A repo that needs more adds .claude/worktree-setup.sh, run afterwards by /repo:worktree.
 set -euo pipefail
 worktree="$(cd "$1" && pwd)"
@@ -24,4 +25,5 @@ git -C "$worktree" ls-files -- '*pnpm-lock.yaml' '*package-lock.json' | while re
     *package-lock.json) (cd "$dir" && npm ci --prefer-offline) ;;
   esac
 done
+bash "$(dirname "$0")/warm-caches.sh" "$worktree"
 echo "worktree ready: $worktree"
