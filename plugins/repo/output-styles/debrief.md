@@ -41,6 +41,9 @@ Exactly these parts, in this order, and nothing else:
    ID: `<repo>#T-20 · Try Easy!Appointments, the demo the meeting waits for`. Never a point made
    up to reach three; leave the whole part out when nothing follows and the backlog has nothing
    open for the user.
+   A step that can only run after a release (a command on production data, a check on the
+   live site) is never only a To do: it is first written as a ticket titled
+   `Post-release · …` (backlog `how-to.md`), and the To do quotes its ID.
 5. **◆ Blocked:** only what nothing moves without, because Claude cannot do it for the user (a
    login, an interactive command, a restart, a decision), in one line, then the command in a
    single `bash` block when there is one. Work for a session in another repo is given here as the command that opens it with its prompt, written as `/repo:prompt`

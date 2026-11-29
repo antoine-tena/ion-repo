@@ -90,6 +90,12 @@ context: it names the files, so the worker never explores to find them.
   one, says who owns it instead of doing it. **Each member writes only their own login**:
   taking a free ticket, or turning their own first name into their login; never someone else's
   (only the owner hands a ticket over).
+- **Post-release step**: a step that can only run once a release is in production (a command on
+  production data, a check on the live site, an email sent to real users) is always its own
+  ticket, written when the work that needs it is merged, never left only in a debrief or an
+  unticked box. Its title starts with `Post-release ·` (`{{ name }}#T-NN · Post-release · Block
+  two seats on the La Plagne trip`), its Status is `blocked — waiting for release <name>`, and
+  it names the exact command and who must say « ok » before it runs.
 - **Closing a ticket**: delete its file (its release file lists nothing to edit), and add a line
   at the top of [done.md](done.md):
   `- **YYYY-MM-DD** · {{ name }}#T-NN · Title — what was done (branch) · opened YYYY-MM-DD`.
