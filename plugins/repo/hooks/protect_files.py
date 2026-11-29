@@ -21,6 +21,9 @@ LOCKFILES = {
     "Cargo.lock",
 }
 
+if path.endswith("/docs/_archive/README.md"):
+    # The archive's own index is the one file kept up to date; the reports stay closed.
+    sys.exit(0)
 if "/docs/_archive/" in path:
     reason = "docs/_archive/ is closed"
 elif re.fullmatch(r"\.env(\..*)?", name) and not name.endswith((".example", ".sample")):
