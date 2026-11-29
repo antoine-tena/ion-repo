@@ -21,6 +21,7 @@ from ion_repo import renames
 
 # History is not rewritten: the changelog and closed tickets cite kiln as it was.
 UNTOUCHED = ("CHANGELOG.md", "docs/backlog/done.md", ".copier-answers.yml")
+UNTOUCHED_DIRS = ("docs/backlog/done/",)
 TEXT_SUFFIXES = frozenset(
     {".py", ".ts", ".tsx", ".vue", ".js", ".mjs", ".astro", ".java", ".md", ".toml", ".yml",
      ".yaml", ".sh", ".css", ".txt", ".json", ".jinja", ".cfg", ".ini", ".html", ".env", ""}
@@ -42,6 +43,11 @@ REWRITES: tuple[tuple[re.Pattern[str], Replacement], ...] = (
     (re.compile(r"antoine-tena/kiln(?![\w-])"), "antoine-tena/ion-repo"),
     (re.compile(r"(?<![\w-])" + re.escape(LEGACY_WAIVERS_FILE)), WAIVERS_FILE),
 )
+
+
+def is_untouched(name: str) -> bool:
+    """A file whose history is not rewritten: the changelog, the closed tickets."""
+    return name in UNTOUCHED or name.startswith(UNTOUCHED_DIRS)
 
 
 def convert_ion_names(root: Path) -> list[str]:
@@ -115,7 +121,9 @@ def _tracked_texts(root: Path) -> list[str]:
         text=True,
         check=False,
     ).stdout.splitlines()
-    return [name for name in listed if name not in UNTOUCHED and Path(name).suffix in TEXT_SUFFIXES]
+    return [
+        name for name in listed if not is_untouched(name) and Path(name).suffix in TEXT_SUFFIXES
+    ]
 
 
 def _rewrite(path: Path) -> bool:

@@ -17,7 +17,7 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
-from ion_repo import tracker
+from ion_repo import done_archive, tracker
 from ion_repo.shell import KilnError
 from ion_repo.shipping import main_tree
 from ion_repo.tickets import repo_name
@@ -106,8 +106,7 @@ def find_ticket(root: Path, wanted: str) -> Ticket:
         raise KilnError(f"No {tracker.BACKLOG_DIR.as_posix()}/ here.")
     found = tracker.find(root, number)
     if found is None:
-        done = root / DONE
-        closed = done.is_file() and re.search(rf"#T-0*{number} ·", done.read_text("utf-8"))
+        closed = re.search(rf"#T-0*{number} ·", done_archive.closed_text(root))
         why = f"closed, see {DONE}" if closed else "not an open ticket of the backlog"
         raise KilnError(f"{name}#T-{number:02d}: {why}.")
     path = found.path.relative_to(root).as_posix()

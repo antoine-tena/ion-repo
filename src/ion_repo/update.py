@@ -14,7 +14,7 @@ from ion_score import ui
 from ion_score.fix import convert_in_place
 from plumbum import ProcessExecutionError
 
-from ion_repo import migrations, release_files
+from ion_repo import done_archive, migrations, release_files
 from ion_repo.backlog import (
     add_after_update_ticket,
     migrate_legacy_backlog,
@@ -208,6 +208,10 @@ def apply_template(root: Path, answers: Mapping[str, object] | None = None) -> N
         split_backlog(root, from_disk=True)
     elif split_backlog(root):
         ui.note("Closed tickets moved from docs/backlog/backlog.md to docs/backlog/done.md.")
+    if months := done_archive.archive(root, datetime.date.today()):
+        ui.note(
+            f"docs/backlog/done.md cut by month: {', '.join(months)} moved to docs/backlog/done/."
+        )
     if split_into_folder(root):
         ui.note(
             "docs/backlog/backlog.md split: a file per ticket (tickets/), per release (releases/)."

@@ -2,6 +2,7 @@
 date."""
 
 import argparse
+import datetime
 import re
 import sys
 import time
@@ -397,6 +398,11 @@ def _add_session_command(commands: argparse._SubParsersAction[_KilnParser]) -> N
     backlog_parser.add_argument(
         "--release", help="one release only, by its name or version (`v3.2.0`)"
     )
+    backlog_parser.add_argument(
+        "--archive",
+        action="store_true",
+        help="move the closed tickets of past months from done.md to done/YYYY-MM.md",
+    )
     session_parser = commands.add_parser(
         "session", help="the line that opens a Claude Code session on backlog tickets"
     )
@@ -766,9 +772,15 @@ def _dispatch_in_repo(arguments: argparse.Namespace, root: Path) -> None:
             ask=input if is_interactive() else None,
         )
     elif command == "backlog":
-        from ion_repo import backlog_map
+        from ion_repo import backlog_map, done_archive
 
-        print("\n".join(backlog_map.draw(root, arguments.release)))
+        if arguments.archive:
+            moved = done_archive.archive(root, datetime.date.today())
+            print(
+                f"Moved to docs/backlog/done/: {', '.join(moved)}." if moved else "Nothing to move."
+            )
+        else:
+            print("\n".join(backlog_map.draw(root, arguments.release)))
     elif command == "session":
         from ion_repo import session
 
