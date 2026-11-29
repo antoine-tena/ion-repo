@@ -12,8 +12,10 @@ against the machine's `.env`, which may lack what the CI gives, nor a test datab
 session shares. Without such a job, they get the databases of the compose file.
 """
 
+import datetime
 import os
 import subprocess
+import time
 from pathlib import Path
 
 import yaml
@@ -34,6 +36,8 @@ from ion_repo.install import (
     pnpm_install_command,
     sync_command,
 )
+from ion_repo.ledger import Run, append_run, flaky_tests, run_teeing, seconds_shown, slowest_tests
+from ion_repo.quarantine import quarantine_problems
 from ion_repo.shell import KilnError, run, run_status, step
 from ion_repo.stack import Command, Stack, load_stack
 
@@ -56,18 +60,46 @@ def run_checks(root: Path, with_tests: bool = False, changed: list[str] | None =
         if moved_from(root / directory / ".venv") is not None:
             step(f"{directory}: venv moved, packages reinstalled")
             run(sync_command(root / directory / ".venv"), root / directory)
+    run_log = Run()
     for command in _check_commands(root, stack, with_tests, changed):
         step(f"Check: {command.label}")
-        if _run_check(root, command) != 0:
+        started = time.monotonic()
+        outputs: list[str] = []
+        if _run_check(root, command, outputs if with_tests else None) != 0:
             failed_checks.append(command.label)
+        elapsed = time.monotonic() - started
+        ui.note(f"{command.label}: {seconds_shown(elapsed)}")
+        run_log.stages.append((command.label, elapsed))
+        if outputs:
+            run_log.slowest = slowest_tests("".join(outputs))
+            run_log.flaky = flaky_tests("".join(outputs))
+    _print_stage_times(run_log)
+    if with_tests and changed is None:
+        _write_ledger(root, run_log)
     return failed_checks
 
 
-def _run_check(root: Path, command: Command) -> int:
+def _print_stage_times(run_log: Run) -> None:
+    if len(run_log.stages) > 1:
+        total = sum(seconds for _, seconds in run_log.stages)
+        ui.note(f"Stages: {seconds_shown(total)} in all")
+
+
+def _write_ledger(root: Path, run_log: Run) -> None:
+    """A full run (`--all`, a release branch) is recorded in the repo's test ledger, if any."""
+    branch = subprocess.run(
+        ["git", "branch", "--show-current"], cwd=root, capture_output=True, text=True, check=False
+    ).stdout.strip()
+    if append_run(root, run_log, branch or "detached", datetime.datetime.now(datetime.UTC).date()):
+        ui.note("Run appended to the test ledger")
+
+
+def _run_check(root: Path, command: Command, outputs: list[str] | None = None) -> int:
+    """Runs one check; `outputs` collects a test suite's output for the ledger."""
     is_tests = command.label == f"{command.directory} pytest"
     plan = _ci_django_job(root, command.directory) if is_tests else None
     if plan is None or plan.services is None:
-        return run_status(list(command.argv), root / command.directory)
+        return _execute(command, root / command.directory, None, outputs if is_tests else None)
     images = ", ".join(image for image in (plan.services.postgres, plan.services.redis) if image)
     ui.note(f"as the CI job {plan.job.name}: {images}, its variables")
     # Those of an ion repo check or ion repo ci killed before its cleanup (closed window, SIGKILL).
@@ -76,10 +108,20 @@ def _run_check(root: Path, command: Command) -> int:
     try:
         with running_services(plan.services, f"ion-repo-check-{os.getpid()}") as urls:
             env = base_env({**plan.env, **urls})
-            return run_status(list(command.argv), root / command.directory, env)
+            return _execute(command, root / command.directory, env, outputs if is_tests else None)
     except KilnError as error:
         print(error)
         return 1
+
+
+def _execute(
+    command: Command, cwd: Path, env: dict[str, str] | None, outputs: list[str] | None
+) -> int:
+    if outputs is None:
+        return run_status(list(command.argv), cwd, env)
+    code, output = run_teeing(list(command.argv), cwd, env)
+    outputs.append(output)
+    return code
 
 
 def _needs_compose_databases(root: Path) -> bool:
@@ -237,6 +279,10 @@ def check_project(root: Path, with_tests: bool = False, is_all: bool = False) ->
     if with_tests and _needs_compose_databases(root):
         start_backing_services(root)
     failed_checks = run_checks(root, with_tests, changed)
+    if expired := quarantine_problems(root, datetime.datetime.now(datetime.UTC).date()):
+        for line in expired:
+            ui.note(line)
+        failed_checks.append("quarantine")
     if failed_checks:
         raise KilnError(f"failed checks: {', '.join(failed_checks)}")
     ui.success("All checks pass.")
