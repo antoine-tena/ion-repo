@@ -20,7 +20,7 @@ from pathlib import Path
 
 from ion_repo.ci import cache
 from ion_repo.ci.jobs import Plan, Step
-from ion_repo.ci.parallel import batches, step_parallelism
+from ion_repo.ci.parallel import Budget, batches, run_side_by_side, step_workers
 from ion_repo.ci.services import running_services
 from ion_repo.ci.verdict import JobOutcome
 
@@ -58,7 +58,7 @@ class Workspace:
     log_dir: Path
     container_prefix: str
     cache_dir: Path | None = None  # the repo's tool caches; None: cold run, none read or written
-    step_slots: int = 1  # steps of one batch that may run at once (ci/parallel.py)
+    budget: Budget | None = None  # cores shared by the run's steps; None: steps in series
 
 
 def say(message: str) -> None:
@@ -104,7 +104,7 @@ def run_lanes(plans: list[Plan], workspace: Workspace) -> list[JobOutcome]:
     lanes: dict[str, list[Plan]] = {}
     for plan in plans:
         lanes.setdefault(plan.lane, []).append(plan)
-    workspace = replace(workspace, step_slots=step_parallelism(plans, workspace.root))
+    workspace = replace(workspace, budget=Budget())
     with ThreadPoolExecutor(max_workers=len(lanes) or 1) as executor:
         futures = [executor.submit(_run_lane, lane, workspace) for lane in lanes.values()]
         outcomes = {outcome.name: outcome for future in futures for outcome in future.result()}
@@ -141,22 +141,41 @@ def run_job(plan: Plan, workspace: Workspace) -> JobOutcome:
 def _run_batch(
     steps: list[Step], workspace: Workspace, env: Mapping[str, str], log_path: Path, job: str
 ) -> str:
-    """Runs steps side by side (at most `step_slots`); the label of the first failed, or ""."""
-    if len(steps) < 2 or workspace.step_slots < 2:
-        failed = [s.label for s in steps if not run_step(s, workspace.root, env, log_path, job)]
+    """Runs steps side by side within the shared budget; the first failed label, or ""."""
+
+    def run(step: Step) -> bool:
+        return _run_held(step, workspace, env, log_path, job)
+
+    if len(steps) < 2 or workspace.budget is None:
+        failed = [step.label for step in steps if not run(step)]
         return failed[0] if failed else ""
     step_logs = [log_path.with_name(f"{log_path.stem}.{index}.log") for index in range(len(steps))]
-    with ThreadPoolExecutor(max_workers=workspace.step_slots) as executor:
-        futures = [
-            executor.submit(run_step, step, workspace.root, env, step_log, job)
-            for step, step_log in zip(steps, step_logs, strict=True)
-        ]
-        passed = [future.result() for future in futures]
+    log_of = dict(zip((step.label for step in steps), step_logs, strict=True))
+
+    def run_logged(step: Step) -> bool:
+        return _run_held(step, workspace, env, log_of[step.label], job)
+
+    passed = run_side_by_side(steps, run_logged, workspace.budget)
     for step_log in step_logs:  # one log per step, gathered into the job's in plan order
         _append(log_path, step_log.read_text(errors="replace"))
         step_log.unlink()
     failed = [step.label for step, ok in zip(steps, passed, strict=True) if not ok]
     return failed[0] if failed else ""
+
+
+def _run_held(
+    step: Step, workspace: Workspace, env: Mapping[str, str], log_path: Path, job: str
+) -> bool:
+    """Runs the step; a parallel pytest holds its workers' slots of the budget meanwhile."""
+    budget = workspace.budget
+    held = 0
+    if budget is not None and "pytest" in step.command:
+        held = budget.take(step_workers(step, workspace.root, budget.total))
+    try:
+        return run_step(step, workspace.root, env, log_path, job)
+    finally:
+        if budget is not None and held:
+            budget.give(held)
 
 
 def _job_cache_env(plan: Plan, workspace: Workspace) -> dict[str, str]:
