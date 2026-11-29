@@ -158,8 +158,8 @@ app per business domain. Run: `ion repo dev`; check: `ion repo check`.
 ## Tests
 
 - **[TESTS]** Every route has its tests (Django test client), every service its own.
-- **[CLOCK]** No raw `timezone.now()` / `datetime.now()` in assertions: `freezegun`
-  (`@freeze_time`) for every test tied to a date or an expiry (ratchet).
+- **[CLOCK]** No raw `timezone.now()` / `datetime.now()` in assertions: `time-machine`
+  (`@time_machine.travel(..., tick=False)`) for every test tied to a date or an expiry (ratchet).
 - **[NO-NETWORK]** No test sends a real network request (third-party APIs included): every
   outgoing call is simulated.
 - **[REGRESSION-TEST]** Every bug fix comes with the test that would have caught it.
