@@ -36,7 +36,7 @@ No production: the tag publishes. These replace the steps below.
 Per `CLAUDE.md`, which keeps where it goes and how it is sent. Check it exists for `vX.Y.Z`, describes the risks found, promises neither work left out nor a feature behind a flag staying off. Otherwise write it on the release: through `/words:announce vX.Y.Z` when the `words` plugin is installed (`claude plugin list`), else by hand; either way **have the user approve the text**.
 
 ## 5. Full checks
-`ion repo ci release/vX.Y.Z` (or GitHub CI on the branch): every job. Failure: fix on the release, commit, rerun until green. Report jobs not replayed.
+`ion repo ci release/vX.Y.Z` (or GitHub CI on the branch): every job. Failure: fix on the release, commit, rerun until green. Report jobs not replayed. `ion repo check --all --tests` on the release branch appends the run to the repo's test ledger (`docs/exploitation/test-ledger.md`: stage durations, 30 slowest tests, tests retried); commit that change on the release, read it against the previous run, and name a slower stage or a new flaky test in the report. A flaky test gets `@pytest.mark.quarantine(until="YYYY-MM-DD")` (a fortnight at most), never a permanent skip.
 
 ## 6. Go-ahead
 Show briefly: number, changes, risks, announcement, CI verdict, rollback (previous release). Wait for agreement: this is production.
