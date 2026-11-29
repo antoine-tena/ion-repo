@@ -16,7 +16,7 @@ Ticket file: `# <repo>#T-NN · Title`, then `- **Type**:`, `- **Priority**:`, `-
 
 **Owner**: `—` (free), `@login`, a first name (reserved, login unknown), `contributor — #NN`; never `Claude`. User: `gh api user --jq .login` (else `git config user.name`). Ticket owned by **anyone else**: never plan, start or code it, even partly; say who to ask. **Write only the user's own login**: if absent from every **Owner** while first names appear, ask once which is theirs, replace that one alone (on a branch). Never write, guess or ask another member's login.
 
-`docs/_archive/`: read when a ticket cites it; old, check against current code; never edit.
+`docs/_archive/`: read when a ticket cites it; old, check against current code; never edit a report (only the index, `docs/_archive/README.md`, is updated).
 
 **No argument**: next 3 tickets, from the first release of `ion repo backlog` that has open ones, else by priority, following the north star, skipping `blocked`, other owners, `contributor — #NN` (`/repo:good-first-issues`); each: ID, one sentence, effort, owner. List separately tickets blocked on the user. Check quickly in code that each isn't already done (quoted locations are often stale).
 
