@@ -496,6 +496,9 @@ def _add_ci_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
     )
     ci_parser.add_argument("--no-push", action="store_true", help="keep the note local")
     ci_parser.add_argument("--keep", action="store_true", help="keep the commit's worktree")
+    ci_parser.add_argument(
+        "--cold", action="store_true", help="ignore the tool caches kept between runs"
+    )
     ci_parser.add_argument("--status", action="store_true", help="verdict only, no replay")
 
 
@@ -847,6 +850,7 @@ def _dispatch_ci(root: Path, arguments: argparse.Namespace) -> None:
         skipped_jobs,
         should_push=not arguments.no_push,
         should_keep=arguments.keep,
+        is_cold=arguments.cold,
     )
     print("\n" + verdict.render(), end="")
     if not verdict.is_success:
