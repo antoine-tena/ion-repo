@@ -72,6 +72,23 @@ def test_a_folder_the_stack_does_not_serve_runs_its_package_dev_scripts(tmp_path
     ]
 
 
+def test_a_workspace_of_the_root_package_is_run_by_the_root_only(tmp_path: Path) -> None:
+    (tmp_path / "package.json").write_text(
+        '{"workspaces": ["backend", "frontend"], "scripts": {"dev": "concurrently ..."}}',
+        encoding="utf-8",
+    )
+    (tmp_path / "package-lock.json").touch()
+    for workspace in ("backend", "frontend"):
+        (tmp_path / workspace).mkdir()
+        (tmp_path / workspace / "package.json").write_text(
+            '{"scripts": {"dev": "node --watch index.ts"}}', encoding="utf-8"
+        )
+
+    assert [(command.label, command.argv) for command in dev_processes(tmp_path)] == [
+        ("dev", ("npm", "run", "dev")),
+    ]
+
+
 def test_start_runs_only_without_a_dev_script_and_a_served_folder_keeps_its_server(
     tmp_path: Path,
 ) -> None:
