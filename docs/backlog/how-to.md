@@ -88,7 +88,7 @@ explores to find them.
   [releases/README.md](releases/README.md). The files written before (`vX.Y.Z.md`, with their
   ticket lines) are migrated by `ion repo update`; read as they are until then.
 - **Closing a ticket**: delete its file (and, in a release not migrated yet, its line), and add a line at the
-  top of [done.md](done.md):
+  top of [done.md](done.md) (then `ion repo backlog --archive` moves the past months to `done/`):
   `- **YYYY-MM-DD** · ion-repo#T-NN · Title — what was done (branch) · opened YYYY-MM-DD`.
 - **Details in archived audits**: when a ticket quotes lines of `docs/_archive/`, the original
   finding is there in full; it is old, check it against the current code.

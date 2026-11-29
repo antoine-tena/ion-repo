@@ -26,7 +26,7 @@ Ticket file: `# <repo>#T-NN · Title`, then `- **Type**:`, `- **Priority**:`, `-
 
 **`start <repo>#T-NN`**: refused if other owner; else set `in progress — branch <name>, since YYYY-MM-DD` in its file, free **Owner** becomes the user's `@login`.
 
-**`done <repo>#T-NN`**: delete its file; add at **top** of `done.md`'s log (under intro) `- **YYYY-MM-DD** · <repo>#T-NN · Title — what was done (branch) · opened YYYY-MM-DD`. Half done stays: tick steps, write what's left. Keep file's style. A release no open ticket names any more is ready for its candidate: say so (`ion repo backlog --release <name>`).
+**`done <repo>#T-NN`**: delete its file; add at **top** of `done.md`'s log (under intro) `- **YYYY-MM-DD** · <repo>#T-NN · Title — what was done (branch) · opened YYYY-MM-DD`. then `ion repo backlog --archive` (past months go to `done/YYYY-MM.md`). Half done stays: tick steps, write what's left. Keep file's style. A release no open ticket names any more is ready for its candidate: say so (`ion repo backlog --release <name>`).
 
 **`plan`**: put **every** open ticket in a planned release: one file `releases/<release-name>.md` each, and each ticket's `Release` line names it; show the result (`ion repo backlog`). Read every open ticket (priority, effort, status, blockers, what it touches; `ion repo backlog` first, then the files that need it) and the versioning rules of `CLAUDE.md`. Living draft: regroup freely within these rules.
 - **Every ticket has a release.** Background, debt, ideas join the theme they serve; blocked on user: where it makes sense, marked `(blocked: <who>)`; dependent ticket: same or later release.

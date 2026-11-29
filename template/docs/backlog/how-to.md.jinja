@@ -8,7 +8,7 @@ only up-to-date source.**
 | [README.md](README.md) | The index: north star, next free ID, pointers (no state a command can compute) |
 | [tickets/](tickets/) | **Everything open**: one file per ticket, `{{ name }}-T-NN-<slug>.md` |
 | [releases/](releases/) | One file per planned release, `<release-name>.md`: version, why, handoff; its tickets say they belong to it |
-| [done.md](done.md) | The closed tickets, one line each, most recent first |
+| [done.md](done.md), [done/](done/) | The closed tickets, one line each, most recent first: `done.md` the current month, `done/YYYY-MM.md` the earlier ones |
 | [rejected.md](rejected.md) | What was turned down, dropped, or ruled out for good |
 | [urgent.md](urgent.md) | What only a human on the team can do (access, payment, decision), one checkbox per action |
 
@@ -98,7 +98,8 @@ context: it names the files, so the worker never explores to find them.
   it names the exact command and who must say « ok » before it runs.
 - **Closing a ticket**: delete its file (its release file lists nothing to edit), and add a line
   at the top of [done.md](done.md):
-  `- **YYYY-MM-DD** · {{ name }}#T-NN · Title — what was done (branch) · opened YYYY-MM-DD`.
+  `- **YYYY-MM-DD** · {{ name }}#T-NN · Title — what was done (branch) · opened YYYY-MM-DD`, then
+  run `ion repo backlog --archive` (it moves the past months to `done/`).
 - **Details in archived audits**: when a ticket quotes lines of `docs/_archive/`, the original
   finding is there in full; it is old, check it against the current code.
 - **Map**: `ion repo backlog` prints production's version (read from git), then each release in
