@@ -15,11 +15,12 @@ import threading
 import time
 from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from ion_repo.ci import cache
 from ion_repo.ci.jobs import Plan, Step
+from ion_repo.ci.parallel import batches, step_parallelism
 from ion_repo.ci.services import running_services
 from ion_repo.ci.verdict import JobOutcome
 
@@ -57,6 +58,7 @@ class Workspace:
     log_dir: Path
     container_prefix: str
     cache_dir: Path | None = None  # the repo's tool caches; None: cold run, none read or written
+    step_slots: int = 1  # steps of one batch that may run at once (ci/parallel.py)
 
 
 def say(message: str) -> None:
@@ -102,6 +104,7 @@ def run_lanes(plans: list[Plan], workspace: Workspace) -> list[JobOutcome]:
     lanes: dict[str, list[Plan]] = {}
     for plan in plans:
         lanes.setdefault(plan.lane, []).append(plan)
+    workspace = replace(workspace, step_slots=step_parallelism(plans, workspace.root))
     with ThreadPoolExecutor(max_workers=len(lanes) or 1) as executor:
         futures = [executor.submit(_run_lane, lane, workspace) for lane in lanes.values()]
         outcomes = {outcome.name: outcome for future in futures for outcome in future.result()}
@@ -121,11 +124,9 @@ def run_job(plan: Plan, workspace: Workspace) -> JobOutcome:
         with running_services(plan.services, f"{workspace.container_prefix}-{name}") as urls:
             cache_env = _job_cache_env(plan, workspace)
             env = base_env({**plan.env, **urls, **cache_env})
-            for step in plan.steps:
-                if failed_step and not step.should_always_run:
-                    continue
-                if not run_step(step, workspace.root, env, log_path, name):
-                    failed_step = failed_step or step.label
+            for batch in batches(plan.steps):
+                runnable = [step for step in batch if not failed_step or step.should_always_run]
+                failed_step = failed_step or _run_batch(runnable, workspace, env, log_path, name)
     except Exception as error:  # a service that does not start fails the job, not the CI
         _append(log_path, f"\n!! {error}\n")
         failed_step = failed_step or f"services : {error}"
@@ -135,6 +136,27 @@ def run_job(plan: Plan, workspace: Workspace) -> JobOutcome:
     if failed_step:
         say(_tail(log_path))
     return JobOutcome(name, not failed_step, failed_step)
+
+
+def _run_batch(
+    steps: list[Step], workspace: Workspace, env: Mapping[str, str], log_path: Path, job: str
+) -> str:
+    """Runs steps side by side (at most `step_slots`); the label of the first failed, or ""."""
+    if len(steps) < 2 or workspace.step_slots < 2:
+        failed = [s.label for s in steps if not run_step(s, workspace.root, env, log_path, job)]
+        return failed[0] if failed else ""
+    step_logs = [log_path.with_name(f"{log_path.stem}.{index}.log") for index in range(len(steps))]
+    with ThreadPoolExecutor(max_workers=workspace.step_slots) as executor:
+        futures = [
+            executor.submit(run_step, step, workspace.root, env, step_log, job)
+            for step, step_log in zip(steps, step_logs, strict=True)
+        ]
+        passed = [future.result() for future in futures]
+    for step_log in step_logs:  # one log per step, gathered into the job's in plan order
+        _append(log_path, step_log.read_text(errors="replace"))
+        step_log.unlink()
+    failed = [step.label for step, ok in zip(steps, passed, strict=True) if not ok]
+    return failed[0] if failed else ""
 
 
 def _job_cache_env(plan: Plan, workspace: Workspace) -> dict[str, str]:
