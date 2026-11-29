@@ -3,6 +3,7 @@
 import os
 import shutil
 import subprocess
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
@@ -42,8 +43,8 @@ jobs:
   end-to-end:
     runs-on: ubuntu-latest
     services:
-      postgres:
-        image: postgres
+      mailpit:
+        image: axllent/mailpit
     steps:
       - run: pnpm test:e2e
   versions:
@@ -418,3 +419,140 @@ def test_ion_repo_ci_cold_flag_is_known() -> None:
     parser = cli.build_parser()
     assert parser.parse_args(["ci", "--cold"]).cold is True
     assert parser.parse_args(["ci"]).cold is False
+
+
+E2E_CI = """
+on: push
+jobs:
+  frontend-quality:
+    uses: antoine-tena/ion-repo/.github/workflows/pnpm.yml@v0.4.0
+  end-to-end:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: annski_e2e
+      redis:
+        image: redis:8-alpine
+    env:
+      E2E_DATABASE_URL: postgres://annski:annski_password@localhost:5432/annski_e2e
+      E2E_REDIS_URL: redis://localhost:6379/3
+      E2E_MODE: strict
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+      - run: pnpm install --frozen-lockfile
+        working-directory: ./frontend
+      - run: pnpm exec playwright install --with-deps chromium
+        working-directory: ./frontend
+      - run: pnpm test:e2e
+        working-directory: ./frontend
+      - if: failure()
+        uses: actions/upload-artifact@v7
+"""
+
+
+def _e2e_job(tmp_path: Path) -> Job:
+    workflow = tmp_path / ".github" / "workflows" / "ci.yml"
+    workflow.parent.mkdir(parents=True)
+    workflow.write_text(E2E_CI)
+    return next(job for job in load_jobs(tmp_path) if job.name == "end-to-end")
+
+
+def test_an_inline_job_with_only_postgres_and_redis_is_replayable(tmp_path: Path) -> None:
+    job = _e2e_job(tmp_path)
+    assert job.is_replayable
+    assert job.service_images == {
+        "postgres": "docker.io/library/postgres:18-alpine",
+        "redis": "docker.io/library/redis:8-alpine",
+    }
+    assert job.database == "annski_e2e"
+
+
+def test_its_urls_are_given_through_the_names_of_its_env(tmp_path: Path) -> None:
+    plan = plan_job(_e2e_job(tmp_path))
+    assert plan.url_names == {"DATABASE_URL": "E2E_DATABASE_URL", "REDIS_URL": "E2E_REDIS_URL"}
+    assert plan.env == {"E2E_MODE": "strict"}
+    assert plan.services is not None and plan.services.database == "annski_e2e"
+
+
+def test_github_only_steps_are_not_replayed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("ion_repo.ci.jobs.PLAYWRIGHT_BROWSERS", tmp_path / "none")
+    commands = [step.command for step in plan_job(_e2e_job(tmp_path)).steps]
+    assert commands == [
+        "cd ./frontend\npnpm install --frozen-lockfile",
+        "cd ./frontend\npnpm exec playwright install chromium",
+        "cd ./frontend\npnpm test:e2e",
+    ]
+
+
+def test_the_browser_is_installed_only_when_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    browsers = tmp_path / "ms-playwright"
+    monkeypatch.setattr("ion_repo.ci.jobs.PLAYWRIGHT_BROWSERS", browsers)
+    job = _e2e_job(tmp_path)
+    assert any("playwright install" in step.command for step in plan_job(job).steps)
+    (browsers / "chromium-1200").mkdir(parents=True)
+    assert not any("playwright install" in step.command for step in plan_job(job).steps)
+
+
+def test_it_runs_after_the_front_jobs_of_its_lane(tmp_path: Path) -> None:
+    order: list[str] = []
+
+    def fake_run_job(plan: object, _workspace: Workspace) -> object:
+        order.append(plan.job.name)  # type: ignore[attr-defined]
+        return JobOutcome(plan.job.name, True)  # type: ignore[attr-defined]
+
+    jobs = load_jobs(_e2e_project_root(tmp_path))
+    plans = [plan_job(job) for job in reversed(jobs) if job.is_replayable]
+    assert [plan.job.name for plan in plans] == ["end-to-end", "frontend-quality"]
+    original = execution.run_job
+    execution.run_job = fake_run_job  # type: ignore[assignment]
+    try:
+        execution.run_lanes(plans, Workspace(tmp_path, tmp_path, "ion-repo-ci-test"))
+    finally:
+        execution.run_job = original
+    assert order == ["frontend-quality", "end-to-end"]
+
+
+def _e2e_project_root(tmp_path: Path) -> Path:
+    _e2e_job(tmp_path)
+    return tmp_path
+
+
+def test_the_existing_build_is_reused_and_otherwise_made(tmp_path: Path) -> None:
+    workspace = Workspace(tmp_path / "tree", tmp_path, "ion-repo-ci-test")
+    plan = plan_job(_e2e_job(tmp_path))
+    assert plan.reused_build == "./frontend/.output"
+    assert execution._build_env(plan, workspace) == {}
+    (tmp_path / "tree" / "frontend" / ".output").mkdir(parents=True)
+    assert execution._build_env(plan, workspace) == {"E2E_SKIP_BUILD": "1"}
+
+
+def test_the_job_gets_the_throwaway_urls_under_its_names(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from contextlib import contextmanager
+
+    @contextmanager
+    def fake_services(_services: object, _prefix: str):  # noqa: ANN202
+        yield {"DATABASE_URL": "postgres://db", "REDIS_URL": "redis://cache"}
+
+    monkeypatch.setattr(execution, "running_services", fake_services)
+    check = 'test "$E2E_DATABASE_URL $E2E_REDIS_URL" = "postgres://db redis://cache"'
+    names = {"DATABASE_URL": "E2E_DATABASE_URL", "REDIS_URL": "E2E_REDIS_URL"}
+    job = Job("demo", INLINE_KIND, commands=(check,), url_names=names)
+    plan = plan_job(replace(job, service_images={"postgres": "p", "redis": "r"}))
+    assert run_job(plan, Workspace(tmp_path, tmp_path, "ion-repo-ci-test")).is_success
+
+
+def test_a_job_with_other_services_stays_skipped() -> None:
+    job = parse_job("e2e", {"services": {"postgres": {"image": "p"}, "mailpit": {"image": "m"}},
+                            "steps": [{"run": "true"}]})  # fmt: skip
+    assert job.reason == "services of its own"
