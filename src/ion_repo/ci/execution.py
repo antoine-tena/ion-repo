@@ -19,18 +19,18 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from ion_repo.ci import cache
-from ion_repo.ci.jobs import Plan, Step
+from ion_repo.ci.jobs import PLAYWRIGHT_BROWSERS, Plan, Step
 from ion_repo.ci.parallel import Budget, batches, run_side_by_side, step_workers
 from ion_repo.ci.services import running_services
 from ion_repo.ci.verdict import JobOutcome
 
 LOG_TAIL_LINES = 40
+SKIP_BUILD_VARIABLE = "E2E_SKIP_BUILD"
 # Machine variables that would run the worktree's tools with another one's environment.
 INHERITED_TO_DROP = ("VIRTUAL_ENV", "DATABASE_URL", "REDIS_URL", "PYTHONPATH")
 # Chrome for Lighthouse (CHROME_PATH): the machine's, otherwise Playwright's Chromium. On GitHub,
 # the runner image ships one; on a machine, lhci fails without it.
 CHROME_NAMES = ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser")
-PLAYWRIGHT_BROWSERS = Path.home() / ".cache" / "ms-playwright"
 # Under WSL, chrome-launcher (Lighthouse) thinks it runs Windows' Chrome and passes it a
 # Windows-style `--user-data-dir`: a Linux Chromium turns it into a folder
 # "C:\Users\…\lighthouse.N" in the current folder. This launcher translates the path back.
@@ -102,7 +102,7 @@ def wsl_chrome_launcher(chrome: str) -> str:
 def run_lanes(plans: list[Plan], workspace: Workspace) -> list[JobOutcome]:
     """Runs each lane in its thread; returns the outcomes in the order of the plans."""
     lanes: dict[str, list[Plan]] = {}
-    for plan in plans:
+    for plan in sorted(plans, key=lambda plan: plan.is_after_build):  # stable: file order kept
         lanes.setdefault(plan.lane, []).append(plan)
     workspace = replace(workspace, budget=Budget())
     with ThreadPoolExecutor(max_workers=len(lanes) or 1) as executor:
@@ -123,7 +123,8 @@ def run_job(plan: Plan, workspace: Workspace) -> JobOutcome:
     try:
         with running_services(plan.services, f"{workspace.container_prefix}-{name}") as urls:
             cache_env = _job_cache_env(plan, workspace)
-            env = base_env({**plan.env, **urls, **cache_env})
+            urls = {plan.url_names.get(name, name): url for name, url in urls.items()}
+            env = base_env({**plan.env, **urls, **cache_env, **_build_env(plan, workspace)})
             for batch in batches(plan.steps):
                 runnable = [step for step in batch if not failed_step or step.should_always_run]
                 failed_step = failed_step or _run_batch(runnable, workspace, env, log_path, name)
@@ -176,6 +177,13 @@ def _run_held(
     finally:
         if budget is not None and held:
             budget.give(held)
+
+
+def _build_env(plan: Plan, workspace: Workspace) -> dict[str, str]:
+    """`E2E_SKIP_BUILD=1` when the front's build is already in the worktree."""
+    if plan.reused_build and (workspace.root / plan.reused_build).is_dir():
+        return {SKIP_BUILD_VARIABLE: "1"}
+    return {}
 
 
 def _job_cache_env(plan: Plan, workspace: Workspace) -> dict[str, str]:
