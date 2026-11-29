@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from ion_repo.ci import execution
+from ion_repo.ci import cache, execution
 from ion_repo.ci.execution import Workspace, run_job
 from ion_repo.ci.jobs import BACK_LANE, DEFAULTS, PLANNERS, Step, plan_job
 from ion_repo.ci.runner import _own_gaps
@@ -361,3 +361,60 @@ def test_throwaway_postgres_runs_in_memory_without_durability(
         "-c",
         "full_page_writes=off",
     ]
+
+
+def _cached_workspace(tmp_path: Path) -> Workspace:
+    store = tmp_path / "store"
+    (store / "mypy").mkdir(parents=True)
+    (store / "mypy" / "old").write_text("warm")
+    root, logs = tmp_path / "tree", tmp_path / "logs"
+    root.mkdir()
+    logs.mkdir()
+    return Workspace(root, logs, "ion-repo-ci-test", store)
+
+
+def test_a_green_job_runs_on_the_stored_cache_and_saves_it(tmp_path: Path) -> None:
+    workspace = _cached_workspace(tmp_path)
+    command = 'test "$(cat $MYPY_CACHE_DIR/old)" = warm && echo new > $RUFF_CACHE_DIR/new'
+    outcome = run_job(plan_job(Job("demo", INLINE_KIND, commands=(command,))), workspace)
+    assert outcome.is_success
+    assert (tmp_path / "store" / "ruff" / "new").read_text() == "new\n"
+    assert (tmp_path / "store" / "mypy" / "old").read_text() == "warm"
+
+
+def test_a_red_job_never_writes_the_cache(tmp_path: Path) -> None:
+    workspace = _cached_workspace(tmp_path)
+    command = "echo bad > $MYPY_CACHE_DIR/bad; rm $MYPY_CACHE_DIR/old; false"
+    outcome = run_job(plan_job(Job("demo", INLINE_KIND, commands=(command,))), workspace)
+    assert not outcome.is_success
+    assert sorted(path.name for path in (tmp_path / "store" / "mypy").iterdir()) == ["old"]
+    assert not (tmp_path / "store" / "ruff").exists()
+
+
+def test_a_cold_run_sets_no_cache_variable_and_writes_nothing(tmp_path: Path) -> None:
+    workspace = Workspace(tmp_path, tmp_path, "ion-repo-ci-test")
+    command = 'test -z "$MYPY_CACHE_DIR$RUFF_CACHE_DIR"'
+    outcome = run_job(plan_job(Job("demo", INLINE_KIND, commands=(command,))), workspace)
+    assert outcome.is_success
+    assert not (tmp_path / "cache").exists()
+
+
+def test_the_front_cache_goes_back_into_the_worktree_and_out_again(tmp_path: Path) -> None:
+    store, tree = tmp_path / "store", tmp_path / "tree"
+    (store / "node" / "frontend" / "eslint").mkdir(parents=True)
+    (store / "node" / "frontend" / "eslint" / "hit").write_text("1")
+    (tree / "frontend" / "node_modules").mkdir(parents=True)
+    cache.restore_node_caches(store, tree, ["frontend"])
+    assert (tree / "frontend" / "node_modules" / ".cache" / "eslint" / "hit").read_text() == "1"
+    (tree / "frontend" / "node_modules" / ".cache" / "tsc").mkdir()
+    cache.save_node_caches(store, tree, ["frontend"])
+    assert (store / "node" / "frontend" / "tsc").is_dir()
+    assert not list(store.rglob("*.partial"))
+
+
+def test_ion_repo_ci_cold_flag_is_known() -> None:
+    from ion_repo import cli
+
+    parser = cli.build_parser()
+    assert parser.parse_args(["ci", "--cold"]).cold is True
+    assert parser.parse_args(["ci"]).cold is False

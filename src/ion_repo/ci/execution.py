@@ -18,6 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
+from ion_repo.ci import cache
 from ion_repo.ci.jobs import Plan, Step
 from ion_repo.ci.services import running_services
 from ion_repo.ci.verdict import JobOutcome
@@ -55,6 +56,7 @@ class Workspace:
     root: Path
     log_dir: Path
     container_prefix: str
+    cache_dir: Path | None = None  # the repo's tool caches; None: cold run, none read or written
 
 
 def say(message: str) -> None:
@@ -117,7 +119,8 @@ def run_job(plan: Plan, workspace: Workspace) -> JobOutcome:
     failed_step = ""
     try:
         with running_services(plan.services, f"{workspace.container_prefix}-{name}") as urls:
-            env = base_env({**plan.env, **urls})
+            cache_env = _job_cache_env(plan, workspace)
+            env = base_env({**plan.env, **urls, **cache_env})
             for step in plan.steps:
                 if failed_step and not step.should_always_run:
                     continue
@@ -126,10 +129,29 @@ def run_job(plan: Plan, workspace: Workspace) -> JobOutcome:
     except Exception as error:  # a service that does not start fails the job, not the CI
         _append(log_path, f"\n!! {error}\n")
         failed_step = failed_step or f"services : {error}"
+    if not failed_step:
+        _save_job_caches(plan, workspace)
     say(f"[{name}] {'FAILED at "' + failed_step + '"' if failed_step else 'ok'}")
     if failed_step:
         say(_tail(log_path))
     return JobOutcome(name, not failed_step, failed_step)
+
+
+def _job_cache_env(plan: Plan, workspace: Workspace) -> dict[str, str]:
+    if workspace.cache_dir is None:
+        return {}
+    return cache.python_cache_env(workspace.cache_dir, _scratch(plan, workspace))
+
+
+def _save_job_caches(plan: Plan, workspace: Workspace) -> None:
+    """A green job hands its caches to the store; a red one leaves it as it was."""
+    if workspace.cache_dir is not None:
+        cache.save_python_caches(workspace.cache_dir, _scratch(plan, workspace))
+        cache.save_node_caches(workspace.cache_dir, workspace.root, plan.pnpm_dirs)
+
+
+def _scratch(plan: Plan, workspace: Workspace) -> Path:
+    return workspace.log_dir / "cache" / plan.job.name
 
 
 def run_step(step: Step, root: Path, env: Mapping[str, str], log_path: Path, job: str) -> bool:
