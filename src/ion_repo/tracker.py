@@ -9,7 +9,8 @@
   and `ion repo backlog` draws the map. A release not migrated yet (`# vX.Y.Z · Title`, ticket
   lines in the file) is still read;
 - `README.md`: the short index (north star, next free ID, pointers), the project's own;
-- `how-to.md`: the format, ion-repo's; `done.md`, `rejected.md`, `urgent.md` stay single files.
+- `how-to.md`: the format, ion-repo's; `done.md` (current month) and `done/YYYY-MM.md` (earlier
+  months, `done_archive`); `rejected.md`, `urgent.md` stay single files.
 
 Every command reads tickets and releases here. A repo not converted yet (a single `backlog.md`,
 `ion repo update` splits it) is still read, never written.
@@ -29,6 +30,7 @@ RELEASES_DIR = BACKLOG_DIR / "releases"
 INDEX = BACKLOG_DIR / "README.md"
 HOW_TO = BACKLOG_DIR / "how-to.md"
 DONE = BACKLOG_DIR / "done.md"
+DONE_DIR = BACKLOG_DIR / "done"
 LEGACY = BACKLOG_DIR / "backlog.md"
 # Priority word and its mark, in the order of the former sections.
 PRIORITIES = {"critical": "🔴", "important": "🟠", "normal": "🟡", "background": "⚪"}
