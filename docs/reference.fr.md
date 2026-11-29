@@ -49,7 +49,7 @@ Un projet généré contient :
 Les plugins Claude Code vivent dans [`plugins/`](../plugins/), catalogue `ion-repo`
 ([`.claude-plugin/marketplace.json`](../.claude-plugin/marketplace.json)) :
 
-- `repo` (kiln avant la famille Ion), pour tous les projets, installé au niveau utilisateur : skills `worktree`, `merge`
+- `repo` (kiln avant la famille Ion), pour tous les projets, installé au niveau utilisateur : skills `worktree` (caches mypy et ruff du tronc principal copiés si le verrou et la config sont identiques), `merge`
   (fusion dans `develop`, le code dupliqué neuf de la branche jugé d'abord (`ion repo clones`) ; dans un repo qui fournit un plugin Claude Code, le plugin installé mis à jour
   après le push, dans les seules portées où il l'est, et Claude Code à redémarrer), `release` (release/vX.Y.Z, contrôle complet, annonce, main tagué,
   déploiement), `cleanup` (ménage des worktrees), `review` (commits et diff d'une branche relus

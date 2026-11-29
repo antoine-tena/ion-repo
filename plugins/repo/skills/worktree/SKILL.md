@@ -18,7 +18,8 @@ an argument, propose one from the task.
    that `.claude/worktrees/` is ignored by git; otherwise add it to `.git/info/exclude`.
 3. Prepare the worktree: `bash "${CLAUDE_PLUGIN_ROOT}/scripts/prepare-worktree.sh" <path of the
    worktree>` (copies the ignored `.env*` files of the main tree, installs the dependencies of
-   each `pnpm-lock.yaml` / `package-lock.json`). If the repo also provides
+   each `pnpm-lock.yaml` / `package-lock.json`, then copies the main tree's `.mypy_cache` and `.ruff_cache` into the
+   matching folders when their `uv.lock` and tool config are identical, `warm-caches.sh`). If the repo also provides
    `.claude/worktree-setup.sh`, run it next with the same argument.
 4. Move the session into it with Claude Code's `EnterWorktree` tool (`path` = the worktree):
    the status line, the hooks and the relative paths then describe the branch being worked on,
