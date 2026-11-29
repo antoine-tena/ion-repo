@@ -121,6 +121,8 @@ if ! command -v osv-scanner >/dev/null; then
   exit 1
 fi
 osv-scanner $(printf -- '--lockfile=%s ' $lockfiles)"""
+# Scripts of a `pnpm` job that write nothing shared (the part before a `:`).
+PURE_SCRIPTS = ("lint", "typecheck", "test")
 BACK_LANE = "back"
 FRONT_LANE = "front"
 
@@ -133,6 +135,7 @@ class Step:
     command: str
     directory: str = "."
     should_always_run: bool = False
+    is_parallel: bool = False  # writes nothing the neighbouring steps read: may run beside them
 
 
 @dataclass(frozen=True)
@@ -281,11 +284,19 @@ def _charter(job: Job, inputs: Mapping[str, str]) -> Plan:
     return Plan(job, (Step("charter", "charter"),))
 
 
+def _is_pure(script: str) -> bool:
+    """Lint, typecheck and unit tests only read the sources; build and Lighthouse write."""
+    return script.split(":")[0] in PURE_SCRIPTS
+
+
 def _pnpm(job: Job, inputs: Mapping[str, str]) -> Plan:
     directory = inputs["directory"]
     scripts = [line.strip() for line in inputs["scripts"].splitlines() if line.strip()]
     run = "npm run" if inputs["manager"] == "npm" else "pnpm"
-    steps = tuple(Step(f"{run} {script}", f"{run} {script}", directory) for script in scripts)
+    steps = tuple(
+        Step(f"{run} {script}", f"{run} {script}", directory, is_parallel=_is_pure(script))
+        for script in scripts
+    )
     return Plan(job, steps, pnpm_dirs=(directory,))
 
 
