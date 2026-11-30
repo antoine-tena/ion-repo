@@ -1,5 +1,4 @@
-"""`warm-caches.sh`: a new worktree gets the main tree's mypy and ruff caches, never a stale one
-(annski#T-411)."""
+"""`warm-caches.sh`: a new worktree gets the main tree's mypy and ruff caches, never a stale one."""
 
 import subprocess
 from pathlib import Path
