@@ -90,6 +90,7 @@ is re-rendered, on a work branch: `chore/ion-repo-set`, opened by ion-repo on `m
 | `deploy`, `vps_host`, `api_domain`, `vps_port`, `vps_db_port`, `site_url`, `deploy_branch`, `frontend_deploy` | Production: a hardened VPS (SSH host, API domain, the API's and the database's ports on 127.0.0.1 for a server shared with other projects, site address, deployed branch) for a Django backend, or for a Streamlit or Dash front alone (its image behind Caddy, no database), and a Nuxt front on Vercel. |
 | `north_star` | The goal that orders the priorities of `docs/backlog/`. |
 | `ci_runner` | Where the CI of a release branch runs: `local` (`ion repo ci`, no GitHub minutes, a private repo's default) or `github` (free for a public repo). |
+| `linux_sidecar_bin` | A Tauri app only: name of a binary of its Rust core that `tauri.yml` builds for Linux x86_64 (musl) and puts in `src-tauri/resources/` before each installer, for an app copying it into WSL (empty by default: no Linux job). Passed to the workflow as its `linux_sidecar_bin` input. |
 | `update_bot` | kiln-bot: `off` (the default: a private repo pays its GitHub minutes), `weekly` or `monthly`; see [kiln-bot](#kiln-bot). |
 | `statusline_ci`, `prod_health_url` | Claude Code's status line: CI state, and production's health probe. |
 | `large_files` | Heavy files the repo keeps on purpose (a site's film), by their exact path from the root, as a list or `a,b`: pre-commit's 1 MB ceiling (`check-added-large-files`) lets them through, and only them. |
@@ -130,7 +131,7 @@ jobs:
     uses: antoine-tena/ion-repo/.github/workflows/django.yml@v0.4.15   # an ion-repo release tag
 ```
 
-`django.yml`, `python.yml`, `maven.yml`, `pnpm.yml`, `tauri.yml` (a Tauri app on Windows and macOS runners: rustfmt, Clippy, `cargo test`, then its installers as artifacts), `charter.yml`, `security.yml` (`uv audit`,
+`django.yml`, `python.yml`, `maven.yml`, `pnpm.yml`, `tauri.yml` (a Tauri app on Windows and macOS runners: rustfmt, Clippy, `cargo test`, then its installers as artifacts; with the `linux_sidecar_bin` input, a Linux job first builds that binary for musl and the installers embed it), `charter.yml`, `security.yml` (`uv audit`,
 `pnpm audit`, OSV-Scanner for Maven and each `Cargo.lock`), `secrets.yml` (gitleaks), `api-contract.yml` (schema and front types in step with the code, no route broken against `main`'s schema by oasdiff: `breaking-base`, empty to skip; `oasdiff-levels.txt` and `oasdiff-ignore.txt` at the root tune its severities and list accepted breaks), `infra.yml` (podman build,
 actionlint, shellcheck), `sbom.yml` (CycloneDX), `mutation.yml` (mutmut), `vercel.yml`, `bot.yml` (kiln-bot) and `score.yml` (the score's change on a pull request). `charte.yml`,
 `securite.yml` and `contrat-api.yml` are their former names, kept as relays. Databases for tests run in

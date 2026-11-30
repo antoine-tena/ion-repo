@@ -69,6 +69,7 @@ SETTABLE_KEYS = (
     "north_star",
     "statusline_ci",
     "ci_runner",
+    "linux_sidecar_bin",
     "update_bot",
     "prod_health_url",
     "large_files",

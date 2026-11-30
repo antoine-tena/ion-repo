@@ -16,12 +16,70 @@ on:
         description: GitHub runners to build on, as a JSON list
         type: string
         default: '["windows-latest", "macos-latest"]'
+      linux_sidecar_bin:
+        description: >-
+          Name of a binary of the Rust core (a `[[bin]]` of src-tauri) to build for Linux x86_64
+          (musl, static) and drop into src-tauri/resources/ before each installer is built, for an
+          app that copies it to a Linux host (WSL). Empty: no Linux job, nothing changes.
+        type: string
+        default: ''
 
 permissions:
   contents: read
 
 jobs:
+  # The program the app carries for Linux (WSL), compiled once on Linux and handed to each
+  # installer build as an artifact. Skipped when `linux_sidecar_bin` is empty.
+  sidecar:
+    if: inputs.linux_sidecar_bin != ''
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: ./${{ inputs.directory }}/src-tauri
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: WebKitGTK and musl
+        working-directory: .
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev musl-tools
+
+      - name: Rust toolchain
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add x86_64-unknown-linux-musl
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ${{ inputs.directory }}/src-tauri/target
+          key: cargo-sidecar-${{ hashFiles(format('{0}/src-tauri/Cargo.lock', inputs.directory), format('{0}/src-tauri/rust-toolchain.toml', inputs.directory)) }}
+          restore-keys: cargo-sidecar-
+
+      - name: Build ${{ inputs.linux_sidecar_bin }} (musl)
+        env:
+          SIDECAR_BIN: ${{ inputs.linux_sidecar_bin }}
+        run: cargo build --release --locked --target x86_64-unknown-linux-musl --bin "$SIDECAR_BIN"
+
+      - name: Publish the binary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-sidecar
+          path: ${{ inputs.directory }}/src-tauri/target/x86_64-unknown-linux-musl/release/${{ inputs.linux_sidecar_bin }}
+          if-no-files-found: error
+
   tauri:
+    needs: sidecar
+    # `sidecar` is skipped without `linux_sidecar_bin`: the installers then build as before.
+    if: ${{ !cancelled() && needs.sidecar.result != 'failure' }}
     strategy:
       fail-fast: false
       matrix:
@@ -76,6 +134,13 @@ jobs:
           cargo fmt --check
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
+
+      - name: Linux binary
+        if: inputs.linux_sidecar_bin != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux-sidecar
+          path: ${{ inputs.directory }}/src-tauri/resources
 
       - name: Installers
         run: pnpm tauri build

@@ -786,6 +786,26 @@ def test_workflows_run_the_command_they_install() -> None:
                 assert "ion repo " not in step.get("run", ""), (workflow.name, step["run"])
 
 
+def test_a_linux_sidecar_is_passed_to_the_tauri_workflow_only_when_set(tmp_path: Path) -> None:
+    plain = generate(tmp_path / "plain", project_type="desktop", size="medium")
+    plain_ci = yaml.safe_load((plain / ".github/workflows/ci.yml").read_text())
+    assert "with" not in plain_ci["jobs"]["desktop"]
+
+    sidecar = generate(
+        tmp_path / "sidecar", project_type="desktop", size="medium", linux_sidecar_bin="helper"
+    )
+    sidecar_ci = yaml.safe_load((sidecar / ".github/workflows/ci.yml").read_text())
+    assert sidecar_ci["jobs"]["desktop"]["with"] == {"linux_sidecar_bin": "helper"}
+
+
+def test_the_tauri_workflow_builds_the_linux_sidecar_only_when_asked() -> None:
+    workflow = yaml.safe_load((TEMPLATE_DIR / ".github/workflows/tauri.yml").read_text())
+    inputs = workflow[True]["workflow_call"]["inputs"]
+    assert inputs["linux_sidecar_bin"]["default"] == ""
+    assert workflow["jobs"]["sidecar"]["if"] == "inputs.linux_sidecar_bin != ''"
+    assert workflow["jobs"]["tauri"]["needs"] == "sidecar"
+
+
 def test_a_desktop_app_is_tauri_with_its_rust_core(tmp_path: Path) -> None:
     project_dir = generate(tmp_path / "demo", project_type="desktop", size="medium")
 
