@@ -414,6 +414,15 @@ prod_health_url:
     production); the status line shows "prod ✓" or how far behind it is
   default: ""
 
+# A Tauri app that carries a Linux program for WSL: its name, built by the `tauri.yml` workflow.
+linux_sidecar_bin:
+  type: str
+  help: >-
+    Name of the Rust core's binary built for Linux (musl) and embedded in the installers, for an
+    app that copies it into WSL (empty when there is none)
+  default: ""
+  when: "{{ frontend == 'tauri' }}"
+
 # Path separator for directories built from a dotted name (the Java package): a path written in
 # the template cannot hold a "/" inside its braces.
 path_separator:

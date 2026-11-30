@@ -473,7 +473,7 @@ Python, podman pour les conteneurs (bases de test comprises), podman-compose ins
 | `python.yml` | Tout projet uv (FastAPI, données, Streamlit, Dash) : ruff, mypy, pytest avec un plancher de couverture ; PostgreSQL en option. |
 | `maven.yml` | Backend Java : `./mvnw verify` (compilation stricte, JUnit, plancher de couverture JaCoCo) sur un JDK Temurin. |
 | `pnpm.yml` | Front pnpm (Nuxt, Next.js, Astro, Vite + React) : scripts de `package.json` dans l'ordre ; pnpm pris dans `packageManager` ; `manager: npm` pour un repo adopté verrouillé par `package-lock.json` (`npm ci`, `npm run`). |
-| `tauri.yml` | App Tauri, construite nativement sur les runners Windows et macOS : rustfmt, Clippy, `cargo test`, puis les installeurs (`.msi`, `.exe`, `.dmg`) en artefacts ; Rust pris dans `rust-toolchain.toml`. |
+| `tauri.yml` | App Tauri, construite nativement sur les runners Windows et macOS : rustfmt, Clippy, `cargo test`, puis les installeurs (`.msi`, `.exe`, `.dmg`) en artefacts ; Rust pris dans `rust-toolchain.toml`. Avec l'entrée `linux_sidecar_bin` (réglage du même nom, `ion repo set linux_sidecar_bin=<binaire>`, vide par défaut), un job Linux compile d'abord ce binaire du cœur Rust en musl et chaque installeur l'embarque dans `src-tauri/resources/`. |
 | `charter.yml` | Règles de `charter.toml`. |
 | `security.yml` | `uv audit`, `pnpm audit` et OSV-Scanner pour un projet Maven et chaque `Cargo.lock`. |
 | `secrets.yml` | Secrets commités (gitleaks, version figée et vérifiée). |

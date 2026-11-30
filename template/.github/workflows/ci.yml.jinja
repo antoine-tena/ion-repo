@@ -72,9 +72,14 @@ jobs:
   # The app built natively where it ships: Windows and macOS installers, as artifacts.
   desktop:
     uses: antoine-tena/ion-repo/.github/workflows/tauri.yml@{{ kiln_pin }}
-{%- if fd != 'frontend' %}
+{%- if fd != 'frontend' or linux_sidecar_bin %}
     with:
+{%- if fd != 'frontend' %}
       directory: {{ fd }}
+{%- endif %}
+{%- if linux_sidecar_bin %}
+      linux_sidecar_bin: {{ linux_sidecar_bin }}
+{%- endif %}
 {%- endif %}
 {%- endif %}
 {%- elif frontend in ['streamlit', 'dash'] %}
