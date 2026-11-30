@@ -30,7 +30,7 @@ context: it names the files, so the worker never explores to find them.
     - **Status**: todo
     - **Opened**: YYYY-MM-DD
     - **Effort**: S · **Owner**: … · **Due**: —
-    - **Session**: sonnet medium
+    - **Session**: claude sonnet medium · agy gemini-4-hydrogen medium
     - **Touches**: backend events; migration no; API contract yes; front crew/
     - **Release**: <release-name>
     - **Origin**: where it comes from · audit `docs/_archive/<folder>/README.md` l. 10-20
@@ -65,14 +65,17 @@ context: it names the files, so the worker never explores to find them.
 - **Status**, one of: `todo`; `in progress — branch <name>, since YYYY-MM-DD`;
   `blocked — waiting for <who or what>`; `to verify — <where>`.
 - **Effort**: XS (under an hour), S (half a day), M (one or two days), L (more).
-- **Session**: `<model> <effort>`: the model of the Claude Code session that works the ticket
-  (`sonnet` by default, `opus` when the work needs it) and its effort (`low`, `medium`, `high`,
-  `xhigh`, `max`); `, <branch>` may end it. Without the line, the model is `sonnet`, XS and S
-  give `low`, M and L `medium`, the branch `<type>/tNN-<slug>`. The former
-  `· **Session**: medium, fix/two-coaches` at the end of the Effort line is still read, and
-  `ion repo update` moves it to its own line. `ion repo session {{ name }}#T-NN` prints the line
-  that opens it; `ion repo session --subagent {{ name }}#T-NN` prints the brief an orchestrator
-  gives the `ticket` subagent.
+- **Session**: `claude <model> <effort> · agy <model> <effort>`: the two runners that can work
+  the ticket, Claude Code (`sonnet` by default, `opus` when the work needs it) and Antigravity CLI
+  (`gemini-4-hydrogen` for the executor, `gemini-4-neon` for the planner), each with its effort
+  (`low`, `medium`, `high`, `xhigh`, `max`); `, <branch>` may end it. The old form `sonnet high`
+  (claude alone) is still read, its agy part derived: `opus` gives `gemini-4-neon`, `sonnet`
+  `gemini-4-hydrogen`, the same effort; `ion repo update` rewrites it in full. Without the line,
+  the model is `sonnet`, XS and S give `low`, M and L `medium`, the branch
+  `<type>/tNN-<slug>`. The former `· **Session**: medium, fix/two-coaches` at the end of the
+  Effort line is still read too. `ion repo session {{ name }}#T-NN` prints the line that opens it
+  in Claude Code, with `--agy` in Antigravity CLI; `ion repo session --subagent {{ name }}#T-NN`
+  prints the brief an orchestrator gives the `ticket` subagent.
 - **Touches**: what the ticket changes (backend apps, migration yes or no, API contract yes or
   no, front folders): an orchestrator reads it to know which tickets may run at the same time.
 - **Release**: the name of the release file the ticket is planned in (`releases/<name>.md`),

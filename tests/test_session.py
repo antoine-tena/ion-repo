@@ -147,6 +147,47 @@ def test_session_line_without_a_model_is_sonnet_and_the_former_form_still_reads(
     assert (former.model, former.effort, former.branch) == ("sonnet", "high", "fix/a")
 
 
+def test_session_line_names_both_runners_and_a_claude_only_line_derives_agy() -> None:
+    both = session._ticket(
+        "shop#T-09",
+        9,
+        "A",
+        "- **Session**: claude opus xhigh · agy gemini-4-carbon high, feat/a\n",
+    )
+    claude = session._ticket("shop#T-09", 9, "A", "- **Session**: sonnet high, fix/a\n")
+    planner = session._ticket("shop#T-09", 9, "A", "- **Session**: claude opus medium\n")
+
+    assert (both.model, both.effort, both.agy_model, both.agy_effort, both.branch) == (
+        "opus",
+        "xhigh",
+        "gemini-4-carbon",
+        "high",
+        "feat/a",
+    )
+    assert (claude.agy_model, claude.agy_effort, claude.branch) == (
+        "gemini-4-hydrogen",
+        "high",
+        "fix/a",
+    )
+    assert (planner.agy_model, planner.agy_effort) == ("gemini-4-neon", "medium")
+
+
+def test_agy_prints_the_agy_line_from_the_same_brief(shop_folder: Path) -> None:
+    ticket_file = shop_folder / "docs/backlog/tickets/shop-T-06.md"
+    ticket_file.write_text(
+        ticket_file.read_text().replace(
+            "- **Opened**",
+            "- **Session**: claude opus high · agy gemini-4-neon xhigh\n- **Opened**",
+        )
+    )
+
+    line = session.command(shop_folder, ["T-06"], agy=True)
+
+    assert " && agy --model gemini-4-neon --effort xhigh -i 'Work on shop#T-06" in line
+    assert "claude" not in line.split(" -i ")[0]
+    assert " && claude --model opus --effort high " in session.command(shop_folder, ["T-06"])
+
+
 def test_the_line_takes_the_model_of_its_session(shop_folder: Path) -> None:
     ticket_file = shop_folder / "docs/backlog/tickets/shop-T-06.md"
     ticket_file.write_text(

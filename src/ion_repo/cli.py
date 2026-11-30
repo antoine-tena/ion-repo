@@ -420,6 +420,11 @@ def _add_session_command(commands: argparse._SubParsersAction[_KilnParser]) -> N
         action="store_true",
         help="print the brief for the `ticket` subagent (one ticket) instead of a line to paste",
     )
+    session_parser.add_argument(
+        "--agy",
+        action="store_true",
+        help="print the line that opens Antigravity CLI (`agy`) instead of Claude Code's",
+    )
 
 
 def _add_eval_skills_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
@@ -785,7 +790,12 @@ def _dispatch_in_repo(arguments: argparse.Namespace, root: Path) -> None:
         from ion_repo import session
 
         session.session(
-            root, arguments.tickets, arguments.effort, arguments.note, subagent=arguments.subagent
+            root,
+            arguments.tickets,
+            arguments.effort,
+            arguments.note,
+            subagent=arguments.subagent,
+            agy=arguments.agy,
         )
     elif command == "set":
         from ion_repo import settings

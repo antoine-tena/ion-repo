@@ -3,10 +3,13 @@
 The ticket is the brief, so the command only carries what launching needs: the repo's main tree,
 the model, the effort, a session name, and a short prompt that sends the session to the ticket,
 its worktree, its start in the backlog and its merge. Model, effort and branch come from the
-ticket's optional `- **Session**: <model> <effort>[, <branch>]` line (`sonnet` by default; the
-former `· **Session**: medium, fix/two-coaches` on the Effort line is still read), else from its
-size and type. What only holds at launch (another session on the same files) is a `--note`, never
-written in the ticket: it would go stale.
+ticket's optional `- **Session**: claude <model> <effort> · agy <model> <effort>[, <branch>]`
+line (the two runners of one ticket; `sonnet high`, claude alone, is still read and its agy part
+derived by `AGY_MODEL_BY_CLAUDE` with the same effort; so is the former
+`· **Session**: medium, fix/two-coaches` on the Effort line), else from its size and type.
+`--agy` prints the line that opens Antigravity CLI instead of Claude Code. What only holds at
+launch (another session on the same files) is a `--note`, never written in the ticket: it would
+go stale.
 
 `--subagent` prints instead the brief an orchestrator gives the `ticket` agent (a Sonnet subagent
 that starts cold): no merge, no question to the user, the report the agent defines at the end.
@@ -18,14 +21,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ion_repo import done_archive, tracker
+from ion_repo.session_models import AGY_MODEL_BY_CLAUDE, DEFAULT_MODEL, EFFORTS, MODELS
 from ion_repo.shell import KilnError
 from ion_repo.shipping import main_tree
 from ion_repo.tickets import repo_name
 
-# `claude --model` takes these aliases: the command never pins a model's ID.
-MODELS = ("sonnet", "opus")
-DEFAULT_MODEL = "sonnet"
-EFFORTS = ("low", "medium", "high", "xhigh", "max")
 EFFORT_BY_SIZE = {"XS": "low", "S": "low", "M": "medium", "L": "medium"}
 DEFAULT_EFFORT = "low"
 BRANCH_TYPE = {"bug": "fix", "improvement": "feat", "idea": "feat", "task": "chore"}
@@ -77,7 +77,8 @@ DONE = tracker.DONE.as_posix()
 NUMBER = re.compile(r"^(?:[a-z][a-z0-9-]*#)?T-(\d+)$")
 FIELD = r"- \*\*{}\*\*: *([^\n·]*)"
 SESSION = re.compile(
-    rf"(?:^- | · )\*\*Session\*\*: *(?:({'|'.join(MODELS)}) +)?({'|'.join(EFFORTS)})"
+    rf"(?:^- | · )\*\*Session\*\*: *(?:(?:claude +)?({'|'.join(MODELS)}) +)?({'|'.join(EFFORTS)})"
+    rf"(?: *· *agy +([a-z0-9][a-z0-9.-]*) +({'|'.join(EFFORTS)}))?"
     r"(?:, *([a-z]+/[a-z0-9./-]+))?",
     re.M,
 )
@@ -96,6 +97,8 @@ class Ticket:
     branch: str
     path: str
     model: str = DEFAULT_MODEL
+    agy_model: str = AGY_MODEL_BY_CLAUDE[DEFAULT_MODEL]
+    agy_effort: str = DEFAULT_EFFORT
 
 
 def find_ticket(root: Path, wanted: str) -> Ticket:
@@ -126,9 +129,11 @@ def _ticket(ticket_id: str, number: int, title: str, block: str, path: str = "")
     session = SESSION.search(block)
     size = SIZE.search(block)
     effort = session[2] if session else EFFORT_BY_SIZE.get(size[1] if size else "", DEFAULT_EFFORT)
-    branch = session[3] if session and session[3] else _branch(branch_type, number, title)
+    branch = session[5] if session and session[5] else _branch(branch_type, number, title)
     model = session[1] if session and session[1] else DEFAULT_MODEL
-    return Ticket(ticket_id, number, title, effort, branch, path, model)
+    agy_model = session[3] if session and session[3] else AGY_MODEL_BY_CLAUDE[model]
+    agy_effort = session[4] if session and session[4] else effort
+    return Ticket(ticket_id, number, title, effort, branch, path, model, agy_model, agy_effort)
 
 
 def _branch(branch_type: str, number: int, title: str) -> str:
@@ -156,13 +161,26 @@ def session_of(ticket: tracker.Ticket) -> str:
 
 
 def command(
-    root: Path, wanted: list[str], *, effort: str | None = None, notes: list[str] | None = None
+    root: Path,
+    wanted: list[str],
+    *,
+    effort: str | None = None,
+    notes: list[str] | None = None,
+    agy: bool = False,
 ) -> str:
-    """The line to paste: `cd` to the main tree, then `claude` with name, effort and prompt."""
+    """The line to paste: `cd` to the main tree, then `claude` with name, effort and prompt, or
+    with `agy`, `agy` with its model, effort and the prompt as its first message."""
     tickets = [find_ticket(root, one) for one in wanted]
+    folder = _home_relative(main_tree(root))
+    if agy:
+        top = max(tickets, key=lambda one: MODELS.index(one.model))
+        chosen = effort or max((one.agy_effort for one in tickets), key=EFFORTS.index)
+        return (
+            f"cd {folder} && agy --model {top.agy_model} --effort {chosen}"
+            f" -i {_quote(prompt(tickets, notes or []))}"
+        )
     chosen = effort or max((one.effort for one in tickets), key=EFFORTS.index)
     model = max((one.model for one in tickets), key=MODELS.index)
-    folder = _home_relative(main_tree(root))
     return (
         f"cd {folder} && claude --model {model} --effort {chosen}"
         f" --name {_quote(_name(root, tickets))} {_quote(prompt(tickets, notes or []))}"
@@ -219,7 +237,7 @@ def brief(
     tree = main_tree(root)
     lines = [
         f"Work the ticket {ticket.ticket_id} · {ticket.title}, and no other.",
-        f"Session: {ticket.model}, effort {effort or ticket.effort}.",
+        f"Session: claude {ticket.model}, effort {effort or ticket.effort}.",
         f"File: {tree / ticket.path}. Read it whole, then its Origin; its Files section lists the"
         " paths to open: go straight to them and explore no further than you must.",
         f"Branch {ticket.branch}, in its own worktree (/repo:worktree {ticket.branch}), then mark"
@@ -245,10 +263,11 @@ def session(
     notes: list[str] | None = None,
     *,
     subagent: bool = False,
+    agy: bool = False,
 ) -> None:
     if subagent:
         if len(wanted) != 1:
             raise KilnError("--subagent takes one ticket: a subagent never works a second.")
         print(brief(root, wanted[0], effort=effort, notes=notes))
         return
-    print(command(root, wanted, effort=effort, notes=notes))
+    print(command(root, wanted, effort=effort, notes=notes, agy=agy))

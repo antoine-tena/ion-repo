@@ -25,7 +25,7 @@ explores to find them.
     - **Status**: todo
     - **Opened**: YYYY-MM-DD
     - **Effort**: S · **Owner**: … · **Due**: —
-    - **Session**: sonnet medium
+    - **Session**: claude sonnet medium · agy gemini-4-hydrogen medium
     - **Touches**: backend events; migration no; API contract yes; front crew/
     - **Release**: <release-name>
     - **Origin**: where it comes from
@@ -60,12 +60,16 @@ explores to find them.
   be split). Measured on kiln: on 16 October 2026, 9.3 session-hours shipped four promotions and
   the move to English (about 8,000 lines changed): some twenty times faster than the former
   estimates in human time.
-- **Session**: `<model> <effort>`: the model of the Claude Code session that works the ticket
-  (`sonnet` by default, `opus` when the work needs it) and its effort (`low`, `medium`, `high`,
-  `xhigh`, `max`); `, <branch>` may end it. Without the line: `sonnet`, XS and S `low`, M and L
-  `medium`, the branch `<type>/tNN-<slug>`. The former `· **Session**: medium, fix/two-coaches`
-  on the Effort line is still read; `ion repo update` moves it. `ion repo session` reads it;
-  `ion repo session --subagent <ID>` prints the brief of the `ticket` subagent.
+- **Session**: `claude <model> <effort> · agy <model> <effort>`: the two runners that can work
+  the ticket, Claude Code (`sonnet` by default, `opus` when the work needs it) and Antigravity CLI
+  (`gemini-4-hydrogen` for the executor, `gemini-4-neon` for the planner), each with its effort
+  (`low`, `medium`, `high`, `xhigh`, `max`); `, <branch>` may end it. The old form `sonnet high`
+  (claude alone) is still read, its agy part derived: `opus` gives `gemini-4-neon`, `sonnet`
+  `gemini-4-hydrogen`, the same effort; `ion repo update` rewrites it in full. Without the line:
+  `sonnet`, XS and S `low`, M and L `medium`, the branch `<type>/tNN-<slug>`. The former
+  `· **Session**: medium, fix/two-coaches` on the Effort line is still read too. `ion repo
+  session` prints the Claude Code line, `--agy` the `agy --model … --effort … -i` one;
+  `--subagent <ID>` prints the brief of the `ticket` subagent (its claude model and effort).
 - **Touches**: backend apps, migration yes or no, API contract yes or no, front folders: what an
   orchestrator reads to know which tickets may run at the same time.
 - **Release**: the name of the release file the ticket is planned in, the only place that says it.
