@@ -11,7 +11,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 QUARANTINE_MAX_DAYS = 14
-QUARANTINE_MARKER = re.compile(r"mark\.quarantine\(([^)]*)\)")
+# A decorator, a `pytestmark = ...` line or a `marks=` argument; never the text inside a string.
+QUARANTINE_MARKER = re.compile(
+    r"^\s*(?:@|pytestmark\s*=.*|.*\bmarks\s*=.*)pytest\.mark\.quarantine\(([^)]*)\)"
+)
 _UNTIL = re.compile(r"""until\s*=\s*["']([^"']*)["']""")
 
 
