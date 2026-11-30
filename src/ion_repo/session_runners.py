@@ -14,7 +14,7 @@ from ion_repo import tracker
 from ion_repo.session_models import AGY_MODEL_BY_CLAUDE, DEFAULT_MODEL, EFFORTS, MODELS
 
 CLAUDE_ONLY_SESSION = re.compile(
-    rf"^(- \*\*Session\*\*: *)(?:({'|'.join(MODELS)}) +)?({'|'.join(EFFORTS)})(?=,|[ \t]*$)",
+    rf"^(- \*\*Session\*\*: *)(?:({'|'.join(MODELS)}) +)?({'|'.join(EFFORTS)})(?=,|[ \t]*(?:\(|$))",
     re.M,
 )
 

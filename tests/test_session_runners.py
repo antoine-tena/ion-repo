@@ -39,6 +39,14 @@ def test_a_line_without_a_model_is_sonnet_and_free_text_stays(tmp_path: Path) ->
     assert _line(root) == "- **Session**: claude sonnet medium · agy gemini-4-hydrogen medium"
 
 
+def test_a_note_in_brackets_after_the_effort_stays(tmp_path: Path) -> None:
+    root = _folder(tmp_path, "- **Session**: opus low (new interface)")
+
+    session_runners.migrate(root)
+
+    assert _line(root) == "- **Session**: claude opus low · agy gemini-4-neon low (new interface)"
+
+
 def test_a_line_already_naming_both_runners_is_left_alone(tmp_path: Path) -> None:
     line = "- **Session**: claude sonnet high · agy gemini-4-carbon low"
     root = _folder(tmp_path, line)
