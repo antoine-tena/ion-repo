@@ -20,3 +20,8 @@ updateConfig:
 peerDependencyRules:
   allowedVersions:
     openapi-typescript>typescript: '6'
+
+# Nitro's archiver stays on readdir-glob 3, whose minimatch 10 is vulnerable (GHSA-g3hv-75wg-m249).
+# Remove once archiver asks readdir-glob 4.
+overrides:
+  readdir-glob>minimatch: '^11.0.1'
