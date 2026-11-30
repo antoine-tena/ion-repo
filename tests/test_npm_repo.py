@@ -126,8 +126,27 @@ def test_an_npm_repo_updates_its_dependencies_with_npm(
     update_dependencies(root, stack, allow_major=False)
 
     assert calls.read_text().splitlines() == [
+        "npm install --package-lock-only",
         "npm ci",
         "npm outdated --json",
         "npm install --save-dev vite@8.4.0",
         "npm install",
+    ]
+
+
+def test_a_pnpm_lock_follows_package_json_before_the_frozen_install(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The template raised eslint: the frozen install stopped on ERR_PNPM_OUTDATED_LOCKFILE.
+    calls = _fake_bin(tmp_path, monkeypatch, pnpm=LOGGER)
+    root = tmp_path / "desk"
+    root.mkdir()
+    (root / "pnpm-lock.yaml").write_text("")
+    stack = Stack("none", "vite-react", has_podman=False, frontend_dir=ROOT_DIR)
+
+    update_dependencies(root, stack, allow_major=False)
+
+    assert calls.read_text().splitlines()[:2] == [
+        "pnpm install --lockfile-only",
+        "pnpm install --frozen-lockfile",
     ]

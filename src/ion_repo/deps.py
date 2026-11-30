@@ -158,12 +158,15 @@ def _ignored_pnpm_dependencies(project_dir: Path) -> set[str]:
 def update_node(project_dir: Path, *, allow_major: bool) -> None:
     """Versions bumped by the manager of the folder's lock (`pnpm add`, or `npm install` in an
     adopted npm repo: pnpm would stop on ERR_PNPM_NO_LOCKFILE), majors only with `allow_major`.
-    Installed first: without `node_modules` (a fresh worktree), `outdated` gives no `current`."""
+    Installed first: without `node_modules` (a fresh worktree), `outdated` gives no `current`.
+    The lock is brought to `package.json` before that frozen install, which refuses a lock the
+    template's new versions left behind."""
     manager = node_manager(project_dir)
     if manager not in NODE_UPDATES:
         print(f"{manager} front: its dependencies are updated by hand ({manager} outdated)")
         return
     install, outdated_command, type_key, bump = NODE_UPDATES[manager]
+    run(list(LOCK_ONLY[manager]), project_dir)
     run(list(install), project_dir)
     # `npm outdated` exits 1 when something is outdated: its JSON is read all the same.
     completed = subprocess.run(
