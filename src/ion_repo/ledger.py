@@ -15,7 +15,9 @@ LEDGER_RUNS_HEADING = "## Runs"
 SLOWEST_TESTS_COUNT = 30
 
 _DURATION_LINE = re.compile(r"^\s*(\d+(?:\.\d+)?)s (call|setup|teardown)\s+(\S+)", re.MULTILINE)
-_RERUN_LINE = re.compile(r"^(\S+::\S+) (?:RERUN|\S*RERUN\S*)\b", re.MULTILINE)
+# `RERUN path::test` is the short summary line of `-rR` (the only form that holds under xdist, whose
+# verbose lines carry a worker prefix); `path::test RERUN` is the plain verbose line.
+_RERUN_LINE = re.compile(r"^(?:RERUN (\S+::\S+)|(\S+::\S+) RERUN)\b", re.MULTILINE)
 _FAILED_LINE = re.compile(r"^(?:FAILED|ERROR) (\S+::\S+)", re.MULTILINE)
 
 
@@ -43,8 +45,8 @@ def slowest_tests(output: str, count: int = SLOWEST_TESTS_COUNT) -> list[tuple[s
 
 
 def flaky_tests(output: str) -> list[str]:
-    """Tests that were retried (pytest-rerunfailures, `-v`) and did not end up failing."""
-    retried = dict.fromkeys(match[1] for match in _RERUN_LINE.finditer(output))
+    """Tests that were retried (pytest-rerunfailures, `-rR`) and did not end up failing."""
+    retried = dict.fromkeys(match[1] or match[2] for match in _RERUN_LINE.finditer(output))
     failed = {match[1] for match in _FAILED_LINE.finditer(output)}
     return [test for test in retried if test not in failed]
 

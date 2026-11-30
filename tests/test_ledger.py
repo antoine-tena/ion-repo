@@ -30,6 +30,15 @@ def test_a_test_that_failed_then_passed_is_flaky() -> None:
     assert ledger.flaky_tests(PYTEST_OUTPUT) == ["tests/test_a.py::test_fast"]
 
 
+def test_a_rerun_summary_line_marks_a_flaky_test() -> None:
+    summary = (
+        "RERUN tests/test_a.py::test_fast\n"
+        "RERUN tests/test_b.py::test_broken\n"
+        "FAILED tests/test_b.py::test_broken\n"
+    )
+    assert ledger.flaky_tests(summary) == ["tests/test_a.py::test_fast"]
+
+
 def test_seconds_are_shown_in_minutes_from_sixty() -> None:
     assert ledger.seconds_shown(3.24) == "3.2 s"
     assert ledger.seconds_shown(125) == "2 min 05 s"
