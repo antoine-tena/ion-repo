@@ -361,6 +361,10 @@ def test_throwaway_postgres_runs_in_memory_without_durability(
         "synchronous_commit=off",
         "-c",
         "full_page_writes=off",
+        "-c",
+        "max_connections=300",
+        "-c",
+        "max_locks_per_transaction=512",
     ]
 
 
