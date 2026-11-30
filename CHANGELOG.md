@@ -7,6 +7,7 @@ releases a project crosses; `kiln version cut` drafts the entry of the release i
 entries before v0.4.0 quote kiln's former French names.
 
 ## Unreleased
+- Generated front ends (Astro, Nuxt, Tauri, Vite + React) pin ESLint 10.16.0 and, where used, typescript-eslint 8.74.0: their lint chain asks minimatch 11, which fixes GHSA-g3hv-75wg-m249. In Nuxt, Nitro's `archiver` still brings minimatch 10.
 - A new worktree starts with warm mypy and ruff caches: `/repo:worktree` copies the main tree's `.mypy_cache` and `.ruff_cache` into it (`warm-caches.sh`), per folder and only when its `uv.lock` and tool config are identical, so a changed version or config starts cold. First `ion repo check --all` of an annski worktree, cold versus warm: 3 min 17 s versus 2 min 45 s (mypy 32.4 s versus 2.7 s, ruff 1.5 s versus 0.1 s). ESLint and the front's type check gain nothing (ESLint keys its cache by absolute path; the build info is no faster), so they are not copied (annski#T-411).
 - `docs/backlog/done.md` keeps the current month only: `ion repo update` moves the closed tickets of past months to `docs/backlog/done/YYYY-MM.md`, and `ion repo backlog --archive` does the same by hand; `/repo:backlog done` runs it after each closing, and `ion repo session` still finds a closed ticket in any month (ion-repo#94).
 - The `protect_files` hook lets `docs/_archive/README.md` be edited: the charter says the archive's index is kept up to date, while the hook refused every file under `docs/_archive/`. The campaign folders stay closed.
