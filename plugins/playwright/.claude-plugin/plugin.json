@@ -1,0 +1,8 @@
+{
+  "name": "playwright",
+  "version": "0.1.0",
+  "description": "The playwright MCP server (0.0.83), off by default: it starts a browser for the whole session",
+  "author": {
+    "name": "antoine-tena"
+  }
+}

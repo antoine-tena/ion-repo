@@ -81,8 +81,11 @@
 {%- set plugins = ['repo@ion-repo'] + ([plugin_name ~ '@' ~ name] if own_plugin else []) + (['django@ion-repo'] if backend == 'django' else []) + (['nuxt@ion-repo'] if frontend == 'nuxt' else []) + tools.plugins + (['serena@ion-repo'] if serena else []) %}
   "enabledPlugins": {
 {%- for plugin in plugins %}
-    "{{ plugin }}": true{{ "," if not loop.last }}
+    "{{ plugin }}": true{{ "," if not loop.last or frontend == 'nuxt' }}
 {%- endfor %}
+{%- if frontend == 'nuxt' %}
+    "playwright@ion-repo": false
+{%- endif %}
   },
   "permissions": {
     "deny": [
