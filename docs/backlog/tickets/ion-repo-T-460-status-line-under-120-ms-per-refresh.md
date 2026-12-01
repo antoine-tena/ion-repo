@@ -1,7 +1,7 @@
 # ion-repo#T-460 · Status line under 120 ms per refresh
 - **Type**: improvement
 - **Priority**: 🟠 high
-- **Status**: todo
+- **Status**: to verify — branch perf/t460-statusline-120ms, since 2026-12-01
 - **Opened**: 2026-12-01
 - **Effort**: M · **Owner**: — · **Due**: —
 - **Session**: claude sonnet medium · agy gemini-4-hydrogen medium
@@ -21,16 +21,16 @@ it: git answers kept until refs, HEAD or index move, one `for-each-ref`, one `co
 shared every 30 s, `/proc` instead of `pgrep`, `tracked_secrets` memoized on the index (its
 message says about 140 ms). Start by measuring develop, then take what remains, in this order:
 
-- [ ] Measure first: `/usr/bin/time -v` on 20 runs in annski (a local copy, same JSON on
+- [x] Measure first: `/usr/bin/time -v` on 20 runs in annski (a local copy, same JSON on
   stdin as Claude Code sends), CPU and wall time, before and after, both in the commit message.
-- [ ] `ss` and the claude process scan cached 30-60 s, shared by sessions, like the CI cache.
-- [ ] `tracked_secrets` recomputed only when `.git/index` changes (check ed7c6a0 covers it; one
+- [x] `ss` and the claude process scan cached 30-60 s, shared by sessions, like the CI cache.
+- [x] `tracked_secrets` recomputed only when `.git/index` changes (check ed7c6a0 covers it; one
   regex built once instead of 10,941 `re.search` if still slow).
-- [ ] Remaining `config --get` and `rev-parse --verify` merged into one call each; what only moves
+- [x] Remaining `config --get` and `rev-parse --verify` merged into one call each; what only moves
   between two commits (worktree list, CI notes, unmerged branches) cached on HEAD and refs.
-- [ ] Python start: argparse and heavy imports only on the paths that need them (`--scan`,
+- [x] Python start: argparse and heavy imports only on the paths that need them (`--scan`,
   options), not on the 5-second refresh.
-- [ ] Nothing lost on display: same output on the same state (test comparing before and after
+- [x] Nothing lost on display: same output on the same state (test comparing before and after
   rendering on a fixture repo in `tests/test_statusline.py`).
 - [ ] Out of scope: a rewrite in Rust (a few ms), a decision to take after this ticket's numbers.
 
