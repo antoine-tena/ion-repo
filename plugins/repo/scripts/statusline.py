@@ -45,10 +45,12 @@ import termios
 import time
 import tomllib
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from typing import TypeVar
 
 CACHE = os.path.expanduser("~/.cache/claude-statusline")
+T = TypeVar("T")
 STYLES = ("plain", "band", "classic", "classic-band")
 SILENT_STYLES = ("none", "custom")
 DEFAULT_STYLE = "plain"
@@ -827,16 +829,40 @@ def read(path: str) -> str:
         return file.read()
 
 
-def sh(*cmd: str, cwd: str | None = None, timeout: float = 2) -> str:
+def run(*cmd: str, cwd: str | None = None, timeout: float = 2) -> str | None:
+    """The command's output; None when it fails, which `memo` does not keep."""
     try:
         # never a lock on the index: an interrupted git would leave it behind
         if cmd[:1] == ("git",):
             cmd = ("git", "--no-optional-locks", *cmd[1:])
-        return subprocess.run(
-            cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout
-        ).stdout.strip()
+        done = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout)
     except Exception:
-        return ""
+        return None
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
+def sh(*cmd: str, cwd: str | None = None, timeout: float = 2) -> str:
+    return run(*cmd, cwd=cwd, timeout=timeout) or ""
+
+
+def memo(name: str, key: object, compute: Callable[[], T]) -> T:
+    """What `compute` answered, kept until `key` or this script changes: no process to launch while
+    nothing moved. A None answer (a failure) is not kept."""
+    path = os.path.join(CACHE, name)
+    stamp = json.dumps([os.path.getmtime(__file__), key])
+    with contextlib.suppress(OSError, ValueError, KeyError, TypeError):
+        kept = json.loads(read(path))
+        if kept["key"] == stamp:
+            return kept["value"]
+    value = compute()
+    if value is not None:
+        with contextlib.suppress(OSError):
+            os.makedirs(CACHE, exist_ok=True)
+            tmp = f"{path}.{os.getpid()}"
+            with open(tmp, "w", encoding="utf-8") as file:
+                json.dump({"key": stamp, "value": value}, file)
+            os.replace(tmp, path)
+    return value
 
 
 def cached(name: str, ttl: float, cmd: str, cwd: str) -> str:
@@ -990,17 +1016,66 @@ def plural(n: int, word: str) -> str:
 # ---------------------------------------------------------------------------- collection
 
 
-def opt(main: str, key: str) -> str:
-    """A repo setting, set by `git config statusline.<key> …` (`ci false`, `prod-url …`)."""
-    return sh("git", "-C", main, "config", "--get", f"statusline.{key}")
+def repo_options(main: str) -> dict[str, str]:
+    """The repo settings, set by `git config statusline.<key> …` (`ci false`, `prod-url …`)."""
+    lines = sh("git", "-C", main, "config", "--get-regexp", r"^statusline\.").splitlines()
+    pairs = (line.partition(" ") for line in lines)
+    return {key.removeprefix("statusline."): value for key, _, value in pairs}
 
 
-def tracked_secrets(top: str) -> list[str]:
+def repo_refs(cwd: str) -> dict[str, tuple[str, str]]:
+    """Branches, remote branches and CI notes, in one call: name, (commit, symbolic target)."""
+    out = sh(
+        "git",
+        "-C",
+        cwd,
+        "for-each-ref",
+        "--format=%(refname) %(objectname) %(symref)",
+        "refs/heads",
+        "refs/remotes/origin",
+        "refs/notes/ci",
+    )
+    fields = (f"{line}  ".split(" ") for line in out.splitlines())
+    return {name: (sha, target) for name, sha, target, *_ in fields}
+
+
+def file_stamp(path: str) -> list[int]:
+    try:
+        found = os.stat(path)
+    except OSError:
+        return []
+    return [found.st_mtime_ns, found.st_size, found.st_ino]
+
+
+def stash_count(common_dir: str) -> int:
+    """One line of the stash's reflog per stash."""
+    try:
+        return len(read(os.path.join(common_dir, "logs", "refs", "stash")).splitlines())
+    except (OSError, UnicodeDecodeError):
+        return 0
+
+
+def claude_pids() -> list[str]:
+    """What `pgrep -x claude` finds, without launching it."""
+    pids = []
+    with contextlib.suppress(OSError):
+        for entry in os.listdir("/proc"):
+            if entry.isdigit():
+                with contextlib.suppress(OSError, UnicodeDecodeError):
+                    if read(f"/proc/{entry}/comm").strip() == "claude":
+                        pids.append(entry)
+    return pids
+
+
+def tracked_secrets(top: str) -> list[str] | None:
     """Secrets tracked by git: .env (except examples, even rendered by a template:
-    `.example.jinja`), tokens, private keys."""
+    `.example.jinja`), tokens, private keys. None when git does not answer."""
+    files = run("git", "-C", top, "ls-files")
+    if files is None:
+        return None
     return [
         f
-        for f in sh("git", "-C", top, "ls-files").splitlines()
+        for f in files.splitlines()
         if (
             re.search(r"(^|/)\.env(\.[^/]+)*$", f)
             and not re.search(r"\.(example|sample|template|dist)(\.|$)", f)
@@ -1009,13 +1084,15 @@ def tracked_secrets(top: str) -> list[str]:
     ]
 
 
-def unmerged_branches(cwd: str, integ: str) -> int:
+def unmerged_branches(cwd: str, integ: str) -> int | None:
     """Local branches not yet in origin/<integration>, the integration branch itself excluded
     (a `develop` ahead of origin is not a branch to merge)."""
-    names = sh(
+    names = run(
         "git", "-C", cwd, "branch", "--no-merged", f"origin/{integ}", "--format=%(refname:short)"
-    ).splitlines()
-    return sum(1 for n in names if n and n != integ)
+    )
+    if names is None:
+        return None
+    return sum(1 for n in names.splitlines() if n and n != integ)
 
 
 def ticket_files_lines(folder: str) -> list[str]:
@@ -1089,26 +1166,30 @@ def backlog_items(top: str) -> Group:
 
 
 def collect_repo(status: Status, cwd: str, top: str) -> str:
-    main = (
-        sh("git", "-C", cwd, "worktree", "list", "--porcelain")
-        .split("\n", 1)[0]
-        .removeprefix("worktree ")
-    )
+    worktrees = [
+        line.removeprefix("worktree ")
+        for line in sh("git", "-C", cwd, "worktree", "list", "--porcelain").splitlines()
+        if line.startswith("worktree ")
+    ]
+    main = worktrees[0] if worktrees else ""
     key = hashlib.sha1(main.encode()).hexdigest()[:12]
+    tree_key = hashlib.sha1(top.encode()).hexdigest()[:12]  # what depends on the worktree's HEAD
     name = os.path.basename(main).lstrip(".")
+    refs = repo_refs(cwd)
     integ = (
         "develop"
-        if sh("git", "-C", cwd, "rev-parse", "-q", "--verify", "origin/develop")
-        else sh(
-            "git", "-C", cwd, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"
-        ).removeprefix("origin/")
+        if "refs/remotes/origin/develop" in refs
+        else refs.get("refs/remotes/origin/HEAD", ("", ""))[1].removeprefix("refs/remotes/origin/")
         or "main"
     )
+    integ_sha = refs.get(f"refs/remotes/origin/{integ}", ("", ""))[0]
+    options = repo_options(main)
 
     # repo: name, worktree, branch, files, ahead/behind, operation in progress, stashes
     st = sh("git", "-C", cwd, "status", "--porcelain=v2", "--branch").splitlines()
     branch = next((line.split()[2] for line in st if line.startswith("# branch.head ")), "")
     branch = "" if branch == "(detached)" else branch
+    head_sha = next((line.split()[2] for line in st if line.startswith("# branch.oid ")), "")
     files = [line for line in st if not line.startswith("#")]
     add = sum(1 for line in files if line[:1] in "12" and line[2:3] != ".")
     mod = sum(1 for line in files if line[:1] in "12u" and line[3:4] != ".")
@@ -1123,7 +1204,8 @@ def collect_repo(status: Status, cwd: str, top: str) -> str:
     changes = [Item(f"{s}{n}", 1) for s, n in (("+", add), ("~", mod), ("?", unt)) if n]
     if changes:
         status.repo.append(changes)
-    gitdir = sh("git", "-C", cwd, "rev-parse", "--absolute-git-dir")
+    dirs = sh("git", "-C", cwd, "rev-parse", "--absolute-git-dir", "--git-common-dir").split("\n")
+    gitdir, common_dir = dirs[0], os.path.join(cwd, dirs[-1])
     for marker, label in (
         ("rebase-merge", "REBASE"),
         ("rebase-apply", "REBASE"),
@@ -1136,8 +1218,15 @@ def collect_repo(status: Status, cwd: str, top: str) -> str:
             status.repo.append([Item(label, 3)])
             break
     sync = []
-    ab = sh(
-        "git", "-C", cwd, "rev-list", "--left-right", "--count", f"HEAD...origin/{integ}"
+    ab = (
+        memo(
+            f"{tree_key}-ahead",
+            [head_sha, integ, integ_sha],
+            lambda: run(
+                "git", "-C", cwd, "rev-list", "--left-right", "--count", f"HEAD...origin/{integ}"
+            ),
+        )
+        or ""
     ).split()
     if len(ab) == 2 and ab != ["0", "0"]:
         sync.append(Item(f"↑{ab[0]}↓{ab[1]}", 1 if branch == integ and ab[0] != "0" else 0))
@@ -1154,24 +1243,36 @@ def collect_repo(status: Status, cwd: str, top: str) -> str:
     if sync:
         status.repo.append(sync)
     trees = []
-    wt = sh("git", "-C", cwd, "worktree", "list").count("\n")
-    if wt:
+    wt = len(worktrees) - 1
+    if wt > 0:
         trees.append(Item(f"wt{TIMES}{wt}"))
-    unmerged = unmerged_branches(cwd, integ)
+    unmerged = memo(
+        f"{key}-unmerged",
+        [integ, sorted(refs.items())],
+        lambda: unmerged_branches(cwd, integ),
+    )
     if unmerged:
         trees.append(Item(f"br{TIMES}{unmerged}"))
-    stash = len(sh("git", "-C", cwd, "stash", "list").splitlines())
+    stash = stash_count(common_dir)
     if stash:
         trees.append(Item(f"stash{TIMES}{stash}"))
     if trees:
         status.repo.append(trees)
-    status.commit = sh("git", "-C", cwd, "log", "-1", "--no-merges", "--format=%s")
+    status.commit = (
+        memo(
+            f"{tree_key}-commit",
+            head_sha,
+            lambda: run("git", "-C", cwd, "log", "-1", "--no-merges", "--format=%s"),
+        )
+        or ""
+    )
 
     tasks = backlog_items(top)
     if tasks:
         status.tasks.append(tasks)
 
-    secrets = tracked_secrets(top)
+    index = file_stamp(os.path.join(gitdir, "index"))
+    secrets = memo(f"{tree_key}-secrets", index, lambda: tracked_secrets(top))
     if secrets:
         more = f" +{len(secrets) - 1}" if len(secrets) > 1 else ""
         status.env.append(
@@ -1184,15 +1285,13 @@ def collect_repo(status: Status, cwd: str, top: str) -> str:
     def deployed(name: str, sha: str, paths: Iterable[str]) -> Item:
         late = ""
         if sha:
-            late = sh(
-                "git",
-                "-C",
-                main,
-                "rev-list",
-                "--count",
-                f"{sha}..origin/{integ}",
-                "--",
-                *[p for p in paths if os.path.exists(os.path.join(main, p))],
+            there = [p for p in paths if os.path.exists(os.path.join(main, p))]
+            late = memo(
+                f"{key}-late-{name}",
+                [sha, integ_sha, there],
+                lambda: run(
+                    "git", "-C", main, "rev-list", "--count", f"{sha}..origin/{integ}", "--", *there
+                ),
             )
         if not late:
             return Item(f"{name} ?", 1)
@@ -1207,7 +1306,7 @@ def collect_repo(status: Status, cwd: str, top: str) -> str:
         )
 
     prod: Group = []
-    prod_url = opt(main, "prod-url")
+    prod_url = options.get("prod-url", "")
     if prod_url:
         try:
             health = json.loads(
@@ -1262,11 +1361,17 @@ def collect_repo(status: Status, cwd: str, top: str) -> str:
     # CI of the integration branch: replayed on the machine by `ion repo ci` (`statusline.ci
     # locale`, verdict in the git note refs/notes/ci, ⏳ while its worktree exists), else GitHub
     # (unless `statusline.ci false`)
-    if opt(main, "ci") == "locale":
-        sha = sh("git", "-C", main, "rev-parse", "-q", "--verify", f"origin/{integ}")
-        note = (
-            sh("git", "-C", main, "notes", "--ref=ci", "show", sha).split("\n", 1)[0] if sha else ""
-        )
+    if options.get("ci") == "locale":
+        sha = integ_sha
+        notes_sha = refs.get("refs/notes/ci", ("", ""))[0]
+        note = ""
+        if sha and notes_sha:
+            shown = memo(
+                f"{key}-note",
+                [sha, notes_sha],
+                lambda: run("git", "-C", main, "notes", "--ref=ci", "show", sha),
+            )
+            note = (shown or "").split("\n", 1)[0]
         running = sha and os.path.isdir(
             os.path.expanduser(f"~/.cache/ion-repo/ci/{os.path.basename(main)}-{sha[:12]}")
         )
@@ -1284,7 +1389,7 @@ def collect_repo(status: Status, cwd: str, top: str) -> str:
                     }.get(note, Item("CI rerun needed", 1, "CI rerun"))
                 ]
             )
-    elif os.path.isdir(os.path.join(main, ".github", "workflows")) and opt(main, "ci") != "false":
+    elif os.path.isdir(os.path.join(main, ".github", "workflows")) and options.get("ci") != "false":
         ci = cached(
             f"{key}-ci",
             60,
@@ -1342,7 +1447,7 @@ def collect_repo(status: Status, cwd: str, top: str) -> str:
 
     # dev servers: listening ports opened by a process started from this repo
     ports = set()
-    for line in sh("ss", "-ltnpH").splitlines():
+    for line in cached("ss", 30, "ss -ltnpH", main).splitlines():
         m = re.search(r":(\d+)\s.*pid=(\d+)", line)
         if not m:
             continue
@@ -1505,7 +1610,7 @@ def collect_session(status: Status, d: dict, main: str) -> None:
     # other Claude sessions (rule: one at a time per project): in a repo, those running in this
     # repo or its worktrees; elsewhere, all of them; and the suspended sessions
     active, stopped = 0, 0
-    for pid in sh("pgrep", "-x", "claude").split():
+    for pid in claude_pids():
         try:
             here = os.readlink(f"/proc/{pid}/cwd")
             state_letter = read(f"/proc/{pid}/stat").rsplit(")", 1)[1].split()[0]

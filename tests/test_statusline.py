@@ -697,3 +697,49 @@ def test_levels_give_each_palette_its_four_colors(
         "to handle": "#f79628",
         "urgent": "#cd3223",
     }
+
+
+def test_memo_computes_again_only_when_its_key_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    script = load_script()
+    monkeypatch.setattr(script, "CACHE", str(tmp_path / "cache"))
+    answers = iter([None, "a", "b"])
+
+    def ask(key: str) -> object:
+        return script.memo("name", key, lambda: next(answers))
+
+    # a failure (None) is not kept; an answer stays until the key moves
+    assert [ask("k1"), ask("k1"), ask("k1"), ask("k2")] == [None, "a", "a", "b"]
+
+
+def test_the_repo_line_follows_commits_stashes_and_the_index(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    script = load_script()
+    monkeypatch.setattr(script, "CACHE", str(tmp_path / "cache"))
+    monkeypatch.setattr(script, "cached", lambda *args: "")
+    repo = tmp_path / "demo"
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(["git", "init", "-q", "-b", "develop", str(repo)], check=True)
+    (repo / "a").write_text("1")
+    subprocess.run([*git, "add", "a"], check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "first"], check=True)
+
+    def shown() -> tuple[str, str]:
+        status = script.Status()
+        script.collect_repo(status, str(repo), str(repo))
+        return status.commit, " ".join(i.text for g in status.repo + status.env for i in g)
+
+    assert shown()[0] == "first"
+    (repo / "a").write_text("2")
+    subprocess.run([*git, "stash"], check=True)
+    assert f"stash{X}1" in shown()[1]
+    (repo / ".env").write_text("")
+    subprocess.run([*git, "add", "-f", ".env"], check=True)
+    assert "secret tracked: .env" in shown()[1]
+    subprocess.run([*git, "commit", "-q", "-m", "second"], check=True)
+    subprocess.run([*git, "stash", "drop", "-q"], check=True)
+    commit, line = shown()
+    assert commit == "second"
+    assert "stash" not in line
