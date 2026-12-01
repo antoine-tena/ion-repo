@@ -1,7 +1,7 @@
 # ion-repo#T-459 · Playwright MCP in its own plugin, off by default
 - **Type**: improvement
 - **Priority**: 🟠 high
-- **Status**: in progress — branch feat/t459-playwright-own-plugin, since 2026-12-01
+- **Status**: to verify — merged 3c30ce3; `ps` in a fresh annski session (no `@playwright/mcp`, no chromium). annski keeps its settings.json, so the plugin is absent there (not listed = off).
 - **Opened**: 2026-12-01
 - **Effort**: M · **Owner**: — · **Due**: —
 - **Session**: claude sonnet medium · agy gemini-4-hydrogen medium
