@@ -1,6 +1,6 @@
 ---
 name: token
-description: Set up a service's credentials (PyPI, Stripe, an API, a host…) - the token in Bitwarden when the machine has the `secrets` command, else in `.<service>/token` (chmod 600), and `.<service>/config` on its scope - with one command that pastes the token unseen. Use when a task needs an API key or a token, or when the user wants to give one.
+description: Set up a service's credentials (PyPI, Stripe, an API, a host…): the token in Bitwarden if the machine has `secrets`, else `.<service>/token` (chmod 600), its scope in `.<service>/config`, one command pasting it unseen. Use when a task needs an API key or token, or the user wants to give one.
 argument-hint: "<service> [what the token is for]"
 ---
 
