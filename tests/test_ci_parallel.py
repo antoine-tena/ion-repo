@@ -6,7 +6,7 @@ from pathlib import Path
 
 from ion_repo.ci.execution import Workspace, run_job
 from ion_repo.ci.jobs import Plan, Step, plan_job
-from ion_repo.ci.parallel import Budget, batches, run_side_by_side, step_workers
+from ion_repo.ci.parallel import Budget, batches, run_side_by_side, step_slots, step_workers
 from ion_repo.ci.verdict import JobOutcome
 from ion_repo.ci.workflow import INLINE_KIND, Job
 
@@ -124,3 +124,28 @@ def test_build_runs_only_after_the_parallel_steps_and_not_after_a_failure(tmp_pa
     assert outcome.failed_step == "typecheck"
     assert (tmp_path / "lint-done").exists()  # the sibling finished
     assert not (tmp_path / "built").exists()
+
+
+def test_a_heavy_runner_holds_half_the_machine_and_a_lint_nothing(tmp_path: Path) -> None:
+    assert step_slots(Step("e2e", "pnpm test:e2e", "frontend"), tmp_path, 16) == 8
+    assert step_slots(Step("unit", "pnpm test --coverage", "frontend"), tmp_path, 16) == 8
+    assert step_slots(Step("lint", "pnpm lint", "frontend"), tmp_path, 16) == 0
+    assert step_slots(Step("py", "uv run pytest -n 4", "backend"), tmp_path, 16) == 4
+
+
+def test_hold_waits_for_the_slots_another_lane_gives_back() -> None:
+    budget = Budget(4)
+    budget.take(4)
+    got: list[int] = []
+    waiter = threading.Thread(target=lambda: got.append(budget.hold(3)))
+    waiter.start()
+    waiter.join(timeout=0.2)
+    assert waiter.is_alive() and not got
+    budget.give(4)
+    waiter.join(timeout=3)
+    assert got == [3]
+    assert budget.free == 1
+
+
+def test_hold_never_asks_more_than_the_whole_budget() -> None:
+    assert Budget(2).hold(8) == 2

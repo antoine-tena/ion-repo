@@ -11,6 +11,8 @@ the slots back. Each parallel step beyond the first of its batch takes one slot 
 and gives it back when it ends. No lane is ever blocked: the first step of a batch always runs,
 slot or not, so with an empty budget steps run one at a time, as in a serial run; the others
 start as soon as slots are free (the back's tests over, or pytest capped below the cores).
+Across lanes, a pytest or a heavy test runner (`step_slots`) waits until its slots are free: two
+of them never share the cores, which pushed setups past pytest's timeout and killed its workers.
 """
 
 import os
@@ -25,6 +27,9 @@ from ion_repo.ci.jobs import Step
 PYTEST_SETTINGS_FILES = ("pytest.ini", "pyproject.toml", "tox.ini", "setup.cfg")
 WORKERS_OPTION = re.compile(r"(?:^|\s)(?:-n|--numprocesses)[= ]?(auto|logical|\d+)\b")
 MAX_PROCESSES_OPTION = re.compile(r"--maxprocesses[= ](\d+)")
+# Test runners that fill the cores on their own (browser suites, coverage runs): they wait their
+# turn in the budget instead of starving a pytest of another lane into its timeouts.
+HEAVY_RUNNER_PATTERN = re.compile(r"\b(?:playwright|test:e2e|vitest)\b|--coverage\b")
 
 
 def step_workers(step: Step, root: Path, cpus: int) -> int:
@@ -36,6 +41,15 @@ def step_workers(step: Step, root: Path, cpus: int) -> int:
     count = cpus if match.group(1) in ("auto", "logical") else int(match.group(1))
     cap = MAX_PROCESSES_OPTION.search(text)
     return min(count, int(cap.group(1))) if cap else count
+
+
+def step_slots(step: Step, root: Path, cpus: int) -> int:
+    """Cores a step holds across lanes: pytest its workers, a heavy test runner half the machine."""
+    if "pytest" in step.command:
+        return step_workers(step, root, cpus)
+    if HEAVY_RUNNER_PATTERN.search(step.command):
+        return max(cpus // 2, 1)
+    return 0
 
 
 def _read(path: Path) -> str:
@@ -59,6 +73,14 @@ class Budget:
         got = min(max(wanted, 0), self.free)
         self.free -= got
         return got
+
+    def hold(self, wanted: int) -> int:
+        """Waits until `wanted` slots are free, or the whole budget is: never blocks forever."""
+        wanted = min(max(wanted, 0), self.total)
+        with self.changed:
+            while self.free < wanted:
+                self.changed.wait(timeout=1)
+            return self._take(wanted)
 
     def give(self, count: int) -> None:
         with self.changed:
