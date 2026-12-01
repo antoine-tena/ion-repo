@@ -222,3 +222,12 @@ def test_production_is_the_last_tag_of_main(acme: Path) -> None:
     git("tag", "v1.2.3")
 
     assert backlog_map.draw(acme)[0] == "Production: v1.2.3 (main)"
+
+
+def test_the_index_ending_on_its_releases_keeps_one_final_newline(acme: Path) -> None:
+    write(acme, "docs/backlog/README.md", "# Backlog\n\n## Releases\n\n- [v](releases/v0.1.0.md)\n")
+
+    release_files.migrate(acme)
+
+    index = (acme / "docs/backlog/README.md").read_text()
+    assert index == f"# Backlog\n\n## Releases\n\n{release_files.RELEASES_POINTER}\n"
