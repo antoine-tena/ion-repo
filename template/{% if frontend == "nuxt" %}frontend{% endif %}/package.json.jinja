@@ -8,7 +8,7 @@
     "generate": "nuxt generate",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
-    "lint": "eslint .",
+    "lint": "eslint . --cache --cache-strategy content",
     "typecheck": "nuxt typecheck"{% if backend == 'django' %},
     "generate:api": "openapi-typescript ../openapi.json -o app/types/api.d.ts"{% endif %}
   },
