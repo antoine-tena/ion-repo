@@ -526,6 +526,22 @@ def test_a_project_without_a_website_gets_no_craft_of_it(tmp_path: Path) -> None
     assert "design@ion-design" not in settings["enabledPlugins"]
 
 
+def test_a_nuxt_repo_lists_the_playwright_plugin_off(tmp_path: Path) -> None:
+    settings = json.loads(
+        (generate(tmp_path / "demo", frontend="nuxt") / ".claude/settings.json").read_text()
+    )
+
+    assert settings["enabledPlugins"]["playwright@ion-repo"] is False
+    assert settings["enabledPlugins"]["nuxt@ion-repo"] is True
+
+
+def test_other_stacks_do_not_list_the_playwright_plugin(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo", backend="java", frontend="none")
+
+    settings = json.loads((project_dir / ".claude/settings.json").read_text())
+    assert "playwright@ion-repo" not in settings["enabledPlugins"]
+
+
 def test_sessions_compact_at_400k(tmp_path: Path) -> None:
     settings = json.loads(
         (generate(tmp_path / "demo") / ".claude/settings.json").read_text(encoding="utf-8")

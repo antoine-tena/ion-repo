@@ -23,7 +23,12 @@
     {
       "name": "nuxt",
       "source": "./plugins/nuxt",
-      "description": "Nuxt, Vue, Vitest, preview and visual audit, playwright MCP server"
+      "description": "Nuxt, Vue, Vitest, preview and visual audit"
+    },
+    {
+      "name": "playwright",
+      "source": "./plugins/playwright",
+      "description": "Playwright MCP server (headless Chromium), off by default in generated repos: turn it on in settings.local.json"
     },
     {
       "name": "django",

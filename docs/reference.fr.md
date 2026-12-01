@@ -78,10 +78,12 @@ Les plugins Claude Code vivent dans [`plugins/`](../plugins/), catalogue `ion-re
   automatique s'il en a déjà une) ; sa palette aussi, proposée au premier `ion repo install` :
   `ion repo set statusline_palette=…`, vingt-huit palettes dont huit d'une seule teinte (`blue`, `pink`…, un gris puis la teinte de la moins à la plus frappante ; `rose` d'avant 0.4.14 lu comme `pink`) et `chat` (les couleurs de la personne et de Claude dans le chat, selon le thème et `/repo:color`) (pierre et feu par défaut), sombres ou claires selon `/theme` de Claude Code ;
 - `nuxt` (skills `nuxt`, `vue-best-practices`, `vue-testing-best-practices`, `vitest`,
-  `preview` — captures sur trois téléphones et un ordinateur ; MCP playwright ; `polish` renvoie
+  `preview` — captures sur trois téléphones et un ordinateur, sans MCP ; `polish` renvoie
   à `/design:polish` d'ion-design, où vit désormais l'audit visuel d'une page) et `django` (skills
   `migration`, `regen-api`, `postgres-read`), activés par le `.claude/settings.json` généré
   selon la stack ;
+- `playwright` (MCP playwright, désactivé par défaut car il garde node et un Chromium ouverts toute
+  la session ; `"playwright@ion-repo": true` dans `.claude/settings.local.json` pour l'activer) ;
 - `stripe` (MCP en mode test), activé à la main par le repo qui en a besoin.
 - un repo déployé sur son propre serveur (`deploy=vps`) active `host@ion-host`, du catalogue
   d'ion-host, l'outil d'hébergement de la famille (`antoine-tena/ion-host`) : skills
