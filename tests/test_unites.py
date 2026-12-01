@@ -84,6 +84,14 @@ def test_python_dirs_cover_backend_and_python_frontend() -> None:
     assert stack.pnpm_dir is None
 
 
+@pytest.mark.parametrize("frontend", ["tauri", "vite-react"])
+def test_the_front_tests_run_only_on_request(frontend: str) -> None:
+    stack = Stack(backend="none", frontend=frontend, has_podman=False)
+
+    assert "frontend test" not in [command.label for command in stack.check_commands()]
+    assert "frontend test" in [command.label for command in stack.check_commands(with_tests=True)]
+
+
 def test_checks_end_with_charter() -> None:
     commands = Stack(backend="fastapi", frontend="next", has_podman=False).check_commands()
 
