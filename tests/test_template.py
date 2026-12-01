@@ -831,6 +831,7 @@ def test_a_desktop_app_is_tauri_with_its_rust_core(tmp_path: Path) -> None:
         "GHSA-wrw7-89jp-8q8g",
         "RUSTSEC-2024-0429",
         "RUSTSEC-2024-0370",
+        "RUSTSEC-2026-0543",
     }
     readme = (project_dir / "README.md").read_text()
     assert "window opens by itself" in readme

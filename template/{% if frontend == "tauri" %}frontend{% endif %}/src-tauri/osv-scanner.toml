@@ -20,3 +20,11 @@ reason = "Linux-only glib 0.18 pinned by Tauri's gtk-rs; not in Windows or macOS
 id = "RUSTSEC-2024-0370"
 ignoreUntil = 2027-05-10
 reason = "Unmaintained build-time macro of Tauri's Linux-only gtk-rs 0.18; not in Windows or macOS builds"
+
+# chrono, unmaintained (RUSTSEC-2026-0543), no known flaw: only listed in Cargo.lock, an optional
+# dependency of Tauri's serde_with that nothing turns on, so never compiled (`cargo tree -i chrono
+# --target all` prints nothing). An app that uses chrono itself drops this line and moves to jiff.
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0543"
+ignoreUntil = 2027-05-10
+reason = "Unmaintained chrono, in Cargo.lock only (optional dependency never compiled)"
