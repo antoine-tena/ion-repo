@@ -27,6 +27,11 @@ on:
 permissions:
   contents: read
 
+# A runner starts afresh: incremental artifacts and debug symbols only slow it and swell its cache.
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+
 jobs:
   # The program the app carries for Linux (WSL), compiled once on Linux and handed to each
   # installer build as an artifact. Skipped when `linux_sidecar_bin` is empty.
@@ -42,17 +47,27 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: WebKitGTK and musl
-        working-directory: .
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
-            libayatana-appindicator3-dev librsvg2-dev musl-tools
-
       - name: Rust toolchain
         run: |
           rustup show active-toolchain || rustup toolchain install
           rustup target add x86_64-unknown-linux-musl
+
+      # WebKitGTK only for a binary whose package depends on Tauri: installing it takes longer
+      # than building a small program.
+      - name: musl, and WebKitGTK if the binary needs it
+        env:
+          SIDECAR_BIN: ${{ inputs.linux_sidecar_bin }}
+        run: |
+          package=$(cargo metadata --no-deps --format-version 1 | jq -r --arg bin "$SIDECAR_BIN" \
+            'first(.packages[] | select(any(.targets[]; .name == $bin and (.kind | index("bin"))))) | .name')
+          dependencies=$(cargo tree --locked --package "$package" \
+            --target x86_64-unknown-linux-musl --edges normal,build --prefix none)
+          packages=(musl-tools)
+          if grep -q '^tauri v' <<<"$dependencies"; then
+            packages+=(libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev)
+          fi
+          sudo apt-get update
+          sudo apt-get install -y "${packages[@]}"
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -61,8 +76,8 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             ${{ inputs.directory }}/src-tauri/target
-          key: cargo-sidecar-${{ hashFiles(format('{0}/src-tauri/Cargo.lock', inputs.directory), format('{0}/src-tauri/rust-toolchain.toml', inputs.directory)) }}
-          restore-keys: cargo-sidecar-
+          key: cargo2-sidecar-${{ hashFiles(format('{0}/src-tauri/Cargo.lock', inputs.directory), format('{0}/src-tauri/rust-toolchain.toml', inputs.directory)) }}
+          restore-keys: cargo2-sidecar-
 
       - name: Build ${{ inputs.linux_sidecar_bin }} (musl)
         env:
@@ -75,6 +90,42 @@ jobs:
           name: linux-sidecar
           path: ${{ inputs.directory }}/src-tauri/target/x86_64-unknown-linux-musl/release/${{ inputs.linux_sidecar_bin }}
           if-no-files-found: error
+
+  # The code behind `cfg(unix)` and `cfg(target_os = "linux")` runs nowhere without a Linux runner.
+  # Beside the installers, not before them.
+  linux-tests:
+    if: ${{ !contains(inputs.runners, 'ubuntu') }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: ./${{ inputs.directory }}/src-tauri
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: WebKitGTK
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev
+
+      - name: Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ${{ inputs.directory }}/src-tauri/target
+          key: cargo2-test-linux-${{ hashFiles(format('{0}/src-tauri/Cargo.lock', inputs.directory), format('{0}/src-tauri/rust-toolchain.toml', inputs.directory)) }}
+          restore-keys: cargo2-test-linux-
+
+      - name: Rust tests
+        run: cargo test --locked --workspace
 
   tauri:
     needs: sidecar
@@ -122,8 +173,8 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             ${{ inputs.directory }}/src-tauri/target
-          key: cargo-${{ runner.os }}-${{ hashFiles(format('{0}/src-tauri/Cargo.lock', inputs.directory), format('{0}/src-tauri/rust-toolchain.toml', inputs.directory)) }}
-          restore-keys: cargo-${{ runner.os }}-
+          key: cargo2-${{ runner.os }}-${{ hashFiles(format('{0}/src-tauri/Cargo.lock', inputs.directory), format('{0}/src-tauri/rust-toolchain.toml', inputs.directory)) }}
+          restore-keys: cargo2-${{ runner.os }}-
 
       - name: Dependencies
         run: pnpm install --frozen-lockfile --config.strict-dep-builds=false
@@ -132,8 +183,8 @@ jobs:
         working-directory: ./${{ inputs.directory }}/src-tauri
         run: |
           cargo fmt --check
-          cargo clippy --locked --all-targets -- -D warnings
-          cargo test --locked
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo test --locked --workspace
 
       - name: Linux binary
         if: inputs.linux_sidecar_bin != ''
