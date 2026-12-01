@@ -20,7 +20,7 @@ from pathlib import Path
 
 from ion_repo.ci import cache
 from ion_repo.ci.jobs import PLAYWRIGHT_BROWSERS, Plan, Step
-from ion_repo.ci.parallel import Budget, batches, run_side_by_side, step_workers
+from ion_repo.ci.parallel import Budget, batches, run_side_by_side, step_slots
 from ion_repo.ci.services import running_services
 from ion_repo.ci.verdict import JobOutcome
 
@@ -167,11 +167,11 @@ def _run_batch(
 def _run_held(
     step: Step, workspace: Workspace, env: Mapping[str, str], log_path: Path, job: str
 ) -> bool:
-    """Runs the step; a parallel pytest holds its workers' slots of the budget meanwhile."""
+    """Runs the step; a pytest or heavy test runner waits for, then holds, its slots meanwhile."""
     budget = workspace.budget
     held = 0
-    if budget is not None and "pytest" in step.command:
-        held = budget.take(step_workers(step, workspace.root, budget.total))
+    if budget is not None:
+        held = budget.hold(step_slots(step, workspace.root, budget.total))
     try:
         return run_step(step, workspace.root, env, log_path, job)
     finally:
