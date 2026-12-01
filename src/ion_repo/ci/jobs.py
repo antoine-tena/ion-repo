@@ -6,6 +6,7 @@ changes here in the same commit. The names of before kiln 0.4.0 (`charte`, `secu
 `contrat-api`, French inputs) are still replayed: a project not yet updated cites them.
 """
 
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -325,7 +326,7 @@ def _charter(job: Job, inputs: Mapping[str, str]) -> Plan:
 
 def _is_pure(script: str) -> bool:
     """Lint, typecheck and unit tests only read the sources; build and Lighthouse write."""
-    return script.split(":")[0] in PURE_SCRIPTS
+    return re.split(r"[:\s]", script, maxsplit=1)[0] in PURE_SCRIPTS
 
 
 def _pnpm(job: Job, inputs: Mapping[str, str]) -> Plan:

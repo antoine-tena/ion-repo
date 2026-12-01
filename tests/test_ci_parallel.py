@@ -18,6 +18,13 @@ def test_a_pnpm_job_marks_only_the_read_only_scripts_as_parallel() -> None:
     assert [step.is_parallel for step in steps] == [True, True, True, True, False, False]
 
 
+def test_a_test_script_with_flags_is_still_parallel_and_holds_its_cores(tmp_path: Path) -> None:
+    scripts = "test --coverage\ntest --project unit\nbuild\n"
+    steps = plan_job(Job("front", "pnpm", inputs={"scripts": scripts})).steps
+    assert [step.is_parallel for step in steps] == [True, True, False]
+    assert [step_slots(step, tmp_path, 8) for step in steps] == [4, 4, 0]
+
+
 def test_consecutive_parallel_steps_form_one_batch_and_the_rest_stay_in_series() -> None:
     job = Job("front", "pnpm", inputs={"scripts": "lint\ntest\nbuild\nlighthouse\n"})
     labels = [[step.label for step in batch] for batch in batches(plan_job(job).steps)]

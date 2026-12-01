@@ -29,7 +29,7 @@ WORKERS_OPTION = re.compile(r"(?:^|\s)(?:-n|--numprocesses)[= ]?(auto|logical|\d
 MAX_PROCESSES_OPTION = re.compile(r"--maxprocesses[= ](\d+)")
 # Test runners that fill the cores on their own (browser suites, coverage runs): they wait their
 # turn in the budget instead of starving a pytest of another lane into its timeouts.
-HEAVY_RUNNER_PATTERN = re.compile(r"\b(?:playwright|test:e2e|vitest)\b|--coverage\b")
+HEAVY_RUNNER_PATTERN = re.compile(r"\b(?:playwright|test:e2e|vitest)\b|--(?:coverage|project)\b")
 
 
 def step_workers(step: Step, root: Path, cpus: int) -> int:
