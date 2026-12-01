@@ -414,6 +414,13 @@ prod_health_url:
     production); the status line shows "prod ✓" or how far behind it is
   default: ""
 
+# Installers for macOS too, beside Windows: a macOS minute counts ten.
+desktop_macos:
+  type: bool
+  help: Build and test the desktop app on macOS too, beside Windows
+  default: true
+  when: "{{ frontend == 'tauri' }}"
+
 # A Tauri app that carries a Linux program for WSL: its name, built by the `tauri.yml` workflow.
 linux_sidecar_bin:
   type: str

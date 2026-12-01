@@ -70,6 +70,7 @@ SETTABLE_KEYS = (
     "statusline_ci",
     "ci_runner",
     "linux_sidecar_bin",
+    "desktop_macos",
     "update_bot",
     "prod_health_url",
     "large_files",

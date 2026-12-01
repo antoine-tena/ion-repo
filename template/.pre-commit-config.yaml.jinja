@@ -57,7 +57,7 @@ repos:
 {%- if frontend in ['nuxt', 'next'] %}
       - id: eslint
         name: eslint (frontend)
-        entry: bash -c 'cd {{ fd }} && pnpm exec eslint --fix "${@#{{ fp }}}"' --
+        entry: bash -c 'cd {{ fd }} && pnpm exec eslint --fix --cache --cache-strategy content "${@#{{ fp }}}"' --
         language: system
         files: ^{{ fp }}.*\.(vue|ts|tsx|mjs)$
 {% endif %}

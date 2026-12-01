@@ -814,6 +814,18 @@ def test_a_linux_sidecar_is_passed_to_the_tauri_workflow_only_when_set(tmp_path:
     assert sidecar_ci["jobs"]["desktop"]["with"] == {"linux_sidecar_bin": "helper"}
 
 
+def test_a_desktop_app_without_macos_is_built_on_windows_alone(tmp_path: Path) -> None:
+    project_dir = generate(
+        tmp_path / "windows", project_type="desktop", size="medium", desktop_macos=False
+    )
+
+    ci = yaml.safe_load((project_dir / ".github/workflows/ci.yml").read_text())
+    rules = (project_dir / ".claude/rules/ion-repo/tauri.md").read_text()
+
+    assert ci["jobs"]["desktop"]["with"] == {"runners": '["windows-latest"]'}
+    assert "macOS" not in rules
+
+
 def test_the_tauri_workflow_builds_the_linux_sidecar_only_when_asked() -> None:
     workflow = yaml.safe_load((TEMPLATE_DIR / ".github/workflows/tauri.yml").read_text())
     inputs = workflow[True]["workflow_call"]["inputs"]

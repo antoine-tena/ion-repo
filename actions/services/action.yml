@@ -27,7 +27,9 @@ runs:
       run: | # zizmor: ignore[github-env] the URL of a service started here
         podman run -d --name ci-postgres -p 5432:5432 \
           -e POSTGRES_USER="$DATABASE" -e POSTGRES_PASSWORD="${DATABASE}_password" \
-          -e POSTGRES_DB="$DATABASE" "$IMAGE"
+          -e POSTGRES_DB="$DATABASE" "$IMAGE" \
+          -c fsync=off -c synchronous_commit=off -c full_page_writes=off \
+          -c max_connections=300 -c max_locks_per_transaction=512
         for _ in $(seq 1 30); do
           podman exec ci-postgres pg_isready -U "$DATABASE" >/dev/null 2>&1 && break
           sleep 2

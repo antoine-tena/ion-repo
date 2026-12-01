@@ -137,9 +137,11 @@ MAVEN_CHECK = ("maven", (MAVEN_WRAPPER, "-B", "-q", "verify"))
 # A Tauri app's Rust core: formatted, then Clippy with its warnings as errors. Tests on request.
 CARGO_CHECKS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("rustfmt", ("cargo", "fmt", "--check")),
-    ("clippy", ("cargo", "clippy", "--all-targets", "--", "-D", "warnings")),
+    ("clippy", ("cargo", "clippy", "--workspace", "--all-targets", "--", "-D", "warnings")),
 )
-CARGO_TESTS = ("cargo test", ("cargo", "test"))
+CARGO_TESTS = ("cargo test", ("cargo", "test", "--workspace"))
+# The fronts whose `test` script is a one-shot run (Vitest), as their CI calls it.
+PNPM_TESTED_FRONTENDS = (VITE_REACT, TAURI)
 MAVEN_SKIP_TESTS = "-DskipTests"
 
 
@@ -215,9 +217,12 @@ class Stack:
             label = f"{_named(self.maven_dir)} {label}"
             commands.append(Command(label, self.maven_dir, maven_argv))
         if self.pnpm_dir is not None:
+            scripts = PNPM_CHECK_SCRIPTS[self.frontend]
+            if with_tests and self.frontend in PNPM_TESTED_FRONTENDS:
+                scripts = (*scripts, "test")
             commands += [
                 Command(f"{_named(self.pnpm_dir)} {script}", self.pnpm_dir, ("pnpm", script))
-                for script in PNPM_CHECK_SCRIPTS[self.frontend]
+                for script in scripts
             ]
         if self.cargo_dir is not None:
             cargo_checks = (*CARGO_CHECKS, CARGO_TESTS) if with_tests else CARGO_CHECKS
