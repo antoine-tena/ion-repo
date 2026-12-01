@@ -5,8 +5,12 @@ import importlib.util
 import itertools
 import json
 import math
+import os
+import re
 import subprocess
 import sys
+import tempfile
+import time
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -34,6 +38,7 @@ from ion_repo.trailers import apply_trailers_choice, ensure_trailers
 
 SCRIPT = Path(__file__).parent.parent / "plugins" / "repo" / "scripts" / "statusline.py"
 OWN = {"type": "command", "command": "~/bin/ma-ligne.sh"}
+CACHE = tempfile.mkdtemp(prefix="statusline-cache-")
 X = "\u00d7"  # signe de multiplication des compteurs
 
 
@@ -42,6 +47,7 @@ def load_script() -> ModuleType:
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    module.CACHE = CACHE  # never the machine's cache
     return module
 
 
@@ -743,3 +749,148 @@ def test_the_repo_line_follows_commits_stashes_and_the_index(
     commit, line = shown()
     assert commit == "second"
     assert "stash" not in line
+
+
+def fixture_repo(script: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A repo with a branch, changes, a tracked .env and twelve tickets; the machine's figures
+    and the background caches fixed, so that the line is the same on every run."""
+    monkeypatch.setattr(script, "CACHE", str(tmp_path / "cache"))
+    monkeypatch.setattr(script, "cached", lambda *args: "")
+    monkeypatch.setattr(script, "claude_pids", lambda *args: [])
+    real_read = script.read
+    meminfo = "MemTotal: 1000 kB\nMemAvailable: 500 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n"
+    monkeypatch.setattr(
+        script, "read", lambda path: meminfo if path == "/proc/meminfo" else real_read(path)
+    )
+    monkeypatch.setattr(script.os, "getloadavg", lambda: (1.0, 1.0, 1.0))
+    monkeypatch.setattr(script.os, "cpu_count", lambda: 8)
+    repo = tmp_path / "demo"
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(["git", "init", "-q", "-b", "develop", str(repo)], check=True)
+    (repo / "a").write_text("a")
+    (repo / "b").write_text("b")
+    subprocess.run([*git, "add", "a"], check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "first"], check=True)
+    subprocess.run([*git, "switch", "-q", "-c", "feat/x"], check=True)
+    tickets = repo / "docs" / "backlog" / "tickets"
+    tickets.mkdir(parents=True)
+    for n in range(12):
+        status = "in progress" if n < 2 else "todo"
+        priority = "🔴 critical" if n == 3 else "🟠 high"
+        head = f"# demo#T-{n:02d} · Title\n- **Priority**: {priority}\n- **Status**: {status}"
+        (tickets / f"demo-T-{n:02d}-x.md").write_text(f"{head}\n\nbody\n")
+    (repo / "a").write_text("changed")
+    (repo / ".env").write_text("")
+    subprocess.run([*git, "add", "-f", ".env"], check=True)
+    return repo
+
+
+def drawn(script: ModuleType, repo: Path, style: str) -> str:
+    session = {
+        "workspace": {"current_dir": str(repo)},
+        "model": {"id": "x", "display_name": "Opus"},
+        "cost": {"total_duration_ms": 120000},
+        "context_window": {"context_window_size": 1000000, "used_percentage": 20},
+    }
+    lines = script.render_session(session, style, 100)
+    return "\n".join(re.sub(r"\x1b\[[0-9;]*m", "", line) for line in lines)
+
+
+def test_the_line_of_a_repo_is_the_one_drawn_before_the_caches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Golden text drawn by the script of ion-repo 0.4.15, before the status line kept the
+    worktrees, the settings and the tickets: the same state shows the same line, twice (the
+    second run reads the caches)."""
+    script = load_script()
+    repo = fixture_repo(script, tmp_path, monkeypatch)
+    plain = (
+        "demo ⎇ feat/x │ +1 ~1 ?2 │ unpushed\n"
+        "Opus │ ctx ▰▱▱▱▱▱ 20% │ 2m $0.00 +0/-0\n"
+        f"12 tasks crit{X}1 doing{X}2 │ secret tracked: .env │ RAM 50% CPU 1.0/8"
+    )
+    classic = (
+        "REPO     demo ⎇ feat/x │ +1 ~1 ?2 │ unpushed │ first\n"
+        "SESSION  Opus │ ctx ▰▱▱▱▱▱ 20% │ 2m $0.00 +0/-0\n"
+        f"TASKS    12 tasks crit{X}1 doing{X}2\n"
+        "ENV      secret tracked: .env │ RAM 50% CPU 1.0/8"
+    )
+
+    for _ in range(2):
+        assert drawn(script, repo, "plain") == plain
+        assert drawn(script, repo, "classic") == classic
+
+
+def test_the_worktrees_are_asked_again_when_one_is_added(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    script = load_script()
+    repo = fixture_repo(script, tmp_path, monkeypatch)
+    git = ["git", "-C", str(repo)]
+    subprocess.run([*git, "branch", "other"], check=True)
+
+    def worktrees() -> list[str]:
+        common = script.git_dirs(str(repo))[2]
+        return script.worktree_paths(str(repo), common, "k")
+
+    assert worktrees() == [str(repo)]
+    subprocess.run([*git, "worktree", "add", "-q", str(tmp_path / "wt"), "other"], check=True)
+    assert worktrees() == [str(repo), str(tmp_path / "wt")]
+    subprocess.run([*git, "worktree", "remove", "--force", str(tmp_path / "wt")], check=True)
+    assert worktrees() == [str(repo)]
+
+
+def test_the_repo_settings_follow_git_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    script = load_script()
+    repo = fixture_repo(script, tmp_path, monkeypatch)
+    git = ["git", "-C", str(repo)]
+
+    def options() -> dict[str, str]:
+        return script.repo_options(str(repo), str(repo / ".git"), "k")
+
+    assert options() == {}
+    subprocess.run([*git, "config", "statusline.ci", "false"], check=True)
+    assert options() == {"ci": "false"}
+    subprocess.run([*git, "config", "statusline.prod-url", "u"], check=True)
+    assert options() == {"ci": "false", "prod-url": "u"}
+
+
+def test_the_ticket_files_are_read_again_when_one_is_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    script = load_script()
+    repo = fixture_repo(script, tmp_path, monkeypatch)
+    folder = repo / "docs" / "backlog" / "tickets"
+
+    assert "## 🔴" in script.ticket_files_lines(str(folder))
+    assert script.ticket_files_lines(str(folder)) == script.ticket_files_lines(str(folder))
+    (folder / "demo-T-03-x.md").write_text(
+        "# demo#T-03 · Title\n- **Priority**: 🟠 high\n- **Status**: blocked\n"
+    )
+    after = script.ticket_files_lines(str(folder))
+    assert "## 🔴" not in after
+    assert "- **Status**: blocked" in after
+    (folder / "demo-T-99-y.md").write_text("# demo#T-99 · New\n")
+    assert "### demo#T-99 · New" in script.ticket_files_lines(str(folder))
+
+
+def test_the_claude_processes_are_scanned_again_after_their_delay(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    script = load_script()
+    monkeypatch.setattr(script, "CACHE", str(tmp_path))
+    mine = str(os.getpid())
+    monkeypatch.setattr(script, "is_claude", lambda pid: pid in (mine, "1"))
+    kept = tmp_path / "claude-pids"
+    kept.write_text("1 4242")
+
+    # fresh: the kept list, minus the processes that are not Claude any more
+    assert script.claude_pids() == ["1"]
+    # older than the delay: /proc is scanned (the test's own process stands for a Claude)
+    old = time.time() - 120
+    os.utime(kept, (old, old))
+    assert mine in script.claude_pids()
+    assert mine in kept.read_text().split()
+    assert time.time() - kept.stat().st_mtime < 30
