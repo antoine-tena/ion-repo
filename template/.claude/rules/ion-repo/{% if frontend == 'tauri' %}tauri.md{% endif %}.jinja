@@ -26,7 +26,7 @@ window and installers (`tauri.conf.json`), what the window may call (`capabiliti
   its own thread; a long stream (a terminal's output) reaches the front by events or a
   `Channel`, never by polling.
 - **[CROSS-PLATFORM]** Paths by `std::path`, never by `/` joined by hand; what differs on Windows
-  and macOS sits behind `#[cfg(windows)]` / `#[cfg(target_os = "macos")]`, both tested by the CI.
+  {% if desktop_macos %}and macOS sits behind `#[cfg(windows)]` / `#[cfg(target_os = "macos")]`, both tested by the CI.{% else %}and Linux sits behind `#[cfg(windows)]` / `#[cfg(unix)]`, both tested by the CI.{% endif %}
 - **[RUST-STYLE]** `cargo fmt`; Clippy with warnings as errors; no `unsafe` (forbidden in
   `Cargo.toml`). Logic in plain functions tested by `cargo test`, the command a thin shell.
 
@@ -49,6 +49,6 @@ window and installers (`tauri.conf.json`), what the window may call (`capabiliti
 ## Shipping
 
 - **[NATIVE-BUILDS]** Installers are built on the system they are for: the CI's `desktop` job
-  (Windows `.msi`/`.exe`, macOS `.dmg`), never cross-compiled.
+  (Windows `.msi`/`.exe`{% if desktop_macos %}, macOS `.dmg`{% endif %}), never cross-compiled.
 - **[NO-SECRET-IN-APP]** Nothing secret in the app: its bundle and binary are on every user's
   machine; a user's own token is kept by the system's keychain, through the core.

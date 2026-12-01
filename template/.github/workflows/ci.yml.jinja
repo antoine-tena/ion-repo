@@ -69,16 +69,19 @@ jobs:
         build
 {%- if frontend == 'tauri' %}
 
-  # The app built natively where it ships: Windows and macOS installers, as artifacts.
+  # The app built natively where it ships: Windows{% if desktop_macos %} and macOS{% endif %} installers, as artifacts.
   desktop:
     uses: antoine-tena/ion-repo/.github/workflows/tauri.yml@{{ kiln_pin }}
-{%- if fd != 'frontend' or linux_sidecar_bin %}
+{%- if fd != 'frontend' or linux_sidecar_bin or not desktop_macos %}
     with:
 {%- if fd != 'frontend' %}
       directory: {{ fd }}
 {%- endif %}
 {%- if linux_sidecar_bin %}
       linux_sidecar_bin: {{ linux_sidecar_bin }}
+{%- endif %}
+{%- if not desktop_macos %}
+      runners: '["windows-latest"]'
 {%- endif %}
 {%- endif %}
 {%- endif %}
