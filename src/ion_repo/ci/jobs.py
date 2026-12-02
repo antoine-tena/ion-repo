@@ -162,8 +162,7 @@ class Plan:
     python_dirs: tuple[str, ...] = ()
     pnpm_dirs: tuple[str, ...] = ()
     url_names: Mapping[str, str] = field(default_factory=dict)  # DATABASE_URL → the job's name
-    reused_build: str = ""  # a build of the front the job reuses, if it exists when it starts
-    is_after_build: bool = False  # runs after the other jobs of its lane (they make the build)
+    is_after_build: bool = False  # runs after the other jobs of its lane (shared build folder)
 
 
 def plan_job(job: Job) -> Plan:
@@ -193,7 +192,6 @@ def _inline(job: Job) -> Plan:
         env=dict(job.env),
         services=services,
         url_names=job.url_names,
-        reused_build=job.build_output,
         is_after_build=True,
     )
 

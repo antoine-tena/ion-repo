@@ -25,7 +25,6 @@ from ion_repo.ci.services import running_services
 from ion_repo.ci.verdict import JobOutcome
 
 LOG_TAIL_LINES = 40
-SKIP_BUILD_VARIABLE = "E2E_SKIP_BUILD"
 # Machine variables that would run the worktree's tools with another one's environment.
 INHERITED_TO_DROP = ("VIRTUAL_ENV", "DATABASE_URL", "REDIS_URL", "PYTHONPATH")
 # Chrome for Lighthouse (CHROME_PATH): the machine's, otherwise Playwright's Chromium. On GitHub,
@@ -124,7 +123,7 @@ def run_job(plan: Plan, workspace: Workspace) -> JobOutcome:
         with running_services(plan.services, f"{workspace.container_prefix}-{name}") as urls:
             cache_env = _job_cache_env(plan, workspace)
             urls = {plan.url_names.get(name, name): url for name, url in urls.items()}
-            env = base_env({**plan.env, **urls, **cache_env, **_build_env(plan, workspace)})
+            env = base_env({**plan.env, **urls, **cache_env})
             for batch in batches(plan.steps):
                 runnable = [step for step in batch if not failed_step or step.should_always_run]
                 failed_step = failed_step or _run_batch(runnable, workspace, env, log_path, name)
@@ -177,13 +176,6 @@ def _run_held(
     finally:
         if budget is not None and held:
             budget.give(held)
-
-
-def _build_env(plan: Plan, workspace: Workspace) -> dict[str, str]:
-    """`E2E_SKIP_BUILD=1` when the front's build is already in the worktree."""
-    if plan.reused_build and (workspace.root / plan.reused_build).is_dir():
-        return {SKIP_BUILD_VARIABLE: "1"}
-    return {}
 
 
 def _job_cache_env(plan: Plan, workspace: Workspace) -> dict[str, str]:
