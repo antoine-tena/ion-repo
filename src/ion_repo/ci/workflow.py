@@ -31,7 +31,6 @@ GITHUB_ONLY_ACTIONS = (
 REPLAYABLE_SERVICES = ("postgres", "redis")
 URL_SCHEMES = {"DATABASE_URL": ("postgres://", "postgresql://"), "REDIS_URL": ("redis://",)}
 DEFAULT_IMAGE_REGISTRY = "docker.io/library/"
-BUILD_OUTPUT = ".output"
 # Reusable workflows of ion-repo that `ion repo ci` can replay (see jobs.py).
 REPLAYABLE_WORKFLOWS = frozenset(
     {"django", "python", "api-contract", "charter", "pnpm", "security", "secrets"}
@@ -53,7 +52,6 @@ class Job:
     database: str = ""  # POSTGRES_DB of the job's postgres service
     env: Mapping[str, str] = field(default_factory=dict)  # the job's `env`, minus its URLs
     url_names: Mapping[str, str] = field(default_factory=dict)  # DATABASE_URL → job's variable
-    build_output: str = ""  # folder of a build the job reuses when it exists
 
     @property
     def is_replayable(self) -> bool:
@@ -108,7 +106,6 @@ def _inline_job(name: str, definition: dict[str, object]) -> Job:
     if not isinstance(steps, list):
         return Job(name, INLINE_KIND, reason="no step")
     commands: list[str] = []
-    build_output = ""
     for step in steps:
         uses = step.get("uses") if isinstance(step, dict) else None
         if isinstance(uses, str) and uses.startswith(GITHUB_ONLY_ACTIONS):
@@ -118,9 +115,7 @@ def _inline_job(name: str, definition: dict[str, object]) -> Job:
             return Job(name, INLINE_KIND, reason="steps other than commands")
         directory = str(step.get("working-directory", "."))
         commands.append(f"cd {directory}\n{command}" if directory != "." else command)
-        if "e2e" in command:
-            build_output = f"{directory}/{BUILD_OUTPUT}" if directory != "." else BUILD_OUTPUT
-    job = Job(name, INLINE_KIND, commands=tuple(commands), build_output=build_output)
+    job = Job(name, INLINE_KIND, commands=tuple(commands))
     return _with_services(job, raw_services, definition.get("env"))
 
 

@@ -530,13 +530,13 @@ def _e2e_project_root(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def test_the_existing_build_is_reused_and_otherwise_made(tmp_path: Path) -> None:
-    workspace = Workspace(tmp_path / "tree", tmp_path, "ion-repo-ci-test")
+def test_the_front_build_is_never_reused_by_force(tmp_path: Path) -> None:
+    """The front job's build may target production: the project's e2e config decides."""
     plan = plan_job(_e2e_job(tmp_path))
-    assert plan.reused_build == "./frontend/.output"
-    assert execution._build_env(plan, workspace) == {}
-    (tmp_path / "tree" / "frontend" / ".output").mkdir(parents=True)
-    assert execution._build_env(plan, workspace) == {"E2E_SKIP_BUILD": "1"}
+    (tmp_path / "frontend" / ".output").mkdir(parents=True)
+    commands = (Step("env", 'test -z "${E2E_SKIP_BUILD:-}"'),)
+    workspace = Workspace(tmp_path, tmp_path, "ion-repo-ci-test")
+    assert run_job(replace(plan, steps=commands, services=None), workspace).is_success
 
 
 def test_the_job_gets_the_throwaway_urls_under_its_names(
