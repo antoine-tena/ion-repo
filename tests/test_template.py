@@ -777,6 +777,7 @@ def test_dependabot_watches_each_folder_of_the_project(
     }
     for update in config["updates"]:
         assert update["cooldown"] == {"default-days": 7}
+        assert update["open-pull-requests-limit"] == 0
         for folder in update["directories"]:
             assert any(
                 (project_dir / folder.lstrip("/") / name).is_file()
