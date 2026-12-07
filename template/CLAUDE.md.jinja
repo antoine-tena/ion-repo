@@ -11,6 +11,9 @@ Read before exploring; update in the commit changing a folder, domain or entry p
 - `{{ bp }}config/`: settings (`settings.py`), URLs (`urls.py`), Ninja API (`api.py`),
   middlewares, health probes (`health.py`), local time to UTC (`timeutils.py`), admin commands (`management/`).
 - `{{ bp }}<app>/`: one Django app per business domain; `{{ bp }}tests/`: cross-cutting tests.
+- `{{ bp }}privacy/`: export (`export.py`) and erasure (`erase.py`) of a person's data, the register
+  of personal fields (`registry.py`, declared in each app's `privacy.py`), their check
+  (`detect.py`, `checks.py`), `manage.py erase_inactive_users`.
 {% elif backend == 'fastapi' -%}
 - `{{ bp }}app/`: entry point (`main.py`), settings (`settings.py`), health probes
   (`health.py`); one module per domain. `{{ bp }}tests/`: tests.

@@ -92,6 +92,22 @@ def test_a_django_backend_reports_errors_only_when_a_dsn_is_set(tmp_path: Path) 
     assert (backend / "tests/test_error_reporting.py").is_file()
 
 
+def test_a_django_backend_ships_the_export_and_erasure_of_personal_data(tmp_path: Path) -> None:
+    backend = generate(tmp_path / "demo", backend="django", frontend="none") / "backend"
+
+    assert '"privacy",' in (backend / "config/settings.py").read_text()
+    for module in ("registry", "detect", "export", "erase", "retention", "checks"):
+        assert (backend / f"privacy/{module}.py").is_file()
+    for test in ("registry", "export", "erase", "retention"):
+        assert (backend / f"tests/test_privacy_{test}.py").is_file()
+    assert (
+        "privacy"
+        in tomllib.loads((tmp_path / "demo/charter.toml").read_text())["types"]["packages"]
+    )
+    rules = (tmp_path / "demo/.claude/rules/ion-repo/django.md").read_text()
+    assert "privacy.E001" in rules
+
+
 def test_a_django_backend_sends_mail_through_relays_with_quota_and_bounces(tmp_path: Path) -> None:
     backend = generate(tmp_path / "demo", backend="django", frontend="none") / "backend"
 
