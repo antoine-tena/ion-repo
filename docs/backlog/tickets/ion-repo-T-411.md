@@ -1,9 +1,11 @@
 # ion-repo#T-411 · Django template: export and erasure of a person's data (GDPR)
 - **Type**: improvement
 - **Priority**: 🟠 important
-- **Status**: todo
+- **Status**: in progress — branch feat/t411-gdpr-template, since 2026-12-07
 - **Opened**: 2026-11-02
 - **Effort**: M · **Owner**: — · **Due**: —
+- **Session**: sonnet, high
+- **Touches**: Django template (new `privacy` app, `config/settings.py` one line, rules), tests; no migration, no API contract, no front
 - **Origin**: adoption of annski by ion-repo, 2026-11-02 · `studio/docs/business/fabrication/reservation.md` · `annski/backend/accounts/gdpr.py`
 
 Split decided on 2026-11-02: the code goes to the template, the rules, the audit and the record of
