@@ -40,6 +40,9 @@ from ion_repo.stack import (
 
 ENV_FILE = ".env"
 DEV_ENV_FILE = ".env.dev"
+# Run by a coding agent, `astro dev` detaches itself and exits, which reads as a server that
+# stopped at start; this variable, Astro's mark of its own background child, keeps it attached.
+STAY_ATTACHED_ENV = {"ASTRO_DEV_BACKGROUND": "1"}
 PROCFILE = "Procfile.dev"
 PROCFILE_DIRS = (BACKEND_DIR, FRONTEND_DIR, ROOT_DIR)
 _PROCFILE_LINE = re.compile(r"^([A-Za-z0-9_-]+):\s*(\S.*)$")
@@ -236,7 +239,7 @@ def spawn(
     return subprocess.Popen(
         list(ports.argv(command)),
         cwd=directory,
-        env={**merged, **ports.env(command, merged, directory)},
+        env={**merged, **ports.env(command, merged, directory), **STAY_ATTACHED_ENV},
         stdin=subprocess.DEVNULL,
         stdout=output,
         stderr=subprocess.STDOUT,

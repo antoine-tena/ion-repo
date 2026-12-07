@@ -216,6 +216,12 @@ def test_the_front_alone_keeps_its_env_and_leaves_the_env_dev(project: Path) -> 
     assert not runs_beyond_front([nuxt])
 
 
+def test_astro_is_told_to_stay_the_process_ion_repo_started(project: Path) -> None:
+    astro = Command("astro", "backend", ("sh", "-c", 'printf %s "$ASTRO_DEV_BACKGROUND"'))
+    process = spawn(project, astro, {}, subprocess.PIPE, full_stack=False)
+    assert process.communicate()[0] == "1"
+
+
 def test_the_choice_survives_the_start_of_the_processes(project: Path) -> None:
     (project / "backend/Procfile.dev").write_text(
         "api: sleep 60\nworker: sleep 60\nscheduler: sleep 60\n", encoding="utf-8"
