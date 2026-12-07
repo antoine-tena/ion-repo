@@ -63,7 +63,7 @@ jobs:
       scripts: |
         lint
         typecheck
-{%- if frontend in ['vite-react', 'tauri'] %}
+{%- if frontend in ['nuxt', 'vite-react', 'tauri'] %}
         test
 {%- endif %}
         build
