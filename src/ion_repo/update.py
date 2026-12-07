@@ -25,7 +25,7 @@ from ion_repo.check import check_project
 from ion_repo.contract import generate_api_contract
 from ion_repo.craft_plugins import add_craft_plugins
 from ion_repo.deps import lock_dependencies, sync_dependencies, update_dependencies
-from ion_repo.frozen import frozen_files, report_frozen_drift
+from ion_repo.frozen import deleted_skips, frozen_files, report_frozen_drift
 from ion_repo.ion_names import convert_ion_names
 from ion_repo.moved_dirs import Renaming, move_renamed_dirs, renaming_of
 from ion_repo.pieces import apply_pieces
@@ -176,7 +176,11 @@ def apply_template(root: Path, answers: Mapping[str, object] | None = None) -> N
                 data=migrations.answers_for_update(root, answers or {}),
                 vcs_ref=template_revision(_template_source(root)),
                 use_prereleases=follows_candidates(),
-                exclude=[*frozen_files(root), *kept_of(root)],
+                exclude=[
+                    *frozen_files(root),
+                    *kept_of(root),
+                    *deleted_skips(root, _template_source(root)),
+                ],
                 defaults=True,
                 skip_answered=True,
                 overwrite=True,
