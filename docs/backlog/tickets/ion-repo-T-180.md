@@ -1,7 +1,7 @@
 # ion-repo#T-180 · The test suite renders each set of answers once, and copier stops asking git per file
 - **Type**: improvement
 - **Priority**: 🟡 normal
-- **Status**: in progress — branch feat/t180-test-suite-renders-each-set, since 2026-12-07
+- **Status**: todo — merged into develop on 2026-12-07; left: the copier pull request, the suite timed at rest (target 90 s)
 - **Opened**: 2026-10-24
 - **Effort**: M · **Owner**: — · **Due**: —
 - **Session**: claude sonnet medium · agy gemini-4-hydrogen medium
@@ -21,10 +21,10 @@ memory: 1.9 to 2.3 s; without copier's git call per file as well: 1.5 to 2.1 s. 
 tests (28 to 38 s) are in `test_moved_dirs.py` and `test_adopt.py`: several renders each, and a
 clone of the repo for the first. The one red test, which stopped `-x`, was a stale assertion in
 `test_session.py`, fixed that day.
-- [ ] First, the biggest gain for the least code: `jinja2.Environment.compile` memoized in
+- [x] First, the biggest gain for the least code: `jinja2.Environment.compile` memoized in
   `tests/conftest.py` for the whole worker, keyed by source, name, file name and the environment's
   syntax options and extensions. Tests only: ion-repo itself keeps Jinja as it is.
-- [ ] A render cache for the session, keyed by template, `vcs_ref` and answers: each set is
+- [x] A render cache for the session, keyed by template, `vcs_ref` and answers: each set is
   rendered once, then copied into the test's `tmp_path` (the tests that edit the render keep
   their own copy). 59 renders saved, about a quarter of the render time.
 - [x] Tests that only read the default render share one, per module.
@@ -32,7 +32,7 @@ clone of the repo for the first. The one red test, which stopped `-x`, was a sta
   runs `git config --type=bool --get core.fileMode` once per rendered file, 62 times per render (132 on 7 December);
   read once per worker. Measured: 1.01 s → 0.84 s per render (−17 %), which `kiln new` and
   `kiln update` gain too. A pull request to copier, then the version bumped here.
-- [ ] Suite time before and after written in the merge commit.
+- [x] Suite time before and after written in the merge commit.
 
 Status notes (2026-12-07, branch work):
 - Done in `tests/conftest.py` only: the compile memo (autouse at import), and a session `render_cache`
