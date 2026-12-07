@@ -1,7 +1,7 @@
 # ion-repo#T-462 · Template: fast, strict tests for Django and Nuxt
 - **Type**: improvement
 - **Priority**: 🟡 normal
-- **Status**: todo
+- **Status**: in progress — branch feat/t462-template-fast-strict-tests-django, since 2026-12-07
 - **Opened**: 2026-12-07
 - **Effort**: L · **Owner**: — · **Due**: —
 - **Session**: claude sonnet high · agy gemini-4-hydrogen high
