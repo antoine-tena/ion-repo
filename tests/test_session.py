@@ -202,7 +202,7 @@ def test_subagent_brief_sends_to_the_ticket_and_neither_merges_nor_asks(shop_fol
     text = session.brief(shop_folder, "T-06", notes=["T-05 edits the same page."])
 
     assert "shop#T-06 · Free registrations can be cancelled" in text
-    assert "Session: sonnet, effort low." in text
+    assert "Session: claude sonnet, effort low." in text
     assert f"{Path.home() / 'code/shop'}/docs/backlog/tickets/shop-T-06.md" in text
     assert "/repo:worktree fix/t06-free-registrations-can-cancelled" in text
     assert "Note: T-05 edits the same page." in text
