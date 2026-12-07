@@ -33,7 +33,7 @@ URL_SCHEMES = {"DATABASE_URL": ("postgres://", "postgresql://"), "REDIS_URL": ("
 DEFAULT_IMAGE_REGISTRY = "docker.io/library/"
 # Reusable workflows of ion-repo that `ion repo ci` can replay (see jobs.py).
 REPLAYABLE_WORKFLOWS = frozenset(
-    {"django", "python", "api-contract", "charter", "pnpm", "security", "secrets"}
+    {"django", "python", "api-contract", "charter", "pnpm", "security", "secrets", "infra"}
     | {"contrat-api", "charte", "securite"}  # names before kiln 0.4.0
 )
 INLINE_KIND = "inline"

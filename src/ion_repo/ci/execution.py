@@ -123,7 +123,9 @@ def run_job(plan: Plan, workspace: Workspace) -> JobOutcome:
         with running_services(plan.services, f"{workspace.container_prefix}-{name}") as urls:
             cache_env = _job_cache_env(plan, workspace)
             urls = {plan.url_names.get(name, name): url for name, url in urls.items()}
-            env = base_env({**plan.env, **urls, **cache_env})
+            prefix = f"{workspace.container_prefix}-{name}-{os.getpid()}"
+            tag_env = {"ION_REPO_CI_PREFIX": prefix}
+            env = base_env({**plan.env, **urls, **cache_env, **tag_env})
             for batch in batches(plan.steps):
                 runnable = [step for step in batch if not failed_step or step.should_always_run]
                 failed_step = failed_step or _run_batch(runnable, workspace, env, log_path, name)
