@@ -169,7 +169,7 @@ système du poste (Linux, WSL ou macOS) et le garde dans `~/.config/ion-repo/con
 | `ion repo completion [bash]` | Script de complétion bash (bash par défaut, le seul shell pour l'instant) tiré des commandes et options d'ion-repo ; l'activer par `eval "$(ion-repo completion bash)"` dans `~/.bashrc`. |
 | `ion repo status` | État des repos ion-repo du dossier de code : branche, arbre propre ou non, version du modèle (`v0.4.0 → v0.4.2` en retard), dérogations (`!` si l'une est échue), stack ; puis les règles dérogées, par nombre de repos. |
 | `ion repo version` | Dans le dépôt d'ion-repo : dernière version publique, candidates (âge, repos qui les ont adoptées, prêtes à promouvoir), numéro de la prochaine et tickets du plan (`docs/backlog/`) qui restent avant elle. `ion repo version cut` : branche `release/vX.Y.Z`, ébauche de la note de version et numéros, puis (une fois la note relue) contrôles, CI de GitHub attendue et, au vert seulement, tag `-rc.N` ; `ion repo version promote` : tag public sur la dernière candidate dont la CI est verte (`--urgent` saute la décantation et le repo adoptant), fusion dans `main` et `develop` (PyPI et GitHub Release suivent). |
-| `charter` | Vérifie le repo contre son `charter.toml` (`charter --detail`, `charter --unverified`, `charter types`, `charter coverage`, `charter file <chemin>`). |
+| `charter` | Vérifie le repo contre son `charter.toml` (`charter --detail`, `charter --unverified`, `charter types`, `charter coverage`, `charter file <chemin>`, `charter versions`). |
 
 `set` et `update` travaillent sur une branche, arbre propre ; les conflits entre le modèle et une
 modification locale sont marqués dans le fichier (`<<<<<<<`). Relire, commiter, fusionner dans
@@ -434,7 +434,10 @@ uv run ruff check . && uv run mypy src tests
 `src/ion_repo/charter/` lit le `charter.toml` à la racine du repo. Interdictions (`[bans]` :
 `django-signals`, `logging`, `django-migrations`, `constant-time`, `personal-data`, `vue-style`,
 `audit-references`, `forbidden-files`, `identical-copies`, `compose-profiles`,
-`forbidden-tools` : jamais pip ni docker, ni leurs fichiers), cliquets et planchers
+`forbidden-tools` : jamais pip ni docker, ni leurs fichiers, `stack-versions` [VERSIONS] : une version par composant
+(Python, Node.js, PostgreSQL, Redis), la même dans les Containerfiles, compose, CI, `.nvmrc`,
+`.python-version`, `engines` et le tableau de `docs/versions.md`, rejoué avant chaque commit par
+`charter versions`), cliquets et planchers
 (`[ratchets]`, `[floors]` : `file-size`, `long-routes`, `django-locks`, `occurrences`,
 `test-density`, `constant-names`, `constant-units`, `constant-homonyms`), `[types]` (mypy en
 cliquet) et `[coverage]` (planchers de pytest-cov) ;

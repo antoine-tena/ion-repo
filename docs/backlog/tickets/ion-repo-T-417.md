@@ -13,7 +13,7 @@ annski writes every version of its stack (Python, Node, PostgreSQL, Redis, image
 Containerfile, the compose files, CI or `engines` drift from it. A charter check of the same kind
 for every generated repo. Score side: ion-repo#T-210.
 
-- [ ] Template: `docs/versions.md` lists the stack's versions (Python, Node.js, PostgreSQL, Redis) in every generated repo.
-- [ ] Charter ban `stack-versions` [VERSIONS]: Containerfiles, compose files, CI workflows, `.nvmrc`, `.python-version` and `package.json` `engines` agree with each other and with the file.
-- [ ] Run in pre-commit (`charter versions`) and in CI (the `charter` job, full check).
-- [ ] Tests: drift detected, clean passes; docs and repo map updated.
+- [x] Template: `docs/versions.md` lists the stack's versions (Python, Node.js, PostgreSQL, Redis) in every generated repo.
+- [x] Charter ban `stack-versions` [VERSIONS]: Containerfiles, compose files, CI workflows, `.nvmrc`, `.python-version` and `package.json` `engines` agree with each other and with the file.
+- [x] Run in pre-commit (`charter versions`) and in CI (the `charter` job, full check).
+- [x] Tests: drift detected, clean passes; docs and repo map updated.

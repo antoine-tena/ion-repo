@@ -7,6 +7,7 @@ releases a project crosses; `kiln version cut` drafts the entry of the release i
 entries before v0.4.0 quote kiln's former French names.
 
 ## Unreleased
+- Every generated repo has `docs/versions.md`, the table of its stack's versions (Python, Node.js, PostgreSQL), and a charter ban `stack-versions` [VERSIONS] that fails when Containerfiles, compose files, CI workflows, `.nvmrc`, `.python-version` or `engines` drift from it or from each other; `charter versions` replays it in a pre-commit hook, the `charter` CI job runs it with the rest.
 - `ion repo ci` no longer sets `E2E_SKIP_BUILD=1` on the end-to-end job: it served the front job's build, made for production, so the tests called the production API. The project's e2e configuration decides whether to build.
 - `ion repo update` no longer stops on `ERR_PNPM_OUTDATED_LOCKFILE` when the template changes a front dependency: the lock is brought to `package.json` before the frozen install.
 - Generated front ends (Astro, Nuxt, Tauri, Vite + React) pin ESLint 10.16.0 and, where used, typescript-eslint 8.74.0: their lint chain asks minimatch 11, which fixes GHSA-g3hv-75wg-m249. In Nuxt, a pnpm override moves Nitro's `readdir-glob` to minimatch 11 too.
