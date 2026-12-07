@@ -66,6 +66,16 @@ DEFAULTS: Mapping[str, Mapping[str, str]] = {
         "audit-level": "high",
     },
     "secrets": {},
+    "infra": {
+        "image": "",
+        "containerfiles": "",
+        "shellcheck": "",
+        "caddyfile": "",
+        "compose": "",
+        "setup": "",
+        "preparation": "",
+        "env": "",
+    },
     # Relays of before kiln 0.4.0, with their inputs of that time.
     "charte": {},
     "contrat-api": {
@@ -361,6 +371,12 @@ def _secrets(job: Job, inputs: Mapping[str, str]) -> Plan:
     return Plan(job, (Step("gitleaks (whole history)", GITLEAKS_SCAN),))
 
 
+def _infra(job: Job, inputs: Mapping[str, str]) -> Plan:
+    from ion_repo.ci.infra import plan_infra  # infra.py builds on Step and Plan, defined here
+
+    return plan_infra(job, inputs)
+
+
 PLANNERS: Mapping[str, Callable[[Job, Mapping[str, str]], Plan]] = {
     "django": _django,
     "python": _python,
@@ -369,4 +385,5 @@ PLANNERS: Mapping[str, Callable[[Job, Mapping[str, str]], Plan]] = {
     "pnpm": _pnpm,
     "security": _security,
     "secrets": _secrets,
+    "infra": _infra,
 }
