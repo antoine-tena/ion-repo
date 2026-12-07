@@ -1,7 +1,9 @@
 # ion-repo#T-412 · Dates and daylight saving: UTC stored, `Europe/Paris` calendar, times that do not exist
 - **Type**: improvement
 - **Priority**: 🟠 important
-- **Status**: todo
+- **Status**: in progress — branch feat/t412-django-timeutils, since 2026-12-07
+- **Session**: sonnet, medium
+- **Touches**: Django template (`config/timeutils.py`, its tests, `django.md` rule); migration no · API contract no · front none
 - **Opened**: 2026-11-02
 - **Effort**: S · **Owner**: — · **Due**: —
 - **Origin**: `studio/docs/business/fabrication/reservation.md`, "Ce qui va dans un outil Ion" · `annski/CLAUDE.md` [FUSEAU]
