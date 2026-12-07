@@ -128,7 +128,8 @@ def run_job(plan: Plan, workspace: Workspace) -> JobOutcome:
             env = base_env({**plan.env, **urls, **cache_env, **tag_env})
             for batch in batches(plan.steps):
                 runnable = [step for step in batch if not failed_step or step.should_always_run]
-                failed_step = failed_step or _run_batch(runnable, workspace, env, log_path, name)
+                failed_in_batch = _run_batch(runnable, workspace, env, log_path, name)
+                failed_step = failed_step or failed_in_batch
     except Exception as error:  # a service that does not start fails the job, not the CI
         _append(log_path, f"\n!! {error}\n")
         failed_step = failed_step or f"services : {error}"
