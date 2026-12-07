@@ -9,7 +9,7 @@ Le descripteur du serveur (adresse, branche, URL publiques) est `config/vps/proj
 
 | Fichier | Rôle |
 |---|---|
-| `config/vps/compose.yaml` | Pile de production : PostgreSQL et le backend (gunicorn), en lecture seule |
+| `config/vps/compose.yaml` | Pile de production : PostgreSQL et le backend (gunicorn){% if (worker | default('none')) == 'none' %}, l'ordonnanceur de `jobs` (Outbox, tâches planifiées ; sa sonde lit son battement){% endif %}, en lecture seule |
 | `config/vps/Caddyfile` | Site Caddy : TLS automatique et proxy vers `127.0.0.1:{{ vps_port }}` |
 | `config/vps/deploy-remote.sh` | Bascule en root : image par commit, migrations, retour arrière automatique |
 | `config/vps/backup.sh` | Sauvegarde quotidienne et d'avant bascule ; copie restic hors du serveur |
@@ -66,8 +66,8 @@ branche locale qui diffère de `origin`. Sur le serveur, la bascule :
    et vérifie qu'elle porte bien ce commit ;
 2. valide la pile compose, le Caddyfile, les scripts et `manage.py check --deploy` ;
 3. installe scripts, unités systemd et site Caddy, puis sauvegarde la base ;
-4. applique les migrations (le backend n'est arrêté que s'il y en a) ;
-5. bascule le backend et attend que `/api/health` rende la nouvelle version ; sinon, retour
+4. applique les migrations (le backend{% if (worker | default('none')) == 'none' %} et l'ordonnanceur ne sont arrêtés{% else %} n'est arrêté{% endif %} que s'il y en a) ;
+5. bascule le backend{% if (worker | default('none')) == 'none' %} et l'ordonnanceur{% endif %} et attend que `/api/health` rende la nouvelle version ; sinon, retour
    arrière automatique vers la précédente ;
 6. vérifie la sonde de bout en bout, par `https://{{ api_domain }}`.
 
@@ -115,7 +115,7 @@ The server's descriptor (address, branch, public URLs) is `config/vps/project.js
 
 | File | Role |
 |---|---|
-| `config/vps/compose.yaml` | Production stack: PostgreSQL and the backend (gunicorn), read-only |
+| `config/vps/compose.yaml` | Production stack: PostgreSQL and the backend (gunicorn){% if (worker | default('none')) == 'none' %}, the scheduler of `jobs` (Outbox, scheduled jobs; its probe reads its heartbeat){% endif %}, read-only |
 | `config/vps/Caddyfile` | Caddy site: automatic TLS and proxy to `127.0.0.1:{{ vps_port }}` |
 | `config/vps/deploy-remote.sh` | Switch as root: one image per commit, migrations, automatic rollback |
 | `config/vps/backup.sh` | Daily and pre-switch backup; restic copy off the server |
@@ -172,8 +172,8 @@ branch that differs from `origin`. On the server, the switch:
    and checks that it carries that commit;
 2. validates the compose stack, the Caddyfile, the scripts and `manage.py check --deploy`;
 3. installs scripts, systemd units and Caddy site, then backs up the database;
-4. applies the migrations (the backend only stops when there are some);
-5. switches the backend and waits for `/api/health` to return the new version; otherwise,
+4. applies the migrations (the backend{% if (worker | default('none')) == 'none' %} and the scheduler only stop{% else %} only stops{% endif %} when there are some);
+5. switches the backend{% if (worker | default('none')) == 'none' %} and the scheduler{% endif %} and waits for `/api/health` to return the new version; otherwise,
    automatic rollback to the previous one;
 6. checks the end-to-end probe, through `https://{{ api_domain }}`.
 

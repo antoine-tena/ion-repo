@@ -68,6 +68,37 @@ services:
       timeout: 10s
       retries: 3
       start_period: 20s
+{%- if (worker | default('none')) == 'none' %}
+
+  # The Outbox dispatcher and the scheduled jobs (`jobs`), same image as the backend, one process
+  # only. Its probe reads the heartbeat it rewrites every minute: a frozen scheduler turns
+  # unhealthy and the heal timer restarts it.
+  scheduler:
+    container_name: {{ name }}-scheduler
+    image: localhost/{{ base }}_backend:latest
+    restart: always
+    env_file:
+      - backend/.env
+    environment:
+      DATABASE_URL: postgres://{{ base }}:${POSTGRES_PASSWORD}@127.0.0.1:{{ vps_db_port }}/{{ base }}
+    network_mode: host
+    command: ["python", "manage.py", "run_scheduler"]
+    user: app
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "manage.py", "scheduler_health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+{%- endif %}
 {%- else -%}
 {%- set port = 8501 if frontend == 'streamlit' else 8050 -%}
 services:

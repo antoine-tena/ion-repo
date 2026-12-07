@@ -18,6 +18,9 @@ set -euo pipefail
 NAME={{ name }}
 DB_USER={{ name | replace('-', '_') }}
 SERVICE={{ 'backend' if api else 'frontend' }}
+# The containers of that image: the API, with the scheduler of `jobs` beside it when there is one
+# (they stop for a migration and are recreated together).
+SERVICES="{{ 'backend scheduler' if api and (worker | default('none')) == 'none' else ('backend' if api else 'frontend') }}"
 # What the image is built from: the service's folder, and the data code a dashboard imports.
 SOURCES="{{ 'backend' if api else ('frontend backend' if backend == 'data' else 'frontend') }}"
 # A database to migrate and back up: the Django API only.
@@ -103,14 +106,16 @@ migrate_with() {
     echo "No pending migration: database unchanged."
     return
   fi
-  compose stop backend
+  # shellcheck disable=SC2086 # one word per container
+  compose stop $SERVICES
   run_image "$1" python manage.py migrate --no-input >> "$LOG"
   echo "Database migrated by ${1##*:}: data kept."
 }
 
 switch_to() {  # switch_to <sha>
   podman tag "$(tag_of "$1")" "$IMAGE:latest"
-  compose up -d --no-deps --force-recreate "$SERVICE"
+  # shellcheck disable=SC2086 # one word per container
+  compose up -d --no-deps --force-recreate $SERVICES
   wait_for_version "$1"
 }
 
