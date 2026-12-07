@@ -27,12 +27,30 @@ clone of the repo for the first. The one red test, which stopped `-x`, was a sta
 - [ ] A render cache for the session, keyed by template, `vcs_ref` and answers: each set is
   rendered once, then copied into the test's `tmp_path` (the tests that edit the render keep
   their own copy). 59 renders saved, about a quarter of the render time.
-- [ ] Tests that only read the default render share one, per module.
+- [x] Tests that only read the default render share one, per module.
 - [ ] Upstream fix in copier: `Worker._sync_git_index_executable_bit` (`copier/_main.py`, 9.18.2)
   runs `git config --type=bool --get core.fileMode` once per rendered file, 62 times per render (132 on 7 December);
   read once per worker. Measured: 1.01 s → 0.84 s per render (−17 %), which `kiln new` and
   `kiln update` gain too. A pull request to copier, then the version bumped here.
 - [ ] Suite time before and after written in the merge commit.
+
+Status notes (2026-12-07, branch work):
+- Done in `tests/conftest.py` only: the compile memo (autouse at import), and a session `render_cache`
+  fixture wrapping `copier.run_copy` for the plain call (this repo's template, `defaults`, answers in
+  `data`, empty destination): rendered once per run for all xdist workers (flock), copied with
+  `copytree` into each test's directory. Other calls (clones as template, updates, adopt with skips) go
+  to copier unchanged. The third box is covered by it: every test reading the default render gets a copy
+  of the one render, no test file edited, none removed.
+- Suite, same machine under other sessions' load: before 378 s (1,089 tests, load 33-42), after 167 s
+  (same tests, load 20-33). Not the 16 cores at rest: the 90 s target is unverified, the machine never rested.
+  What remains slow: the six tests that render from a clone of the repo (`test_moved_dirs.py`,
+  `test_adopt.py`, `test_deleted_skips.py`), 20-33 s each, which the cache cannot share.
+- Copier patch, ready (not sent): in `Worker`, read `git config --type=bool --get core.fileMode` once
+  per worker and not per file, i.e. memoize the `file_mode_setting` lookup of
+  `_sync_git_index_executable_bit` (a `functools.cached_property` `_git_file_mode_false -> bool` on the
+  Worker, `False` on `ProcessExecutionError`; the method returns early when it is False). Message:
+  "perf: read core.fileMode once per run, not once per rendered file (62 git calls per render, -17 %
+  render time)". Test: count `git config` calls over a render of two files.
 
 ## Files
 - `tests/conftest.py` — edit (compilation memo, render cache)
