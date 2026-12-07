@@ -26,6 +26,17 @@ Un projet généré contient :
 - l'outillage partagé : `.claude/` (plugins et variables `KILN_*`), `.vscode/`, `.editorconfig`,
   `.gitattributes`, `.gitignore`, modèle de PR, `CODEOWNERS`, pre-commit (ruff, ESLint, charte,
   refus de commiter sur `main` et `develop`) ;
+- des tests rapides et stricts : le pytest d'un backend Django tourne dans un ordre aléatoire
+  (pytest-randomly : la graine est affichée, `--randomly-seed=N` la rejoue), sous un délai de 60 s,
+  avec `--strict-markers` et une base de test construite depuis les modèles (`--nomigrations` ; la CI
+  applique les migrations à une base vide, un test de migration tourne avec `--migrations`). Les
+  marqueurs déclarés : `quarantine` (test instable connu, rejoué deux fois, listé par `-rR`) et
+  `money` (jamais rejoué, même en quarantaine). Ses migrations sont rendues en PostgreSQL sans base
+  et contrôlées par squawk (`charter migrations`, crochet pre-commit `migrations-squawk` sur les
+  migrations changées ; les règles écartées sont dans `.squawk.toml`, généré une fois puis propre au
+  projet). Un front Nuxt a Vitest, un seul `vitest.config.ts` et deux projets, `unit` (Node) et
+  `nuxt` (`*.nuxt.spec.ts`) ; les tests Vitest de chaque front sont mélangés
+  (`--sequence.seed=N` rejoue un ordre) ;
 - la CI (`.github/workflows/ci.yml`), qui appelle les workflows réutilisables d'ion-repo, épinglés au SHA du
   commit de la version (son tag en commentaire), avec un jeton qui ne fait que lire le dépôt : sur GitHub à chaque
   push pour un dépôt public (gratuit et illimité), sur le poste par `ion repo ci` pour un dépôt privé
@@ -169,7 +180,7 @@ système du poste (Linux, WSL ou macOS) et le garde dans `~/.config/ion-repo/con
 | `ion repo completion [bash]` | Script de complétion bash (bash par défaut, le seul shell pour l'instant) tiré des commandes et options d'ion-repo ; l'activer par `eval "$(ion-repo completion bash)"` dans `~/.bashrc`. |
 | `ion repo status` | État des repos ion-repo du dossier de code : branche, arbre propre ou non, version du modèle (`v0.4.0 → v0.4.2` en retard), dérogations (`!` si l'une est échue), stack ; puis les règles dérogées, par nombre de repos. |
 | `ion repo version` | Dans le dépôt d'ion-repo : dernière version publique, candidates (âge, repos qui les ont adoptées, prêtes à promouvoir), numéro de la prochaine et tickets du plan (`docs/backlog/`) qui restent avant elle. `ion repo version cut` : branche `release/vX.Y.Z`, ébauche de la note de version et numéros, puis (une fois la note relue) contrôles, CI de GitHub attendue et, au vert seulement, tag `-rc.N` ; `ion repo version promote` : tag public sur la dernière candidate dont la CI est verte (`--urgent` saute la décantation et le repo adoptant), fusion dans `main` et `develop` (PyPI et GitHub Release suivent). |
-| `charter` | Vérifie le repo contre son `charter.toml` (`charter --detail`, `charter --unverified`, `charter types`, `charter coverage`, `charter file <chemin>`, `charter versions`). |
+| `charter` | Vérifie le repo contre son `charter.toml` (`charter --detail`, `charter --unverified`, `charter types`, `charter coverage`, `charter file <chemin>`, `charter versions`, `charter migrations [fichiers]`). |
 
 `set` et `update` travaillent sur une branche, arbre propre ; les conflits entre le modèle et une
 modification locale sont marqués dans le fichier (`<<<<<<<`). Relire, commiter, fusionner dans
@@ -474,7 +485,7 @@ Python, podman pour les conteneurs (bases de test comprises), podman-compose ins
 
 | Workflow | Rôle |
 |---|---|
-| `django.yml` | Backend Django : ruff, `charter types`, migrations manquantes, pytest et couverture, contre PostgreSQL et Redis lancés par podman. |
+| `django.yml` | Backend Django : ruff, `charter types`, migrations manquantes, migrations appliquées à une base vide, pytest (schéma construit depuis les modèles) et couverture, contre PostgreSQL et Redis lancés par podman. |
 | `python.yml` | Tout projet uv (FastAPI, données, Streamlit, Dash) : ruff, mypy, pytest avec un plancher de couverture ; PostgreSQL en option. |
 | `maven.yml` | Backend Java : `./mvnw verify` (compilation stricte, JUnit, plancher de couverture JaCoCo) sur un JDK Temurin. |
 | `pnpm.yml` | Front pnpm (Nuxt, Next.js, Astro, Vite + React) : scripts de `package.json` dans l'ordre ; pnpm pris dans `packageManager` ; `manager: npm` pour un repo adopté verrouillé par `package-lock.json` (`npm ci`, `npm run`). |

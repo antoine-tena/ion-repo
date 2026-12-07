@@ -238,7 +238,19 @@ app per business domain. Run: `ion repo dev`; check: `ion repo check`.
 
 ## Tests
 
-- **[TESTS]** Every route has its tests (Django test client), every service its own.
+- **[TESTS]** Every route has its tests (Django test client), every service its own. They run
+  fast and strict: the test database is built from the models (`--nomigrations`), in a random
+  order (pytest-randomly prints its seed; `--randomly-seed=N` replays it, `-p no:randomly` keeps
+  the written order), under a 60 s timeout, with `--strict-markers` (a marker is declared in
+  `pyproject.toml` before it is used). The migrations are applied by the CI on an empty database
+  (`manage.py migrate`) and linted by squawk (`charter migrations`); a test of a migration runs
+  with `pytest --migrations`. Once a migration writes rows the tests read (reference data), the
+  tests load them in a session fixture that overrides `django_db_setup`: call the original
+  fixture, then `with django_db_blocker.unblock():` write the rows, once per test database.
+  A known flaky test is marked `@pytest.mark.quarantine(until="YYYY-MM-DD", reason="…")`
+  (a fortnight at most, then `ion repo check` fails): it is rerun twice, listed by `-rR`, and
+  fixed meanwhile. A test of money (an amount, a total, a refund) takes `@pytest.mark.money`
+  and is never rerun, even quarantined: a flaky test of money is fixed, not retried.
 - **[CLOCK]** No raw `timezone.now()` / `datetime.now()` in assertions: `time-machine`
   (`@time_machine.travel(..., tick=False)`) for every test tied to a date or an expiry (ratchet).
 - **[NO-NETWORK]** No test sends a real network request (third-party APIs included): every
@@ -252,5 +264,6 @@ app per business domain. Run: `ion repo dev`; check: `ion repo check`.
 {%- endif %}
 {%- if level >= 3 %}
 - **[MUTATION-TESTS]** Critical computation modules regularly go through mutation testing
-  (`mutmut`): a mutant that survives is a missing test.
+  (`mutmut`): a mutant that survives is a missing test. A mutation run keeps the written order
+  of the tests (`-p no:randomly`) and the migrated schema it needs.
 {%- endif %}

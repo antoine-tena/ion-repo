@@ -232,6 +232,7 @@ def _django(job: Job, inputs: Mapping[str, str]) -> Plan:
             "uv run python manage.py makemigrations --check --dry-run",
             directory,
         ),
+        Step("migrate the empty database", "uv run python manage.py migrate --noinput", directory),
         Step(
             "pytest",
             "uv run pytest --cov --cov-branch --cov-report=xml --cov-report=term:skip-covered",

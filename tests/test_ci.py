@@ -101,7 +101,13 @@ def test_django_plan_keeps_the_project_inputs(tmp_path: Path) -> None:
     job = next(job for job in load_jobs(_project(tmp_path)) if job.name == "backend-quality")
     plan = plan_job(job)
     labels = [step.label for step in plan.steps]
-    assert labels == ["ruff", "no missing migration", "pytest", "coverage floors"]
+    assert labels == [
+        "ruff",
+        "no missing migration",
+        "migrate the empty database",
+        "pytest",
+        "coverage floors",
+    ]
     assert plan.lane == BACK_LANE
     assert plan.env == {"DEBUG": "True", "IDEMPOTENCY_REQUIRED": "True"}
     assert plan.services is not None

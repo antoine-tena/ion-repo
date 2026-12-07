@@ -1,0 +1,33 @@
+{%- if backend in ['django', 'fastapi'] -%}
+import { flushPromises } from '@vue/test-utils'
+import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
+import { describe, expect, it } from 'vitest'
+
+import App from '../../app/app.vue'
+import { BACKEND_UP } from '../../app/utils/constants'
+
+describe('the home page', () => {
+  it('shows that the backend answers', async () => {
+    registerEndpoint('/api/health', () => ({ status: 'ok' }))
+
+    const page = await mountSuspended(App)
+    await flushPromises()
+
+    expect(page.text()).toContain(BACKEND_UP)
+    expect(page.text()).toContain('ok')
+  })
+})
+{%- else -%}
+import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { describe, expect, it } from 'vitest'
+
+import App from '../../app/app.vue'
+
+describe('the home page', () => {
+  it('shows the title of the project', async () => {
+    const page = await mountSuspended(App)
+
+    expect(page.get('h1').text()).toBe({{ title | tojson }})
+  })
+})
+{%- endif %}
