@@ -3,6 +3,7 @@ set` no longer touch them; but a frozen file must not drift silently, hence the 
 ion-repo changed in them between two versions."""
 
 import difflib
+import subprocess
 import tempfile
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from ion_score.waivers import load, waivers_path
 from packaging.version import Version
 
 from ion_repo import renames
+from ion_repo.pieces import template_config
 from ion_repo.stack import read_answers
 from ion_repo.versions import release_version
 
@@ -26,6 +28,20 @@ PLAIN_SIZES = Version("0.4.10rc1")
 def frozen_files(root: Path) -> list[str]:
     """Files frozen by an active waiver (an expired waiver freezes nothing)."""
     return [waiver.file for waiver in load(root).actives if waiver.file]
+
+
+def deleted_skips(root: Path, source: str) -> list[str]:
+    """Files the project owns (`_skip_if_exists`) and has deleted: Copier takes them for never
+    written and would bring them back."""
+    owned = template_config(source).get("_skip_if_exists", [])
+    missing = [name for name in owned if not (root / name).exists()]
+    if not missing:
+        return []
+    command = ["git", "log", "--no-renames", "--diff-filter=D", "--format=", "--name-only", "--"]
+    history = subprocess.run(
+        [*command, *missing], cwd=root, check=True, capture_output=True, text=True
+    )
+    return sorted(set(history.stdout.split()))
 
 
 def report_frozen_drift(root: Path, source: str, previous: str, current: str) -> None:
