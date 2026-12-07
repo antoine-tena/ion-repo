@@ -635,3 +635,16 @@ def test_the_job_gets_its_image_prefix(tmp_path: Path) -> None:
         ),
     )
     assert run_job(plan_job(job), Workspace(tmp_path, tmp_path, "ion-repo-ci-test")).is_success
+
+
+def test_a_step_that_always_runs_runs_after_a_failed_one(tmp_path: Path) -> None:
+    steps = (
+        Step("fails", "false"),
+        Step("skipped", "touch skipped"),
+        Step("cleanup", "touch cleaned", should_always_run=True),
+    )
+    plan = replace(plan_job(Job("demo", INLINE_KIND, commands=("true",))), steps=steps)
+    outcome = run_job(plan, Workspace(tmp_path, tmp_path, "ion-repo-ci-test"))
+    assert outcome == JobOutcome("demo", is_success=False, failed_step="fails")
+    assert (tmp_path / "cleaned").exists()
+    assert not (tmp_path / "skipped").exists()
