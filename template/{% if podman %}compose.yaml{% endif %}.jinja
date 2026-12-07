@@ -74,6 +74,31 @@ services:
       interval: 10s
       timeout: 10s
       retries: 10
+{%- if backend == 'django' and (worker | default('none')) == 'none' %}
+
+  # The Outbox dispatcher and the scheduled jobs (`jobs`), one process only. Its probe reads the
+  # heartbeat the scheduler rewrites every minute: a frozen scheduler turns unhealthy.
+  scheduler:
+    <<: *hardened
+    build:
+      context: .
+      dockerfile: backend/Containerfile
+    env_file:
+      - backend/.env
+    command: ["python", "manage.py", "run_scheduler"]
+    environment:
+      DATABASE_URL: postgres://{{ base }}:{{ base }}_local@db:5432/{{ base }}
+    # The backend migrates at its start, and the scheduler's tables come with it.
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "manage.py", "scheduler_health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+{%- endif %}
 {%- elif backend == 'data' %}
 
   notebooks:

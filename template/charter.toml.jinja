@@ -179,7 +179,7 @@ budget = 0
 # mypy and pytest --cov-fail-under directly (python.yml workflow, `ion repo check`).
 [types]
 directory = "{{ bd }}"
-packages = ["config", "privacy", "tests"]
+packages = ["config", {% if (worker | default('none')) == 'none' %}"jobs", {% endif %}"privacy", "tests"]
 budget = 0
 env = { DJANGO_SECRET_KEY = "charter-types" }
 

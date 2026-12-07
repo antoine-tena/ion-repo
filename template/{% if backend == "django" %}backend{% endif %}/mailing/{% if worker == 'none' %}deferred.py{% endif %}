@@ -1,0 +1,38 @@
+"""Send a mail once the transaction has committed, never before ([OUT-OF-REQUEST], light path).
+
+Inside `transaction.atomic()`, a mail sent at once leaves for a change that may be rolled back (an
+invitation for an account that was never created). `send_after_commit` waits for the commit and
+sends through `mailers.default`, with the retry of `send_with_retries` (shortened, see below).
+
+Limits, written in the rule: the mail leaves in the request's own thread, after the commit and
+before the response, so a slow relay slows that response; and it is not persisted, so a restart
+between the commit and the send loses it. A mail that must not be lost, or whose delay would tell
+whether an account exists (password reset), goes through the Outbox instead (`mail.send`).
+"""
+
+import structlog
+from django.core.mail import EmailMessage
+from django.db import transaction
+
+from mailing.delivery import send_with_retries
+
+logger = structlog.get_logger(__name__)
+
+# The person waits for the response: one more try after two seconds, not the default 30 s backoff.
+IN_REQUEST_ATTEMPTS = 2
+IN_REQUEST_BACKOFF_SECONDS = 2
+
+
+def send_after_commit(message: EmailMessage) -> None:
+    """Send `message` when the current transaction commits; at once outside any transaction."""
+    transaction.on_commit(lambda: _send(message))
+
+
+def _send(message: EmailMessage) -> None:
+    try:
+        send_with_retries(
+            message, attempts=IN_REQUEST_ATTEMPTS, backoff_seconds=IN_REQUEST_BACKOFF_SECONDS
+        )
+    except Exception as exc:  # the request is already committed: log the failure, never raise it
+        # Never the address nor the text: [PERSONAL-DATA].
+        logger.error("mail.send_failed", error=type(exc).__name__)

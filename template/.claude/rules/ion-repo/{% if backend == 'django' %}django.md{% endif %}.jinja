@@ -1,5 +1,6 @@
 {%- set bd = backend_dir | default('backend') %}{%- set fd = frontend_dir | default('frontend') %}{%- set bp = '' if bd == '.' else bd ~ '/' %}{%- set fp = '' if fd == '.' else fd ~ '/' %}{%- set bdir = bd ~ '/' %}{%- set fdir = fd ~ '/' -%}
 {%- set level = {'tiny': 0, 'small': 1, 'medium': 2, 'large': 3}[size] -%}
+{%- set light = (worker | default('none')) == 'none' -%}
 ---
 paths:
   - "{{ bp }}**"
@@ -132,7 +133,58 @@ app per business domain. Run: `ion repo dev`; check: `ion repo check`.
 - **[CONSTANT-TIME]** Every check of a token, API key, webhook secret, code or code digest goes
   through `secrets.compare_digest(a, b)`, never `==` / `!=`, even between two digests (checked;
   an exception is justified by `# Constant time: <reason>`).
-{%- if level <= 1 %}
+{%- if light %}
+- **[OUT-OF-REQUEST]** Email, file generation, call to a third-party API leave the request cycle:
+  never a `threading.Thread`, a fire-and-forget call or a `.delay()` from a view. Without Celery
+  (`worker=none`, the template's own path; `ion repo set worker=celery` for the Celery chain) there
+  are two ways, chosen by what losing the work costs.
+  *After the commit*: `mailing.deferred.send_after_commit(message)` sends through
+  `mailers.default` once `transaction.on_commit` fires (never for a change that rolled back), with
+  a short retry. Limits: it runs in the request's thread before the response, so a slow relay
+  slows that one response; it is not persisted, so a restart between the commit and the send loses
+  the mail (the failure is logged, without the address). For a mail the person can ask for again
+  (a confirmation, an invitation resent from a button).
+  *Through the Outbox* ([OUTBOX]): `jobs.publisher.publish("mail.send", {...})`, or the project's
+  own handler, for what must not be lost (a password-reset link, a reminder), for every call to a
+  third-party API, and for a mail whose delay would show that an account exists (sign-up,
+  password reset): the request only does one insert, never the SMTP round trip that would tell.
+- **[IDEMPOTENCY]** A route that creates something or moves money (payment, order, booking,
+  invitation, sign-up) requires an `Idempotency-Key` header; a replayed request gets the exact
+  copy of the first stored response. The other mutations (`PUT`, `PATCH` and `DELETE` that set a
+  state) are idempotent by nature and need none, nor does a creation with a natural unique key (a
+  booking per slot: the unique constraint answers the replay). With no shared cache, the key and
+  the response live in the database, written in the transaction of the creation (one row per
+  key and route), never in the process's memory: gunicorn runs several workers that share nothing.
+- **[OUTBOX]** No external side effect (third-party API, mail that must not be lost) inside a
+  transaction: the event goes to `OutboxEvent` in the same SQL transaction
+  (`jobs.publisher.publish(event_type, payload, idempotency_key=…)`: the same key published twice
+  keeps the first row, so a reminder is never queued twice). `manage.py run_scheduler` runs it a
+  few seconds later: it claims the due rows (`SKIP LOCKED`), calls the handler registered under
+  `event_type` (`@handler` in the `jobs_handlers.py` of an app) and marks the row done only after
+  it returned; the payload of a finished event is blanked. The table is the source of truth: a
+  rollback takes the event away, a restart loses nothing. Limits: the delay is the dispatcher's
+  poll (5 s), not instant; at most 50 events per poll; one scheduler process only (two would run
+  the periodic jobs twice). Beyond that, `ion repo set worker=celery`.
+- **[RETRIES]** Attempts, exponential delay (30 s, doubling, up to an hour) and final failure
+  live in the row (`retry_count`, `max_retries`, `next_attempt_at`, `failed_at`, `last_error` =
+  the error's class, never its text): a handler raises to ask for another try.
+- **[IDEMPOTENT-HANDLER]** An outbox handler may run twice (at-least-once delivery): it is
+  idempotent, and passes an idempotency key to the third-party API when it accepts one.
+- **[ASYNC-HEALTH]** The scheduler has its probe: it rewrites a heartbeat file every minute and
+  `manage.py scheduler_health` (the healthcheck of the `scheduler` container) fails when the
+  beat is older than three minutes; the container turns unhealthy and the server's heal timer
+  restarts it. A failed event does not fail it (a restart repairs no mail): watch the `failed`
+  `OutboxEvent` rows.
+- **[SCHEDULED-JOBS]** A recurring job is a function of `jobs/periodic.py` declared in
+  `jobs.scheduler.job_specs()`; the jobs live in the database (PostgreSQL in production, SQLite in
+  development) and are rewritten from `job_specs()` at each start of `run_scheduler`, so a job no
+  longer wanted disappears. The day-before reminder is the project's own source, declared with
+  `@reminder_source` in the `jobs_handlers.py` of its app (it receives the calendar day to remind
+  in `TIME_ZONE` and returns `Reminder`s, queued once each under `reminder:<source>:<day>:<ref>`;
+  sent at `DJANGO_REMINDER_HOUR`, 18 by default). The erasure of inactive accounts
+  (`privacy.retention`, [PERSONAL-DATA]) runs every night once `DJANGO_PRIVACY_RETENTION_DAYS` is
+  set; it has no default and stays off until the project decides.
+{%- elif level <= 1 %}
 - **[OUT-OF-REQUEST]** A side effect that must survive a restart (email, file generation, call to
   a third-party API) leaves the request cycle: a persisted background job, never a thread or a
   fire-and-forget call from the view.
@@ -156,6 +208,8 @@ app per business domain. Run: `ion repo dev`; check: `ion repo check`.
 - **[ASYNC-HEALTH]** The async chain has its probe: `outbox_health` (dispatcher heartbeat, late
   rows, recent failures, Celery queue length) on `celery-beat`, `celery inspect ping` on
   `celery-worker`.
+{%- endif %}
+{%- if level >= 2 %}
 - **[STAMPEDE]** A heavily requested cache key is protected against the stampede at expiry
   (probabilistic early expiry or a Redis lock): one worker regenerates, the others read the old
   value.

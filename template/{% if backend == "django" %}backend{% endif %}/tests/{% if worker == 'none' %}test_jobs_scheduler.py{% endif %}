@@ -1,0 +1,156 @@
+from datetime import UTC, datetime, timedelta
+from io import StringIO
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from apscheduler.schedulers.background import BackgroundScheduler
+from django.contrib.auth import get_user_model
+from django.core.management import call_command
+from django_apscheduler.models import DjangoJob
+from pytest_django import Settings
+
+from jobs import heartbeat
+from jobs.jobstore import OwnJobsDjangoJobStore
+from jobs.models import OutboxEvent, OutboxStatus
+from jobs.periodic import erase_inactive_users_job, purge_outbox_job
+from jobs.scheduler import build_scheduler, job_specs, sync_jobs
+
+pytestmark = pytest.mark.django_db
+
+WITHOUT_RETENTION = ["day_before_reminders", "outbox_dispatch", "outbox_purge"]
+LONG_AGO = datetime(2020, 1, 1, tzinfo=UTC)
+
+
+@pytest.fixture(autouse=True)
+def _heartbeat_file(settings: Settings, tmp_path: Path) -> None:
+    settings.SCHEDULER_HEARTBEAT_FILE = str(tmp_path / "scheduler-heartbeat")
+
+
+def _job_ids(specs: list[Any]) -> list[str]:
+    return sorted(spec.job_id for spec in specs)
+
+
+def test_the_erasure_job_is_not_registered_while_no_retention_is_set(settings: Settings) -> None:
+    assert settings.PRIVACY_RETENTION_DAYS == 0
+
+    assert _job_ids(job_specs()) == WITHOUT_RETENTION
+
+
+def test_the_erasure_job_is_registered_once_a_retention_is_set(settings: Settings) -> None:
+    settings.PRIVACY_RETENTION_DAYS = 1095
+
+    assert _job_ids(job_specs()) == sorted(["erase_inactive_users", *WITHOUT_RETENTION])
+
+
+def test_the_jobs_are_stored_in_the_database_and_follow_the_setting(settings: Settings) -> None:
+    scheduler = build_scheduler()
+    scheduler.start(paused=True)
+    try:
+        settings.PRIVACY_RETENTION_DAYS = 1095
+        stored = ["day_before_reminders", "erase_inactive_users", "outbox_dispatch", "outbox_purge"]
+        # The heartbeat job lives in memory, in this process alone: never in the database.
+        assert sync_jobs(scheduler) == [*stored, "scheduler_heartbeat"]
+        assert sorted(DjangoJob.objects.values_list("id", flat=True)) == stored
+
+        settings.PRIVACY_RETENTION_DAYS = 0
+        sync_jobs(scheduler)
+        assert sorted(DjangoJob.objects.values_list("id", flat=True)) == WITHOUT_RETENTION
+    finally:
+        scheduler.shutdown(wait=False)
+
+
+def test_the_reminders_run_every_day_at_the_configured_hour(settings: Settings) -> None:
+    settings.REMINDER_HOUR = 18
+    spec = next(spec for spec in job_specs() if spec.job_id == "day_before_reminders")
+
+    assert str(spec.trigger) == "cron[hour='18', minute='0']"
+
+
+def test_the_erasure_job_anonymises_the_accounts_unused_for_the_retention(
+    settings: Settings,
+) -> None:
+    settings.PRIVACY_RETENTION_DAYS = 365
+    users = get_user_model().objects
+    old = users.create_user("old", "old@example.com")
+    users.filter(pk=old.pk).update(last_login=LONG_AGO, date_joined=LONG_AGO)
+    recent = users.create_user("recent", "recent@example.com")
+
+    erase_inactive_users_job()
+
+    assert users.get(pk=old.pk).email == f"erased-{old.pk}@erased.invalid"
+    assert users.get(pk=recent.pk).email == "recent@example.com"
+
+
+def test_the_erasure_job_does_nothing_when_the_retention_was_unset_since(
+    settings: Settings,
+) -> None:
+    users = get_user_model().objects
+    old = users.create_user("old", "old@example.com")
+    users.filter(pk=old.pk).update(last_login=LONG_AGO, date_joined=LONG_AGO)
+    settings.PRIVACY_RETENTION_DAYS = 0
+
+    erase_inactive_users_job()
+
+    assert users.get(pk=old.pk).email == "old@example.com"
+
+
+def test_the_purge_keeps_a_week_of_done_events_and_a_month_of_failed_ones() -> None:
+    now = datetime.now(UTC)
+
+    def event(key: str, status: str, days: int) -> None:
+        stamp = now - timedelta(days=days)
+        OutboxEvent.objects.create(
+            event_type="test.record",
+            idempotency_key=key,
+            status=status,
+            processed_at=stamp if status == OutboxStatus.DONE else None,
+            failed_at=stamp if status == OutboxStatus.FAILED else None,
+        )
+
+    event("done-old", OutboxStatus.DONE, 8)
+    event("done-recent", OutboxStatus.DONE, 6)
+    event("failed-old", OutboxStatus.FAILED, 31)
+    event("failed-recent", OutboxStatus.FAILED, 29)
+
+    purge_outbox_job()
+
+    assert sorted(OutboxEvent.objects.values_list("idempotency_key", flat=True)) == [
+        "done-recent",
+        "failed-recent",
+    ]
+
+
+def test_the_store_only_handles_the_events_of_its_own_jobs() -> None:
+    store = OwnJobsDjangoJobStore()
+    store._alias = "default"
+    listener = store._own_jobs_only(lambda event: 7)
+
+    assert listener(SimpleNamespace(jobstore="default")) == 7
+    assert listener(SimpleNamespace(jobstore="memory")) is None
+
+
+def test_the_command_starts_the_scheduler_beats_and_stops_on_the_signal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def ignore(*args: object) -> None: ...
+
+    class StoppedAtOnce:
+        def set(self) -> None: ...
+
+        def wait(self, timeout: float) -> bool:
+            return True
+
+    # Neither a signal handler nor the real wait: the loop ends at once. The paused scheduler
+    # runs no job, so its thread never touches the test database.
+    module = "jobs.management.commands.run_scheduler"
+    monkeypatch.setattr(f"{module}.threading", SimpleNamespace(Event=StoppedAtOnce))
+    monkeypatch.setattr(f"{module}.signal", SimpleNamespace(SIGTERM=15, SIGINT=2, signal=ignore))
+    monkeypatch.setattr(BackgroundScheduler, "resume", lambda self: None)
+    out = StringIO()
+
+    call_command("run_scheduler", stdout=out)
+
+    assert "Scheduler started, jobs: day_before_reminders, outbox_dispatch" in out.getvalue()
+    assert heartbeat.is_alive()

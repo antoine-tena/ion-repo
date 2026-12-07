@@ -122,6 +122,94 @@ def test_a_django_backend_sends_mail_through_relays_with_quota_and_bounces(tmp_p
     assert "[MAIL]" in rules
 
 
+def test_a_django_backend_without_celery_ships_the_outbox_the_scheduler_and_mail_after_commit(
+    tmp_path: Path,
+) -> None:
+    project_dir = generate(tmp_path / "demo", backend="django", frontend="none")
+    backend = project_dir / "backend"
+
+    settings = (backend / "config/settings.py").read_text()
+    assert '"django_apscheduler",\n    "jobs",' in settings
+    for setting in ("SCHEDULER_HEARTBEAT_FILE", "REMINDER_HOUR", "PRIVACY_RETENTION_DAYS"):
+        assert setting in settings
+    # No default retention: a decision of the project.
+    assert 'config("DJANGO_PRIVACY_RETENTION_DAYS", default=0, cast=int)' in settings
+    pyproject = (backend / "pyproject.toml").read_text()
+    assert "apscheduler>=" in pyproject and "django-apscheduler>=" in pyproject
+    for module in ("models", "publisher", "handlers", "dispatch", "scheduler", "heartbeat"):
+        assert (backend / f"jobs/{module}.py").is_file()
+    assert (backend / "jobs/migrations/0001_initial.py").is_file()
+    for command in ("run_scheduler", "scheduler_health"):
+        assert (backend / f"jobs/management/commands/{command}.py").is_file()
+    assert (backend / "mailing/deferred.py").is_file()
+    for test in ("outbox", "scheduler", "heartbeat", "reminders"):
+        assert (backend / f"tests/test_jobs_{test}.py").is_file()
+    assert (backend / "tests/test_mail_after_commit.py").is_file()
+    assert (backend / "Procfile.dev").read_text() == (
+        "scheduler: uv run python manage.py run_scheduler\n"
+    )
+    charter = tomllib.loads((project_dir / "charter.toml").read_text())
+    assert charter["types"]["packages"] == ["config", "jobs", "privacy", "tests"]
+
+
+def test_a_celery_project_ships_none_of_the_light_path(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo", backend="django", frontend="none", worker="celery")
+    backend = project_dir / "backend"
+
+    assert not (backend / "jobs").exists()
+    assert not (backend / "mailing/deferred.py").exists()
+    assert not (backend / "Procfile.dev").exists()
+    assert not list((backend / "tests").glob("test_jobs_*"))
+    assert "apscheduler" not in (backend / "pyproject.toml").read_text()
+    settings = (backend / "config/settings.py").read_text()
+    assert "jobs" not in settings and "tempfile" not in settings
+    assert (
+        "jobs" not in tomllib.loads((project_dir / "charter.toml").read_text())["types"]["packages"]
+    )
+
+
+@pytest.mark.parametrize(
+    ("size", "worker"),
+    [("tiny", "none"), ("small", "none"), ("medium", "none"), ("large", "celery")],
+)
+def test_the_worker_defaults_to_none_and_to_celery_only_for_a_large_project(
+    tmp_path: Path, size: str, worker: str
+) -> None:
+    project_dir = generate(tmp_path / "demo", size=size, backend="django", frontend="none")
+
+    answers = yaml.safe_load((project_dir / ".copier-answers.yml").read_text())
+    assert answers["worker"] == worker
+
+
+def test_the_rules_describe_each_path_of_the_out_of_request_work(tmp_path: Path) -> None:
+    light = generate(tmp_path / "light", size="small", backend="django", frontend="none")
+    celery = generate(
+        tmp_path / "celery", size="medium", backend="django", frontend="none", worker="celery"
+    )
+
+    light_rules = (light / ".claude/rules/ion-repo/django.md").read_text()
+    for rule in ("OUT-OF-REQUEST", "IDEMPOTENCY", "OUTBOX", "RETRIES", "ASYNC-HEALTH"):
+        assert f"**[{rule}]**" in light_rules
+    assert "mailing.deferred.send_after_commit" in light_rules
+    assert "A route that creates something or moves money" in light_rules
+    assert "celery-beat" not in light_rules
+    celery_rules = (celery / ".claude/rules/ion-repo/django.md").read_text()
+    assert "`celery-beat` service dispatches" in celery_rules
+    assert "Every mutation (`POST`, `PUT`, `PATCH`) requires" in celery_rules
+    assert "send_after_commit" not in celery_rules
+
+
+def test_the_compose_has_a_scheduler_probed_by_its_heartbeat(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo", backend="django", frontend="none", podman=True)
+
+    services = yaml.safe_load((project_dir / "compose.yaml").read_text())["services"]
+    scheduler = services["scheduler"]
+    assert scheduler["command"] == ["python", "manage.py", "run_scheduler"]
+    assert scheduler["healthcheck"]["test"] == ["CMD", "python", "manage.py", "scheduler_health"]
+    assert scheduler["depends_on"] == {"backend": {"condition": "service_healthy"}}
+    assert scheduler["read_only"] is True
+
+
 @pytest.mark.parametrize("backend", ["none", "django"])
 def test_a_nuxt_front_ships_its_security_headers(tmp_path: Path, backend: str) -> None:
     project_dir = generate(tmp_path / "demo", backend=backend, frontend="nuxt")
@@ -732,7 +820,8 @@ def test_the_size_chooses_the_rules(tmp_path: Path) -> None:
     django_rules = (large / ".claude/rules/ion-repo/django.md").read_text()
     assert "[RLS]" in django_rules and "[OUTBOX]" in django_rules
     small_django = generate(tmp_path / "small", size="small")
-    assert "[OUTBOX]" not in (small_django / ".claude/rules/ion-repo/django.md").read_text()
+    small_rules = (small_django / ".claude/rules/ion-repo/django.md").read_text()
+    assert "[OUTBOX]" in small_rules and "[RLS]" not in small_rules
 
 
 def test_rules_load_by_path_and_claude_md_stays_short(tmp_path: Path) -> None:
