@@ -6,132 +6,29 @@ releases a project crosses; `kiln version cut` drafts the entry of the release i
 `release/vX.Y.Z` branch, rewritten before its first candidate. Names are those of their release:
 entries before v0.4.0 quote kiln's former French names.
 
-## Unreleased
-- A generated Django backend has an answer `worker` (`ion repo set worker=none|celery`): `none` below a large project, `celery` for a large one, whose rules always described it. With `none` the template ships its own out-of-request path (ion-repo#T-374): a `jobs` app with an `OutboxEvent` table written in the caller's transaction (migration `0001`), an APScheduler whose jobs live in the database, a heartbeat file that the `scheduler` container's probe (`manage.py scheduler_health`) reads, a `scheduler` service in `compose.yaml` and in the VPS stack (recreated with the backend by the switch), a registry of day-before reminders (`@reminder_source`), the nightly `privacy.retention.erase_inactive_users` once `DJANGO_PRIVACY_RETENTION_DAYS` is set (off until then), and `mailing.deferred.send_after_commit`. `django.md` writes [OUT-OF-REQUEST], [IDEMPOTENCY] (which routes need the key without a shared cache), [OUTBOX], [RETRIES], [ASYNC-HEALTH] and [SCHEDULED-JOBS] for both paths, with their limits. A medium project that already ran Celery sets `worker=celery`.
-- A generated Django backend ships a `privacy` app: `export_user_json(user)` returns everything stored about one person, `erase_user(user)` anonymises the account and the rows registered for it instead of failing on a protected foreign key (an order stays, tied to `erased-<id>@erased.invalid`), and a register of personal fields per model, declared in each app's `privacy.py`, makes `manage.py check` (`privacy.E001`) and a test fail when a model gets a personal-looking field with no export and no erasure. `manage.py erase_inactive_users --older-than-days N [--dry-run]` erases the accounts not seen for N days; running it on the project's queue waits for ion-repo#T-374.
-- Generated Django backends can attach a calendar event to a mail (`mailing/ics.py`, ion-repo#T-409): `attach_event`/`send_event_mail` add an RFC 5545 `text/calendar; method=PUBLISH` part with UTC times (through `local_to_utc`), a `VALARM` display reminder and a stable `UID`; an update repeats the UID with a higher `SEQUENCE`, a cancellation sends `METHOD:CANCEL` and `STATUS:CANCELLED`. Rewritten from annski's `events/ics.py`.
-- Generated Django repos have `config/timeutils.py`: `local_to_utc` turns a typed wall-clock time into a UTC instant, refusing the hour skipped in spring and taking the first occurrence of the autumn hour seen twice; the rule [LOCAL-TIME] in `django.md` states it.
-- Generated Django backends send mail through a `mailing` app (migration `0001`): a fallback relay takes over when the main one's daily quota is spent (counter per relay and per calendar day of the project's time zone; `DJANGO_MAIL_DAILY_LIMIT`, `DJANGO_FALLBACK_SMTP_*`), the site's `List-Unsubscribe` is set before the relay's own, a permanent 5xx refusal marks the address and ends the retries while a 4xx is retried, and HTML typed in a back office goes through an allow-list (`nh3`). The main SMTP relay is now the mailer `primary`; `default` is the router. Rewritten from annski (ion-repo#T-408).
-- `ion repo dev` run by a coding agent no longer reports an Astro server as "stopped at start": Astro detached itself and left a server ion-repo did not track.
-- Every generated repo has `docs/versions.md`, the table of its stack's versions (Python, Node.js, PostgreSQL), and a charter ban `stack-versions` [VERSIONS] that fails when Containerfiles, compose files, CI workflows, `.nvmrc`, `.python-version` or `engines` drift from it or from each other; `charter versions` replays it in a pre-commit hook, the `charter` CI job runs it with the rest.
-- `ion repo ci` no longer sets `E2E_SKIP_BUILD=1` on the end-to-end job: it served the front job's build, made for production, so the tests called the production API. The project's e2e configuration decides whether to build.
-- `ion repo update` no longer stops on `ERR_PNPM_OUTDATED_LOCKFILE` when the template changes a front dependency: the lock is brought to `package.json` before the frozen install.
-- Generated front ends (Astro, Nuxt, Tauri, Vite + React) pin ESLint 10.16.0 and, where used, typescript-eslint 8.74.0: their lint chain asks minimatch 11, which fixes GHSA-g3hv-75wg-m249. In Nuxt, a pnpm override moves Nitro's `readdir-glob` to minimatch 11 too.
-- Generated Nuxt front ends pin Nuxt 4.7.0 and Next ones Next.js 16.4.6, which fix their published advisories.
-- A new worktree starts with warm mypy and ruff caches: `/repo:worktree` copies the main tree's `.mypy_cache` and `.ruff_cache` into it (`warm-caches.sh`), per folder and only when its `uv.lock` and tool config are identical, so a changed version or config starts cold. First `ion repo check --all` of an annski worktree, cold versus warm: 3 min 17 s versus 2 min 45 s (mypy 32.4 s versus 2.7 s, ruff 1.5 s versus 0.1 s). ESLint and the front's type check gain nothing (ESLint keys its cache by absolute path; the build info is no faster), so they are not copied (annski#T-411).
-- `docs/backlog/done.md` keeps the current month only: `ion repo update` moves the closed tickets of past months to `docs/backlog/done/YYYY-MM.md`, and `ion repo backlog --archive` does the same by hand; `/repo:backlog done` runs it after each closing, and `ion repo session` still finds a closed ticket in any month (ion-repo#94).
-- The `protect_files` hook lets `docs/_archive/README.md` be edited: the charter says the archive's index is kept up to date, while the hook refused every file under `docs/_archive/`. The campaign folders stay closed.
-- `ion repo ci` replays an inline job whose only services are PostgreSQL and Redis (the end-to-end job), instead of skipping it: throwaway databases as for the Django job, their URLs given under the job's own `env` names (`E2E_DATABASE_URL`…), GitHub-only steps (checkout, `setup-*`, `upload-artifact`) left out, `playwright install` skipped when a Chromium is already there (and run without `--with-deps` otherwise). It runs last in its lane, after the front's build, and sets `E2E_SKIP_BUILD=1` when that build exists in the worktree. A job with any other service is still reported as not replayed.
-- `ion repo ci` runs the front's lint, typecheck and unit tests (`test`, `test:nuxt`…) side by side instead of one after the other; `build` and Lighthouse still follow in series, and a job's log and its verdict note are unchanged. The run shares one budget of the machine's cores: a parallel pytest holds its workers (`-n auto`, `--maxprocesses`) while it runs, each extra front step takes one core, and a lane is never blocked (its first step always runs), so the machine is not oversubscribed and the front speeds up as soon as the back's tests are over.
-- `ion repo ci` keeps the tool caches between runs, under `~/.cache/ion-repo/ci/cache/<repo>/`: mypy and ruff (`MYPY_CACHE_DIR`, `RUFF_CACHE_DIR`) and the front's `node_modules/.cache` (ESLint, build info) start warm instead of cold in each fresh worktree. A job works on a copy and the store is updated only after a green job, so a red run never writes and a cache never changes a verdict. `ion repo ci --cold` ignores them, to compare.
-- The throwaway PostgreSQL of `ion repo check --tests` runs without durability (`fsync`, `synchronous_commit` and `full_page_writes` off) on a memory-backed data directory, so test databases are created and written faster. Only that container changes.
-- `ion repo check --tests` on a branch runs only the tests the change reaches: the tests of each Python package holding a changed file, and of the packages whose tests import a changed module, one line saying which and why. A change to the settings, `conftest.py`, the lockfile or a shared `core/` runs the whole suite, as `--all` and a release branch do. A repo whose `ci.yml` has a Django job no longer starts the compose file's shared databases: each run uses its own throwaway PostgreSQL and Redis, so two worktrees can check at once. The front's unit tests are not part of the check, so nothing changes there.
-
 ## v0.4.17 — 2026-12-07
-<!-- draft: rewrite for users, breaking changes first, then delete this line -->
-- **Breaking**: Ticket and release format for agents
-- **Breaking**: The backlog is a folder, a file per ticket and per release
-- Keep deleted project-owned files deleted
-- Django.md writes OUT-OF-REQUEST, IDEMPOTENCY, OUTBOX, RETRIES, ASYNC-HEALTH and SCHEDULED-JOBS for both paths, with limits (ion-repo#T-374)
-- A scheduler container in the local and VPS stacks, probed by its heartbeat, switched with the backend (ion-repo#T-374)
-- Jobs app (Outbox, APScheduler jobs in the database, heartbeat probe, day-before reminders, nightly retention erasure) and mail after commit (ion-repo#T-374, ion-repo#T-411)
-- Answer worker (none or celery) for a Django backend, settable by ion repo set (ion-repo#T-374)
-- Import order of mailing/ics.py and its test, as the generated project's ruff wants
-- Privacy sample tables fixture safe across test modules; test of the bounced address export and erasure
-- Bounced addresses of a person exported and erased with them
-- Privacy sample tables created by a test fixture, the app needs no models module nor migration
-- Django privacy app, export and erasure of a person's data with a registry of personal fields
-- Django mailing.ics, an RFC 5545 event attached to a mail (ion-repo#T-409)
-- Django outgoing mail with relay fallback, bounces, unsubscribe, sanitising
-- Local_to_utc helper and its tests (spring hour refused, autumn fold=0)
-- Let a .env.example.jinja template be edited; SENTRY_DSN in the Django .env.example
-- Docs/versions.md, [VERSIONS] ban and pre-commit hook
-- Stack-versions ban, one version per component of the stack
-- Django error reporting off by default, nothing personal sent
-- Keep astro attached under an agent
-- E2e never reuses the front job's build
-- Cached ESLint at commit
-- ESLint keeps its cache
-- Desktop_macos=false, Windows alone
-- Lighter sidecar, Linux tests
-- --tests runs the front and workspace
-- CI PostgreSQL like the local one
-- Flagged test scripts run in parallel
-- About 120 ms CPU per refresh on annski
-- No blank line ending the index
-- The Playwright MCP moves to its own plugin, off by default in Nuxt repos
-- Token description under the limit
-- Ignore chrono unmaintained advisory
-- Cache what has not changed
-- Heavy test steps wait for their cores
-- Optional Linux musl sidecar job
-- Bump nuxt and next, move readdir-glob to minimatch 11
-- Lock the front before its frozen install
-- Pin eslint 10.16.0 and typescript-eslint 8.74.0 for minimatch 11
-- Migrate lines with a note in brackets
-- Write agy part into Session lines
-- Read agy part, add --agy line
-- Raise throwaway postgres connection and lock limits
-- Read RERUN summary lines of -rR
-- Quarantine marker in a string ignored
-- Warm mypy and ruff caches at creation
-- CLOCK names time-machine, not freezegun
-- Time each stage, append full runs to ledger
-- Test ledger and quarantine expiry
-- Read, rotate and keep done/ months
-- Cut done.md by month
-- Allow the archive index to be edited
-- Workspaces run once, by the root
-- Replay the end-to-end job on the front's build
-- Share one core budget between the lanes
-- Run the front's read-only steps in parallel
-- Keep mypy, ruff and front caches between runs
-- Throwaway postgres without durability
-- Allow a number repeated before a merge
-- Show coverage under floor exactly
-- Subagent refused by EnterWorktree
-- Model from Session, --subagent brief
-- Releases by name, tickets name them
-- --tests runs the touched packages' tests
-- Audit an npm front with npm audit
-- Beta repo not late for tags off develop
-- Read secrets from Bitwarden
-- [CONSTANTS] naming rule
-- Constant naming counters
-- Tickets shown as ID_version_slug
-- Ticket files carry a slug of their title
-- Project oasdiff levels and ignores
-- Port déclaré par le Procfile.dev
-- Branche sans les mots vides du titre
-- La branche porte le titre du ticket
-- Branche de travail sur protected_branches
-- A repo without charter.toml skips the charter instead of failing
-- A breaking job, no route broken against main's schema (oasdiff)
-- Protected_branches replaces develop, its default, beside main
-- Protected_branches, guarded like develop
-- One module reads tickets and releases, a folder or the former file
-- Put the person's messages on the right on request
-- Stop forcing the debrief output style
-- Keep plugin scripts valid on Python 3.11
-- --renew keeps the waived paths
-- Ion repo set takes backend_dir and frontend_dir
-- An npm front adopted earlier gets node_manager
-- Update an npm front with npm, not pnpm
-- On a repo already on GitHub, make develop, protect main and develop, Dependabot
-- An adopted npm front keeps npm in its rules, CI and ion repo ci
-- Lock and sync a front with the manager of its lock, never pnpm over npm
-- Show near-miss clones too, jscpd --similarity at --min-nodes 80
-- Judge a commit on the branch switched to earlier in the command
-- Sessions open at low effort by default
-- Judge the branch's new duplicated code before merging
-- Ion repo clones shows the branch's new duplicated code
-- Sessions named, effort chosen
-- Print the line opening a session
-- Install before pnpm outdated
-- Preview logs in on the target's origin
-- A Tauri app's dependency audit passes Tauri's Linux-only gtk-rs advisories
-- A Tauri app's README says its window opens by itself
-- Tauri desktop app, Rust core and React front
+- **Breaking**: the backlog is a folder, `docs/backlog/`, with one file per ticket and per release; `docs/backlog/backlog.md` is gone. `ion repo update` splits the old file, and names each ticket file after its title.
+- **Breaking**: tickets and releases have a format agents can work from: `Session` (model and effort), `Touches`, `Release`, `Files`, `Done when`. `ion repo update` converts what exists.
+- New stack: a Tauri desktop app, Rust core and React front, with its CI and an optional Linux program for WSL (`linux_sidecar_bin`); `desktop_macos=false` builds for Windows alone.
+- Django, mail: a `mailing` app (migration `0001`) with a fallback relay once the main one's daily quota is spent, unsubscribe headers, refused addresses remembered, typed HTML sanitised, and calendar events (`.ics`) attached, updated and cancelled.
+- Django, personal data: a `privacy` app exports and erases what is stored about a person; `manage.py check` fails on a personal-looking field with no export nor erasure. `erase_inactive_users` erases accounts not seen for a chosen time; nothing is erased by default.
+- Django, work outside requests: the answer `worker` (`ion repo set worker=none|celery`) is `none` below a large project. It ships a `jobs` app (migration `0001`): an outbox, scheduled jobs kept in the database, day-before reminders, and a `scheduler` container with its health probe. A medium project already on Celery sets `worker=celery`.
+- Django, also: `local_to_utc` for typed local times, safe at both clock changes; error reporting off by default and sending nothing personal.
+- `docs/versions.md` lists the stack's versions, and the charter fails when containers, CI or tool files drift from it.
+- Constants: the [CONSTANTS] naming rule and its counters in the charter.
+- CI: a `breaking` job refuses an API route broken against `main`'s schema (oasdiff).
+- `ion repo session` prints the line that opens a Claude Code session on a ticket, with its name, model and effort; `--subagent` prints a subagent's brief, `--agy` the Antigravity line.
+- `ion repo clones` shows the duplicated code a branch brings; `/repo:merge` judges it.
+- `ion repo ci` is faster: front checks side by side within one budget of cores, tool caches kept between runs (`--cold` ignores them). It also replays the end-to-end job when its only services are PostgreSQL and Redis.
+- `ion repo check --tests` runs only the tests a branch's change reaches, on a throwaway PostgreSQL and Redis of its own. A full run feeds the repo's test ledger, and a flaky test's quarantine expires after 14 days at most.
+- npm fronts: an adopted repo locked by npm keeps npm in its rules, CI, updates and audits.
+- `ion repo set` takes `protected_branches` (guarded in place of `develop`), `backend_dir` and `frontend_dir`.
+- `ion repo publish` on a repo already on GitHub makes `develop` the default branch (created if missing), protects it and `main`, and turns on Dependabot's security fixes.
+- Claude Code: the `debrief` output style is no longer forced, the Playwright MCP server is a plugin of its own, off by default, and the status line uses less CPU.
+- `docs/backlog/done.md` keeps the current month; earlier ones move to `docs/backlog/done/`.
+- New worktrees start with warm mypy and ruff caches; ESLint keeps its cache, at commit too.
+- Security: Nuxt 4.7.0, Next.js 16.4.6 and ESLint 10.16.0 fix published advisories in generated fronts.
+- Fixes: `ion repo update` leaves deleted the project-owned files you deleted, and no longer stops on an outdated pnpm lockfile; end-to-end tests never run against the production build; `ion repo dev` keeps an Astro server attached under a coding agent; a repo without `charter.toml` skips the charter; plugin scripts run on Python 3.11 again; `.env.example.jinja` and the archive's index can be edited.
 - **After updating**: set the budgets of the constant-* ratchets to what charter --detail shows, then lower them.
 
 ## v0.4.16 — 2026-11-10
