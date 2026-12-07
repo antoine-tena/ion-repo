@@ -114,6 +114,12 @@ app per business domain. Run: `ion repo dev`; check: `ion repo check`.
   no SDK, no network call (`config/observability.py`). When on, `send_default_pii=False` and
   `before_send` drops the user, cookies, `Authorization`/`Cookie` headers and the request body; never
   add a field that identifies a person ([PERSONAL-DATA]).
+- **[MAIL]** Mail leaves through `mailers.default` (`mailing/`), never a bare SMTP backend: a
+  fallback relay takes over when the main one's daily quota is spent (counter per relay and per
+  calendar day of `TIME_ZONE`), the site's `List-Unsubscribe` is set before the relay adds its
+  own, a permanent 5xx refusal marks the address (`BouncedAddress`, [PERSONAL-DATA]: never logged
+  nor retried) and a 4xx is retried (`send_with_retries`). HTML typed in a back office goes through
+  `sanitize_email_html` before it is sent or previewed.
 {%- if level >= 2 %}
 - **[CORRELATION]** Each request receives or inherits an `X-Request-ID`, injected in every log,
   every outbox event and every outgoing call; background jobs carry an equivalent `job_id`.
