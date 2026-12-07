@@ -12,6 +12,8 @@ _skip_if_exists:
   - CLAUDE.md
   - docs/backlog/README.md
   - docs/backlog/done.md
+  # The project adds its own processes to it (`ion repo dev` runs each line).
+  - backend/Procfile.dev
   - frontend/public/favicon.ico
   - frontend/public/favicon.svg
   - frontend/src-tauri/icons/32x32.png
@@ -263,6 +265,21 @@ timezone:
   type: str
   help: Time zone of the project's calendar notions (IANA name)
   default: UTC
+
+# Out-of-request work of a Django backend (mails, scheduled jobs). `none`: the template ships its
+# own light path (`jobs` app: an Outbox table written in the caller's transaction, an APScheduler
+# whose jobs live in the database, a heartbeat read by the container probe; `mailing` sends after
+# `transaction.on_commit`). `celery`: the Celery chain the rules describe ([OUTBOX], Redis broker),
+# which the project builds itself, the template shipping none of it. A large project keeps `celery`
+# (its rules always described it); a smaller one starts with `none`. Later with `ion repo set worker=…`.
+worker:
+  type: str
+  help: Out-of-request work (mails, scheduled jobs)?
+  choices:
+    "None: the template's light path (Outbox table, scheduler, mail after commit)": none
+    "Celery: a worker and a broker, built by the project": celery
+  default: "{{ 'celery' if size == 'large' else 'none' }}"
+  when: "{{ backend == 'django' }}"
 
 # Serena (plugin serena@ion-repo): read-only symbol navigation, so that Claude Code reads a function
 # rather than a whole file. Pays off on a big codebase (thousands of files); elsewhere its index
