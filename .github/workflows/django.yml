@@ -3,8 +3,9 @@ name: Django
 # Quality of a Django backend managed by uv, against real PostgreSQL and Redis (run by podman):
 # without them the suite runs on SQLite (select_for_update skipped, partial constraints never
 # exercised) and on a cache local to the process.
-# ruff, mypy typing as a ratchet (`charter types`), missing migrations, pytest with coverage,
-# coverage floors (`charter coverage`).
+# ruff, mypy typing as a ratchet (`charter types`), missing migrations, the migrations applied to
+# an empty database, pytest with coverage (on a schema built from the models), coverage floors
+# (`charter coverage`).
 on:
   workflow_call:
     inputs:
@@ -99,10 +100,18 @@ jobs:
         if: inputs.mypy
         run: charter types
 
-      # A model changed without `makemigrations` breaks no test (Django builds the schema from
-      # the existing migrations): it only showed up at the `migrate` of the deployment.
+      # The tests build their schema from the models (`--nomigrations`): a model changed without
+      # `makemigrations` breaks none of them, and it only showed up at the `migrate` of the
+      # deployment.
       - name: No missing migration
         run: uv run python manage.py makemigrations --check --dry-run
+        working-directory: ./${{ inputs.directory }}
+
+      # The migrations run here, on the empty database of the job, since the tests no longer do:
+      # one that does not apply fails the job. A project's test of a migration runs it with
+      # `pytest --migrations`.
+      - name: Migrate the empty database
+        run: uv run python manage.py migrate --noinput
         working-directory: ./${{ inputs.directory }}
 
       - name: pytest
