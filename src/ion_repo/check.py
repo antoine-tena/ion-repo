@@ -28,12 +28,16 @@ from ion_repo.ci.jobs import RELAYS, Plan, plan_job
 from ion_repo.ci.services import remove_orphan_containers, running_services
 from ion_repo.ci.workflow import CI_WORKFLOW, load_jobs
 from ion_repo.dev.backing import start_backing_services
-from ion_repo.dev.processes import PACKAGE_FILE, package_scripts, through_lock_manager
+from ion_repo.dev.processes import (
+    PACKAGE_FILE,
+    package_scripts,
+    pnpm_install_command,
+    through_lock_manager,
+)
 from ion_repo.install import (
     ensure_env_file,
     moved_from,
     pnpm_behind,
-    pnpm_install_command,
     sync_command,
 )
 from ion_repo.ledger import Run, append_run, flaky_tests, run_teeing, seconds_shown, slowest_tests

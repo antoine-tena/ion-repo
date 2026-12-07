@@ -54,12 +54,15 @@ class Constant:
 def _python(path: Path, text: str) -> list[Constant]:
     found = []
     for node in ast.parse(text).body:
-        targets = node.targets if isinstance(node, ast.Assign) else []
-        if isinstance(node, ast.AnnAssign) and node.value:
-            targets = [node.target]
+        if isinstance(node, ast.Assign):
+            targets, assigned = node.targets, node.value
+        elif isinstance(node, ast.AnnAssign) and node.value:
+            targets, assigned = [node.target], node.value
+        else:
+            continue
         for target in targets:
             if isinstance(target, ast.Name) and SCREAMING.match(target.id):
-                value = ast.unparse(node.value)
+                value = ast.unparse(assigned)
                 found.append(Constant(target.id, value, path, node.lineno, target.id[0] != "_"))
     return found
 

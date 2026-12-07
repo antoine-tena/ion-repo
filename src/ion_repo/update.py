@@ -371,7 +371,8 @@ def protected_branches(root: Path) -> set[str]:
     declared = (
         read_answers(root).get("protected_branches") if (root / ANSWERS_FILE).exists() else None
     )
-    return set(PROTECTED_BRANCHES) | {str(branch) for branch in declared or []}
+    branches = declared if isinstance(declared, list) else []
+    return set(PROTECTED_BRANCHES) | {str(branch) for branch in branches}
 
 
 def require_under_kiln(root: Path) -> None:
