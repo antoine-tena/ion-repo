@@ -159,6 +159,15 @@ app per business domain. Run: `ion repo dev`; check: `ion repo check`.
   matches the schema causes a 500.
 {%- endif %}
 
+## Personal data
+
+- Register of [PERSONAL-DATA] (Django): a model that stores data about a person is declared in
+  the `privacy.py` of its app (`registry.register(Model, owner=…, export=…, anonymise=…, exempt=…)`):
+  what the export returns, what the erasure blanks (rows that must stay, orders and invoices, are
+  anonymised, never deleted, so a protected foreign key never blocks it), and the reason when a
+  personal-looking field stays as it is. A new personal field without that line fails
+  `manage.py check` (`privacy.E001`) and `tests/test_privacy_registry.py`.
+
 ## Tests
 
 - **[TESTS]** Every route has its tests (Django test client), every service its own.
