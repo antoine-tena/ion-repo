@@ -1,7 +1,7 @@
 # ion-repo#T-180 · The test suite renders each set of answers once, and copier stops asking git per file
 - **Type**: improvement
 - **Priority**: 🟡 normal
-- **Status**: todo
+- **Status**: in progress — branch feat/t180-test-suite-renders-each-set, since 2026-12-07
 - **Opened**: 2026-10-24
 - **Effort**: M · **Owner**: — · **Due**: —
 - **Session**: claude sonnet medium · agy gemini-4-hydrogen medium
