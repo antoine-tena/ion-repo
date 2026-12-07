@@ -27,6 +27,113 @@ entries before v0.4.0 quote kiln's former French names.
 - The throwaway PostgreSQL of `ion repo check --tests` runs without durability (`fsync`, `synchronous_commit` and `full_page_writes` off) on a memory-backed data directory, so test databases are created and written faster. Only that container changes.
 - `ion repo check --tests` on a branch runs only the tests the change reaches: the tests of each Python package holding a changed file, and of the packages whose tests import a changed module, one line saying which and why. A change to the settings, `conftest.py`, the lockfile or a shared `core/` runs the whole suite, as `--all` and a release branch do. A repo whose `ci.yml` has a Django job no longer starts the compose file's shared databases: each run uses its own throwaway PostgreSQL and Redis, so two worktrees can check at once. The front's unit tests are not part of the check, so nothing changes there.
 
+## v0.4.17 — 2026-12-07
+<!-- draft: rewrite for users, breaking changes first, then delete this line -->
+- **Breaking**: Ticket and release format for agents
+- **Breaking**: The backlog is a folder, a file per ticket and per release
+- Keep deleted project-owned files deleted
+- Django.md writes OUT-OF-REQUEST, IDEMPOTENCY, OUTBOX, RETRIES, ASYNC-HEALTH and SCHEDULED-JOBS for both paths, with limits (ion-repo#T-374)
+- A scheduler container in the local and VPS stacks, probed by its heartbeat, switched with the backend (ion-repo#T-374)
+- Jobs app (Outbox, APScheduler jobs in the database, heartbeat probe, day-before reminders, nightly retention erasure) and mail after commit (ion-repo#T-374, ion-repo#T-411)
+- Answer worker (none or celery) for a Django backend, settable by ion repo set (ion-repo#T-374)
+- Import order of mailing/ics.py and its test, as the generated project's ruff wants
+- Privacy sample tables fixture safe across test modules; test of the bounced address export and erasure
+- Bounced addresses of a person exported and erased with them
+- Privacy sample tables created by a test fixture, the app needs no models module nor migration
+- Django privacy app, export and erasure of a person's data with a registry of personal fields
+- Django mailing.ics, an RFC 5545 event attached to a mail (ion-repo#T-409)
+- Django outgoing mail with relay fallback, bounces, unsubscribe, sanitising
+- Local_to_utc helper and its tests (spring hour refused, autumn fold=0)
+- Let a .env.example.jinja template be edited; SENTRY_DSN in the Django .env.example
+- Docs/versions.md, [VERSIONS] ban and pre-commit hook
+- Stack-versions ban, one version per component of the stack
+- Django error reporting off by default, nothing personal sent
+- Keep astro attached under an agent
+- E2e never reuses the front job's build
+- Cached ESLint at commit
+- ESLint keeps its cache
+- Desktop_macos=false, Windows alone
+- Lighter sidecar, Linux tests
+- --tests runs the front and workspace
+- CI PostgreSQL like the local one
+- Flagged test scripts run in parallel
+- About 120 ms CPU per refresh on annski
+- No blank line ending the index
+- The Playwright MCP moves to its own plugin, off by default in Nuxt repos
+- Token description under the limit
+- Ignore chrono unmaintained advisory
+- Cache what has not changed
+- Heavy test steps wait for their cores
+- Optional Linux musl sidecar job
+- Bump nuxt and next, move readdir-glob to minimatch 11
+- Lock the front before its frozen install
+- Pin eslint 10.16.0 and typescript-eslint 8.74.0 for minimatch 11
+- Migrate lines with a note in brackets
+- Write agy part into Session lines
+- Read agy part, add --agy line
+- Raise throwaway postgres connection and lock limits
+- Read RERUN summary lines of -rR
+- Quarantine marker in a string ignored
+- Warm mypy and ruff caches at creation
+- CLOCK names time-machine, not freezegun
+- Time each stage, append full runs to ledger
+- Test ledger and quarantine expiry
+- Read, rotate and keep done/ months
+- Cut done.md by month
+- Allow the archive index to be edited
+- Workspaces run once, by the root
+- Replay the end-to-end job on the front's build
+- Share one core budget between the lanes
+- Run the front's read-only steps in parallel
+- Keep mypy, ruff and front caches between runs
+- Throwaway postgres without durability
+- Allow a number repeated before a merge
+- Show coverage under floor exactly
+- Subagent refused by EnterWorktree
+- Model from Session, --subagent brief
+- Releases by name, tickets name them
+- --tests runs the touched packages' tests
+- Audit an npm front with npm audit
+- Beta repo not late for tags off develop
+- Read secrets from Bitwarden
+- [CONSTANTS] naming rule
+- Constant naming counters
+- Tickets shown as ID_version_slug
+- Ticket files carry a slug of their title
+- Project oasdiff levels and ignores
+- Port déclaré par le Procfile.dev
+- Branche sans les mots vides du titre
+- La branche porte le titre du ticket
+- Branche de travail sur protected_branches
+- A repo without charter.toml skips the charter instead of failing
+- A breaking job, no route broken against main's schema (oasdiff)
+- Protected_branches replaces develop, its default, beside main
+- Protected_branches, guarded like develop
+- One module reads tickets and releases, a folder or the former file
+- Put the person's messages on the right on request
+- Stop forcing the debrief output style
+- Keep plugin scripts valid on Python 3.11
+- --renew keeps the waived paths
+- Ion repo set takes backend_dir and frontend_dir
+- An npm front adopted earlier gets node_manager
+- Update an npm front with npm, not pnpm
+- On a repo already on GitHub, make develop, protect main and develop, Dependabot
+- An adopted npm front keeps npm in its rules, CI and ion repo ci
+- Lock and sync a front with the manager of its lock, never pnpm over npm
+- Show near-miss clones too, jscpd --similarity at --min-nodes 80
+- Judge a commit on the branch switched to earlier in the command
+- Sessions open at low effort by default
+- Judge the branch's new duplicated code before merging
+- Ion repo clones shows the branch's new duplicated code
+- Sessions named, effort chosen
+- Print the line opening a session
+- Install before pnpm outdated
+- Preview logs in on the target's origin
+- A Tauri app's dependency audit passes Tauri's Linux-only gtk-rs advisories
+- A Tauri app's README says its window opens by itself
+- Tauri desktop app, Rust core and React front
+- **After updating**: set the budgets of the constant-* ratchets to what charter --detail shows, then lower them.
+
 ## v0.4.16 — 2026-11-10
 - Nuxt sites ship a Content Security Policy and security headers.
 - CI audits every committed `Cargo.lock`, and replays `python.yml` with its tests.
