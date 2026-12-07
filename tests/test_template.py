@@ -80,6 +80,18 @@ def test_reduced_motion_stops_infinite_animations(tmp_path: Path) -> None:
     assert "scroll-behavior: auto !important" in stylesheet
 
 
+def test_a_django_backend_reports_errors_only_when_a_dsn_is_set(tmp_path: Path) -> None:
+    backend = generate(tmp_path / "demo", backend="django", frontend="none") / "backend"
+
+    assert "sentry-sdk[django]" in (backend / "pyproject.toml").read_text()
+    settings = (backend / "config/settings.py").read_text()
+    assert 'config("SENTRY_DSN", default="")' in settings
+    observability = (backend / "config/observability.py").read_text()
+    assert "if not dsn:" in observability
+    assert "send_default_pii=False" in observability
+    assert (backend / "tests/test_error_reporting.py").is_file()
+
+
 @pytest.mark.parametrize("backend", ["none", "django"])
 def test_a_nuxt_front_ships_its_security_headers(tmp_path: Path, backend: str) -> None:
     project_dir = generate(tmp_path / "demo", backend=backend, frontend="nuxt")
