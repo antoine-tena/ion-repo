@@ -7,6 +7,8 @@ import structlog
 from decouple import Csv, config
 from django.utils.csp import CSP
 
+from config.observability import init_error_tracking
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 SECRET_KEY: str = config("DJANGO_SECRET_KEY")
@@ -158,4 +160,14 @@ structlog.configure(
         structlog.processors.TimeStamper(fmt="iso", utc=True),
         structlog.dev.ConsoleRenderer() if DEBUG else structlog.processors.JSONRenderer(),
     ],
+)
+
+# [PERSONAL-DATA]: error reporting (Sentry or GlitchTip), off while SENTRY_DSN is empty: the SDK
+# is not initialised, no network call. Also read: SENTRY_ENVIRONMENT, SENTRY_TRACES_SAMPLE_RATE.
+SENTRY_DSN: str = config("SENTRY_DSN", default="")
+init_error_tracking(
+    dsn=SENTRY_DSN,
+    environment=config("SENTRY_ENVIRONMENT", default="development" if DEBUG else "production"),
+    release=APP_VERSION,
+    traces_sample_rate=config("SENTRY_TRACES_SAMPLE_RATE", default=0.0, cast=float),
 )

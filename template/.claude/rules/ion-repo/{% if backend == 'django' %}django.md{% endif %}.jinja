@@ -104,6 +104,10 @@ app per business domain. Run: `ion repo dev`; check: `ion repo check`.
   both sides of the dot) and fields, never a formatted sentence
   (`logger.info("dataset.imported", dataset_id=…)`). Each event carries the action, the user under
   `user_id` (the identifier, see [PERSONAL-DATA]) and the execution context (checked).
+- **[ERROR-REPORTING]** Sentry or GlitchTip (same protocol) is off while `SENTRY_DSN` is empty:
+  no SDK, no network call (`config/observability.py`). When on, `send_default_pii=False` and
+  `before_send` drops the user, cookies, `Authorization`/`Cookie` headers and the request body; never
+  add a field that identifies a person ([PERSONAL-DATA]).
 {%- if level >= 2 %}
 - **[CORRELATION]** Each request receives or inherits an `X-Request-ID`, injected in every log,
   every outbox event and every outgoing call; background jobs carry an equivalent `job_id`.
