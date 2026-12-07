@@ -3,12 +3,12 @@ from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
-from config.timeutils import local_to_utc
 from django.core.mail import EmailMessage
 from django.test import override_settings
 from django.utils import timezone
-from mailing.ics import CalendarEvent, attach_event, build_ics, event_uid, send_event_mail
 
+from config.timeutils import local_to_utc
+from mailing.ics import CalendarEvent, attach_event, build_ics, event_uid, send_event_mail
 from tests.mail_fakes import FakeRelay, relays
 
 PARIS = ZoneInfo("Europe/Paris")

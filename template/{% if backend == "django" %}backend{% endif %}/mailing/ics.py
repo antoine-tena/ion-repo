@@ -17,10 +17,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from email.mime.text import MIMEText
 
-from config.timeutils import local_to_utc
 from django.conf import settings
 from django.core.mail import EmailMessage
 
+from config.timeutils import local_to_utc
 from mailing.delivery import send_with_retries
 
 ICS_LINE_OCTETS = 75
