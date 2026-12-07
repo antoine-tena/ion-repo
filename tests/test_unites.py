@@ -1005,10 +1005,11 @@ def test_git_runs_without_background_housekeeping_while_copier_works(
         )
         return found.stdout.strip()
 
+    before = setting("gc.auto")
     with quiet_git():
         assert (setting("gc.auto"), setting("maintenance.auto")) == ("0", "false")
         assert setting("user.name") == "Kept"
-    assert setting("gc.auto") == ""
+    assert setting("gc.auto") == before
     assert os.environ["GIT_CONFIG_COUNT"] == "1"
     assert "GIT_CONFIG_KEY_1" not in os.environ
 

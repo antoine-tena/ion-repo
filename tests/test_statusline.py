@@ -878,6 +878,7 @@ def test_the_ticket_files_are_read_again_when_one_is_written(
     assert "### demo#T-99 · New" in script.ticket_files_lines(str(folder))
 
 
+@pytest.mark.skipif(not Path("/proc").is_dir(), reason="scans /proc, Linux only")
 def test_the_claude_processes_are_scanned_again_after_their_delay(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
