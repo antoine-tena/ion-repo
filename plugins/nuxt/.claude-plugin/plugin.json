@@ -1,6 +1,6 @@
 {
   "name": "nuxt",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "description": "Nuxt, Vue, Vitest, multi-device preview, visual audit",
   "author": {
     "name": "antoine-tena"

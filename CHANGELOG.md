@@ -27,6 +27,13 @@ entries before v0.4.0 quote kiln's former French names.
 - The throwaway PostgreSQL of `ion repo check --tests` runs without durability (`fsync`, `synchronous_commit` and `full_page_writes` off) on a memory-backed data directory, so test databases are created and written faster. Only that container changes.
 - `ion repo check --tests` on a branch runs only the tests the change reaches: the tests of each Python package holding a changed file, and of the packages whose tests import a changed module, one line saying which and why. A change to the settings, `conftest.py`, the lockfile or a shared `core/` runs the whole suite, as `--all` and a release branch do. A repo whose `ci.yml` has a Django job no longer starts the compose file's shared databases: each run uses its own throwaway PostgreSQL and Redis, so two worktrees can check at once. The front's unit tests are not part of the check, so nothing changes there.
 
+## v0.4.16 — 2026-11-10
+- Nuxt sites ship a Content Security Policy and security headers.
+- CI audits every committed `Cargo.lock`, and replays `python.yml` with its tests.
+- `ion repo ci` gives no green verdict on checks it did not play.
+- The debrief closing message leaves long checks to the release and no longer asks for one session per project.
+- Fixes: `ion repo dev` sees servers that pnpm 10 starts in their own process group; `ion repo set` repairs a stale command; session start offers `ion upgrade` when `ion` is too old; `/nuxt:preview` says how to add Playwright; README and motion guidance match the stack.
+
 ## v0.4.15 — 2026-11-08
 - **Breaking**: a repo's waivers file is now `waivers.toml`: `ion repo update` renames `kiln-waivers.toml` with its history and follows the project's mentions of it. If both files exist, `charter` reports it as an error to settle by hand.
 - A website gets the plugins of its crafts: `design`, and in the studio's repos `words` and `media`. `ion repo update` adds them to a repo that keeps its own settings, without removing anything. The other tools' catalogues lose their `ref: main`, which registered ion-host under its old name `hearth` and ion-learn under `grog`.
