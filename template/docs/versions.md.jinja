@@ -1,0 +1,51 @@
+{%- set py = backend in ['django', 'fastapi', 'data', 'cli'] or frontend in ['streamlit', 'dash'] -%}
+{%- set node = frontend in ['nuxt', 'next', 'astro', 'vite-react', 'tauri'] -%}
+{% if language_docs == 'fr' -%}
+# Versions de la pile
+
+Une version par composant, la même partout où elle est déclarée : Containerfiles, compose, CI,
+`.nvmrc`, `.python-version`, `engines`. Ce tableau est la référence à lire avant de répondre
+« quelle version tourne ? ».
+
+**Monter une version** : changer toutes ses sources **et** ce tableau dans le même commit.
+`charter versions` compare les sources entre elles et avec ce tableau ; il tourne avant chaque
+commit (crochet `versions` de `.pre-commit-config.yaml`) et en CI (job `charter`). Un écart fait
+échouer les deux. Le tableau retient la version majeure (majeure.mineure pour Python) : une montée
+mineure de Dependabot passe sans le toucher.
+
+| Composant | Version |
+|---|---|
+{%- if py %}
+| Python | 3.14 |
+{%- endif %}
+{%- if node %}
+| Node.js | 24 |
+{%- endif %}
+{%- if backend == 'django' %}
+| PostgreSQL | 16 |
+{%- endif %}
+{%- else -%}
+# Stack versions
+
+One version per component, the same wherever it is declared: Containerfiles, compose files, CI,
+`.nvmrc`, `.python-version`, `engines`. This table is the reference to read before answering
+"which version runs?".
+
+**Raising a version**: change all its sources **and** this table in the same commit.
+`charter versions` compares the sources with each other and with this table; it runs before each
+commit (the `versions` hook of `.pre-commit-config.yaml`) and in CI (the `charter` job). A drift
+fails both. The table keeps the major version (major.minor for Python): a minor bump from
+Dependabot passes without touching it.
+
+| Component | Version |
+|---|---|
+{%- if py %}
+| Python | 3.14 |
+{%- endif %}
+{%- if node %}
+| Node.js | 24 |
+{%- endif %}
+{%- if backend == 'django' %}
+| PostgreSQL | 16 |
+{%- endif %}
+{%- endif %}

@@ -72,6 +72,7 @@ Norm for new code, humans and agents. Stack rules sit beside this file, loaded o
 - **[AUDIT-REFERENCES]** Comments state the constraint in present tense, no history, no audit or finding reference ("audit H36", "(CART-06)"); history goes in the commit message (checked).
 
 ## Dependencies, tools
+- **[VERSIONS]** One version per stack component (Python, Node.js, PostgreSQL, Redis), the same in Containerfiles, compose files, CI, `.nvmrc`, `.python-version`, `engines` and the table of `docs/versions.md`; raise it everywhere in one commit (checked, pre-commit and CI).
 - **[UV-PODMAN]** Python via uv (`uv add`, `uv run`, `uv tool install`), never pip, pipx, `requirements.txt`. Containers via podman (`Containerfile`, `compose.yaml`, `podman-compose`), never docker, `Dockerfile`, `docker-compose.yml` (checked).
 {%- if java %} Java via wrapper `{{ bp }}mvnw`, never installed `mvn`.{% endif %}
 - **[LOCKED-DEPENDENCIES]** Committed lockfile
