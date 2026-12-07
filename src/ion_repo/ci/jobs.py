@@ -7,7 +7,6 @@ changes here in the same commit. The names of before kiln 0.4.0 (`charte`, `secu
 """
 
 import re
-import shlex
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -134,15 +133,6 @@ if ! command -v osv-scanner >/dev/null; then
   exit 1
 fi
 osv-scanner $(printf -- '--lockfile=%s ' $lockfiles)"""
-# Images of an `infra` job are tagged with the run's prefix (`ION_REPO_CI_PREFIX`, set by
-# execution.py: container prefix, job, PID), lowercased as podman requires, and removed after.
-IMAGE_PREFIX = '"${ION_REPO_CI_PREFIX,,}'
-ACTIONLINT = "uvx --from actionlint-py actionlint -color -shellcheck= -pyflakes="
-CADDY_IMAGE = "docker.io/library/caddy:2"
-CADDY_VALIDATE = (
-    "sh -c 'mkdir -p /var/log/caddy && "
-    "caddy validate --adapter caddyfile --config /etc/caddy/Caddyfile'"
-)
 # Scripts of a `pnpm` job that write nothing shared (the part before a `:`).
 PURE_SCRIPTS = ("lint", "typecheck", "test")
 # Playwright's browsers, downloaded once per machine: `playwright install` is skipped when present.
@@ -381,51 +371,10 @@ def _secrets(job: Job, inputs: Mapping[str, str]) -> Plan:
     return Plan(job, (Step("gitleaks (whole history)", GITLEAKS_SCAN),))
 
 
-def _image_tag(name: str) -> str:
-    """The local tag of an image of an `infra` job, built from the run's prefix."""
-    safe = re.sub(r"[^a-z0-9_.-]+", "-", name.lower()).strip("-.") or "root"
-    return f'{IMAGE_PREFIX}-{safe}"'
-
-
-def _compose_command(inputs: Mapping[str, str]) -> str:
-    setup = inputs["preparation"] or inputs["setup"]
-    variables = "\n".join(line for line in inputs["env"].splitlines() if line.strip())
-    return (
-        f"SETUP={shlex.quote(setup)}\n"
-        '[ -z "$SETUP" ] || bash -c "$SETUP"\n'
-        f"set -a\neval {shlex.quote(variables)}\nset +a\n"
-        f"uvx podman-compose -f {shlex.quote(inputs['compose'])} config > /dev/null"
-    )
-
-
 def _infra(job: Job, inputs: Mapping[str, str]) -> Plan:
-    """infra.yml: each step only when its input is set; images removed whatever happens."""
-    steps: list[Step] = []
-    tags: list[str] = []
-    for directory in inputs["image"].split():
-        tags.append(_image_tag(Path(directory.rstrip("/")).name))
-        command = f"podman build --pull -t {tags[-1]} {shlex.quote(directory)}"
-        steps.append(Step(f"podman build {directory}", command))
-    for containerfile in inputs["containerfiles"].split():
-        tags.append(_image_tag(str(Path(containerfile).parent)))
-        command = f"podman build --pull -f {shlex.quote(containerfile)} -t {tags[-1]} ."
-        steps.append(Step(f"podman build -f {containerfile} .", command))
-    steps.append(Step("actionlint (GitHub workflows)", ACTIONLINT))
-    if inputs["shellcheck"]:
-        steps.append(
-            Step("shellcheck", f"uvx --from shellcheck-py shellcheck {inputs['shellcheck']}")
-        )
-    if inputs["caddyfile"]:
-        mount = f'"$PWD/"{shlex.quote(inputs["caddyfile"])}:/etc/caddy/Caddyfile:ro,Z'
-        steps.append(
-            Step("Caddyfile", f"podman run --rm -v {mount} {CADDY_IMAGE} {CADDY_VALIDATE}")
-        )
-    if inputs["compose"]:
-        steps.append(Step("compose stack", _compose_command(inputs)))
-    if tags:
-        removal = f"podman rmi -f {' '.join(tags)} >/dev/null 2>&1 || true"
-        steps.append(Step("remove the images built", removal, should_always_run=True))
-    return Plan(job, tuple(steps))
+    from ion_repo.ci.infra import plan_infra  # infra.py builds on Step and Plan, defined here
+
+    return plan_infra(job, inputs)
 
 
 PLANNERS: Mapping[str, Callable[[Job, Mapping[str, str]], Plan]] = {
