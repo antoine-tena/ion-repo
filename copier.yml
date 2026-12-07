@@ -16,6 +16,11 @@ _skip_if_exists:
   - backend/Procfile.dev
   # The project's from then on: the rules it left out, the migrations it exempts.
   - .squawk.toml
+  # A Nuxt repo that already has its own Vitest setup keeps it; the two specimen specs are the
+  # project's once written (it deletes or replaces them).
+  - frontend/vitest.config.ts
+  - frontend/test/unit/constants.spec.ts
+  - frontend/test/nuxt/app.nuxt.spec.ts
   - frontend/public/favicon.ico
   - frontend/public/favicon.svg
   - frontend/src-tauri/icons/32x32.png
