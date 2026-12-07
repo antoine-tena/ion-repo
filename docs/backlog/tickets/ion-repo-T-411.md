@@ -1,7 +1,7 @@
 # ion-repo#T-411 · Django template: export and erasure of a person's data (GDPR)
 - **Type**: improvement
 - **Priority**: 🟠 important
-- **Status**: in progress — branch feat/t411-gdpr-template, since 2026-12-07
+- **Status**: in progress — boxes 1-2 merged into develop (cd629ba): `privacy` app, export, erasure, registry; box 3 waits for the queue of ion-repo#T-374 (`manage.py erase_inactive_users` ready to schedule). Open: staff accounts refused by default, no default retention: to confirm with antoine
 - **Opened**: 2026-11-02
 - **Effort**: M · **Owner**: — · **Due**: —
 - **Session**: sonnet, high
