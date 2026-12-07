@@ -78,6 +78,7 @@ replacement = '](https://github.com/antoine-tena/ion-repo/blob/v$HFPR_VERSION/\1
 dev = [
     "mypy",
     "pytest",
+    "pytest-rerunfailures>=16.7",
     "pytest-xdist>=3.8.0",
     "ruff",
 ]
