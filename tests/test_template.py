@@ -100,7 +100,7 @@ def test_a_django_backend_sends_mail_through_relays_with_quota_and_bounces(tmp_p
     assert '"BACKEND": "mailing.backend.EmailBackend"' in settings
     assert "nh3" in (backend / "pyproject.toml").read_text()
     assert (backend / "mailing/migrations/0001_initial.py").is_file()
-    for name in ("relays", "bounces", "unsubscribe", "sanitize"):
+    for name in ("relays", "bounces", "unsubscribe", "sanitize", "ics"):
         assert (backend / f"tests/test_mail_{name}.py").is_file()
     rules = (tmp_path / "demo/.claude/rules/ion-repo/django.md").read_text()
     assert "[MAIL]" in rules
