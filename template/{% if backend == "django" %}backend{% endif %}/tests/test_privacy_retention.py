@@ -9,9 +9,15 @@ from django.core.management.base import CommandError
 
 from privacy.registry import Registry
 from privacy.retention import erase_inactive_users, inactive_users
-from tests.privacy_models import Order, create_alice, create_bob, shop_registry
+from tests.privacy_models import (
+    Order,
+    create_alice,
+    create_bob,
+    sample_tables,  # noqa: F401 (a fixture)
+    shop_registry,
+)
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("sample_tables")]
 
 CUTOFF = datetime(2026, 1, 1, tzinfo=UTC)
 LONG_AGO = datetime(2024, 6, 1, tzinfo=UTC)

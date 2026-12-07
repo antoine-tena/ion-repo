@@ -1,13 +1,19 @@
 """Tables and register that stand for a shop, to test the export and the erasure.
 
-The models carry the app label `privacy`, which has no migration: the test database creates
-their tables, the real one never sees them (`privacy.detect` skips modules under `tests`).
+The models carry the app label `privacy`, which has no migration: the `sample_tables` fixture
+creates their tables in the test database, the real one never sees them (`privacy.detect`
+skips modules under `tests`). A test module that reads or writes them imports the fixture and
+declares `pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("sample_tables")]`.
 """
 
+from collections.abc import Iterator
+
+import pytest
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import User
-from django.db import models
+from django.db import connection, models
+from pytest_django.plugin import DjangoDbBlocker
 
 from privacy.account import register_account
 from privacy.registry import Registry
@@ -49,6 +55,24 @@ class Document(models.Model):
 
     class Meta:
         app_label = "privacy"
+
+
+SAMPLE_MODELS = (Customer, Order, ContactMessage, Document)
+
+
+@pytest.fixture(scope="session")
+def sample_tables(django_db_setup: None, django_db_blocker: DjangoDbBlocker) -> Iterator[None]:
+    """The sample tables, created once per session outside any test transaction."""
+    with django_db_blocker.unblock():
+        existing = set(connection.introspection.table_names())
+        with connection.schema_editor() as editor:
+            for model in SAMPLE_MODELS:
+                if model._meta.db_table not in existing:
+                    editor.create_model(model)
+    yield
+    with django_db_blocker.unblock(), connection.schema_editor() as editor:
+        for model in reversed(SAMPLE_MODELS):
+            editor.delete_model(model)
 
 
 def shop_registry() -> Registry:

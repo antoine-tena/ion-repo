@@ -21,10 +21,11 @@ from tests.privacy_models import (
     Order,
     create_alice,
     create_bob,
+    sample_tables,  # noqa: F401 (a fixture)
     shop_registry,
 )
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("sample_tables")]
 
 
 @pytest.fixture

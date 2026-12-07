@@ -98,7 +98,6 @@ def test_a_django_backend_ships_the_export_and_erasure_of_personal_data(tmp_path
     assert '"privacy",' in (backend / "config/settings.py").read_text()
     for module in ("registry", "detect", "export", "erase", "retention", "checks"):
         assert (backend / f"privacy/{module}.py").is_file()
-    assert (backend / "privacy/models.py").is_file()
     for test in ("registry", "export", "erase", "retention"):
         assert (backend / f"tests/test_privacy_{test}.py").is_file()
     assert (
