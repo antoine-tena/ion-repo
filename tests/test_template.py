@@ -1,6 +1,8 @@
 import json
 import re
+import shutil
 import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
@@ -1000,3 +1002,132 @@ def test_a_desktop_app_is_tauri_with_its_rust_core(tmp_path: Path) -> None:
 def test_a_tauri_app_takes_no_backend(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="own core, in Rust"):
         generate(tmp_path / "demo", backend="fastapi", frontend="tauri")
+
+
+def _pytest_options(project_dir: Path) -> dict[str, object]:
+    pyproject = tomllib.loads((project_dir / "backend/pyproject.toml").read_text())
+    return pyproject["tool"]["pytest"]["ini_options"]
+
+
+def test_a_django_backend_tests_strictly_fast_and_in_random_order(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo", backend="django", frontend="none")
+
+    options = _pytest_options(project_dir)
+    assert options["addopts"] == "--strict-markers --nomigrations -rR"
+    assert (options["timeout"], options["timeout_method"]) == (60, "thread")
+    declared = {marker.split(":")[0] for marker in options["markers"]}  # type: ignore[attr-defined]
+    assert declared == {"quarantine", "money"}
+    dev = tomllib.loads((project_dir / "backend/pyproject.toml").read_text())["dependency-groups"]
+    names = {re.split(r"[<>=]", requirement)[0] for requirement in dev["dev"]}
+    assert {"pytest-randomly", "pytest-rerunfailures", "pytest-timeout"} <= names
+
+
+def test_a_fastapi_backend_ships_none_of_the_django_test_setup(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo", backend="fastapi", frontend="none")
+
+    assert not (project_dir / "backend/conftest.py").exists()
+    assert not (project_dir / ".squawk.toml").exists()
+    assert "migrations-squawk" not in (project_dir / ".pre-commit-config.yaml").read_text()
+
+
+def test_the_rules_say_how_tests_load_reference_rows_and_run_a_migration(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo", backend="django", frontend="none", size="large")
+
+    rules = (project_dir / ".claude/rules/ion-repo/django.md").read_text()
+    assert "django_db_setup" in rules
+    assert "pytest --migrations" in rules
+    assert "-p no:randomly" in rules[rules.index("[MUTATION-TESTS]") :]
+
+
+def test_a_django_project_lints_its_migrations_with_squawk_once_generated(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo", backend="django", frontend="none")
+
+    config = tomllib.loads((project_dir / ".squawk.toml").read_text())
+    assert config["excluded_paths"] == []
+    assert "require-lock-timeout" in config["excluded_rules"]
+    hooks = yaml.safe_load((project_dir / ".pre-commit-config.yaml").read_text())["repos"]
+    hook = next(h for repo in hooks for h in repo["hooks"] if h["id"] == "migrations-squawk")
+    assert hook["entry"] == "charter migrations"
+    assert re.search(hook["files"], "backend/jobs/migrations/0002_add_note.py")
+    assert not re.search(hook["files"], "backend/jobs/migrations/__init__.py")
+    copier_config = yaml.safe_load((TEMPLATE_DIR / "copier.yml").read_text())
+    assert ".squawk.toml" in copier_config["_skip_if_exists"]
+
+
+def test_the_ci_applies_the_migrations_the_tests_no_longer_run() -> None:
+    workflow = (TEMPLATE_DIR / ".github/workflows/django.yml").read_text()
+
+    assert "migrate --noinput" in workflow
+    assert workflow.index("migrate --noinput") < workflow.index("run: uv run pytest")
+
+
+@pytest.mark.parametrize("backend", ["none", "django", "fastapi"])
+def test_a_nuxt_front_tests_in_node_and_in_nuxt_with_shuffled_order(
+    tmp_path: Path, backend: str
+) -> None:
+    project_dir = generate(tmp_path / "demo", backend=backend, frontend="nuxt")
+
+    front = project_dir / "frontend"
+    config = (front / "vitest.config.ts").read_text()
+    assert "name: 'unit'" in config
+    assert "name: 'nuxt'" in config
+    assert config.count("shuffle: true") == 2
+    assert (front / "test/unit/constants.spec.ts").is_file()
+    assert (front / "test/nuxt/app.nuxt.spec.ts").is_file()
+    package = json.loads((front / "package.json").read_text())
+    assert package["scripts"]["test"] == "vitest run"
+    assert {"vitest", "@nuxt/test-utils", "jsdom"} <= set(package["devDependencies"])
+    ci = yaml.safe_load((project_dir / ".github/workflows/ci.yml").read_text())
+    front_job = next(job for job in ci["jobs"].values() if "scripts" in job.get("with", {}))
+    assert "test" in front_job["with"]["scripts"].split()
+
+
+@pytest.mark.parametrize(("backend", "frontend"), [("none", "vite-react"), ("none", "tauri")])
+def test_a_vite_front_shuffles_its_vitest_tests(
+    tmp_path: Path, backend: str, frontend: str
+) -> None:
+    project_dir = generate(tmp_path / "demo", backend=backend, frontend=frontend)
+
+    config = (project_dir / "frontend/vite.config.ts").read_text()
+    assert "sequence: { shuffle: true }" in config
+
+
+def test_the_conftest_reruns_only_quarantined_tests_and_never_a_money_one(
+    tmp_path: Path,
+) -> None:
+    project_dir = generate(tmp_path / "demo", backend="django", frontend="none")
+    work = tmp_path / "suite"
+    work.mkdir()
+    shutil.copy(project_dir / "backend/conftest.py", work / "conftest.py")
+    (work / "pytest.ini").write_text(
+        "[pytest]\naddopts = --strict-markers -rR -p no:randomly -p no:xdist -p no:cacheprovider\n"
+        "markers =\n    quarantine\n    money\n"
+    )
+    (work / "test_flaky.py").write_text(
+        "import pytest\n"
+        "calls = {}\n\n"
+        "def _fails_once(name):\n"
+        "    calls[name] = calls.get(name, 0) + 1\n"
+        "    assert calls[name] > 1\n\n"
+        "@pytest.mark.quarantine\n"
+        "def test_quarantined():\n"
+        "    _fails_once('quarantined')\n\n"
+        "@pytest.mark.quarantine\n"
+        "@pytest.mark.money\n"
+        "def test_money():\n"
+        "    _fails_once('money')\n\n"
+        "def test_plain():\n"
+        "    _fails_once('plain')\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "-c", "pytest.ini"],
+        cwd=work,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert "RERUN test_flaky.py::test_quarantined" in done.stdout
+    assert "PASSED test_flaky.py::test_quarantined" in done.stdout
+    assert "RERUN test_flaky.py::test_money" not in done.stdout
+    assert "RERUN test_flaky.py::test_plain" not in done.stdout
+    assert "2 failed, 1 passed, 1 rerun" in done.stdout
