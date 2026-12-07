@@ -120,6 +120,8 @@ app per business domain. Run: `ion repo dev`; check: `ion repo check`.
   own, a permanent 5xx refusal marks the address (`BouncedAddress`, [PERSONAL-DATA]: never logged
   nor retried) and a 4xx is retried (`send_with_retries`). HTML typed in a back office goes through
   `sanitize_email_html` before it is sent or previewed.
+  A booking mail carries its event with `send_event_mail` (`mailing/ics.py`): one stable `UID` per
+  booking, the same one for an update (higher `SEQUENCE`) and for the cancellation (`cancel=True`).
 {%- if level >= 2 %}
 - **[CORRELATION]** Each request receives or inherits an `X-Request-ID`, injected in every log,
   every outbox event and every outgoing call; background jobs carry an equivalent `job_id`.
