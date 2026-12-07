@@ -62,7 +62,7 @@ SAMPLE_MODELS = (Customer, Order, ContactMessage, Document)
 
 @pytest.fixture(scope="session")
 def sample_tables(django_db_setup: None, django_db_blocker: DjangoDbBlocker) -> Iterator[None]:
-    """The sample tables, created once per session outside any test transaction."""
+    """The sample tables, created outside any test transaction and dropped at the end."""
     with django_db_blocker.unblock():
         existing = set(connection.introspection.table_names())
         with connection.schema_editor() as editor:
@@ -70,9 +70,14 @@ def sample_tables(django_db_setup: None, django_db_blocker: DjangoDbBlocker) -> 
                 if model._meta.db_table not in existing:
                     editor.create_model(model)
     yield
-    with django_db_blocker.unblock(), connection.schema_editor() as editor:
-        for model in reversed(SAMPLE_MODELS):
-            editor.delete_model(model)
+    # Each test module that imports the fixture gets its own copy of it: the first one to be
+    # torn down drops the tables, the others find nothing left to drop.
+    with django_db_blocker.unblock():
+        existing = set(connection.introspection.table_names())
+        with connection.schema_editor() as editor:
+            for model in reversed(SAMPLE_MODELS):
+                if model._meta.db_table in existing:
+                    editor.delete_model(model)
 
 
 def shop_registry() -> Registry:
