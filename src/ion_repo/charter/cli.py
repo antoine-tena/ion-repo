@@ -22,6 +22,7 @@ Usage: charter [check]      the rules of the charter (default)
        charter file <path>… the bans on those files alone, fast (edit hook, ion repo check)
        charter types        mypy typing as a ratchet ([types])
        charter coverage     coverage floors of the backend ([coverage])
+       charter versions     the stack's versions against docs/versions.md (pre-commit)
        charter --detail     value of each ratchet and floor, without judging
        charter --unverified rules of the instructions that no check enforces
 Exit code non-zero when a rule is broken.
@@ -50,7 +51,13 @@ from ion_repo.rules import charter_rules
 LocalRule = Callable[[Repo, Params], list[str]]
 RULE_SECTIONS = ("bans", "ratchets", "floors")
 # Bans that look at the repo as a whole, not file by file: left to the full check.
-REPO_WIDE_BANS = {"django-migrations", "forbidden-files", "identical-copies", "compose-profiles"}
+REPO_WIDE_BANS = {
+    "django-migrations",
+    "forbidden-files",
+    "identical-copies",
+    "compose-profiles",
+    "stack-versions",
+}
 
 
 def open_repo() -> Repo:
@@ -243,6 +250,19 @@ def detail(repo: Repo) -> int:
     return 0
 
 
+def versions(repo: Repo) -> int:
+    """Only the `stack-versions` ban, for the pre-commit hook."""
+    waivers = load_waivers(repo.root)
+    problems: list[str] = []
+    for name, params in rules(repo, "bans", waivers):
+        if params.get("rule", name) == "stack-versions":
+            problems.extend(BANS["stack-versions"](repo, params))
+    if problems:
+        print("\n\n".join(problems))
+        return 1
+    return 0
+
+
 def show_unverified(repo: Repo) -> int:
     print("Rules of the instructions applied in review (no check enforces them):")
     print("\n".join(f"  {rule}" for rule in unverified_rules(repo)) or "  (none)")
@@ -253,6 +273,7 @@ ACTIONS: dict[str, Callable[[Repo], int]] = {
     "check": check,
     "types": types,
     "coverage": coverage,
+    "versions": versions,
     "--detail": detail,
     "--unverified": show_unverified,
     # Names before kiln 0.4.0.
