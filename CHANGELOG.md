@@ -7,6 +7,8 @@ releases a project crosses; `kiln version cut` drafts the entry of the release i
 entries before v0.4.0 quote kiln's former French names.
 
 ## Unreleased
+- The frontend images (Nuxt, Next, Astro, Vite) build again on Node 25 and later, which no longer ship corepack: it is installed from npm, pinned. A project whose Dependabot moved `node` past 24 could not build its image.
+- The Django image and the VPS compose start gunicorn without its control socket: in a read-only container it logged `Control server error: Read-only file system` at each start.
 - `ion repo ci` replays the jobs that call `infra.yml` instead of listing them as not replayed (which made every verdict of a project using it a failure): `podman build --pull` of each `image` directory and `containerfiles` entry, actionlint, shellcheck, the Caddyfile validation and `podman-compose config` after `setup` and `env`, each step only when its input is set. Images are tagged with a per-run prefix and removed after the job, failure included.
 - `ion repo ci`: a step marked to always run (`pnpm audit`, `OSV-Scanner`, the removal of the images of an `infra` job) now runs after an earlier step failed; it was skipped.
 - Generated `.github/dependabot.yml` is security-only: every ecosystem has `open-pull-requests-limit: 0`, so Dependabot no longer opens version-bump pull requests (one had moved a Containerfile to a Node image without corepack); upgrades go through `ion repo update`, as [NEW-DEPENDENCY] says.
