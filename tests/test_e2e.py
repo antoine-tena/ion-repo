@@ -248,6 +248,8 @@ def released_kiln(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
     # The frozen witness still has kiln's address as its template (GitHub redirects it).
     gitconfig.write_text(
         "[user]\n\tname = Test\n\temail = test@example.com\n"
+        # No background `git gc --auto` (its `worktree prune` raced Copier's `worktree add`).
+        "[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n"
         f'[url "{clone}"]\n\tinsteadOf = {GITHUB_TEMPLATE}.git\n\tinsteadOf = {GITHUB_TEMPLATE}\n'
         f"\tinsteadOf = {LEGACY_GITHUB_TEMPLATE}.git\n\tinsteadOf = {LEGACY_GITHUB_TEMPLATE}\n"
     )
