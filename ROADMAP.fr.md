@@ -54,7 +54,7 @@ anglais. Il manque quelque chose, ou vous le voulez plus tôt ?
 | v0.4.15 | A tool's piece reaches a repo: the small moves | The way decided in ion-repo#T-394 (docs/reference.md, "Pieces of other Ion tools") built into `ion repo new` and `ion repo update`, then proven on the three smallest moves. ⚠ breaking: skill names, each with a forward and its conversion in `ion repo update`. | 2 tickets |
 | v0.4.16 | The server in ion-host | The biggest move, alone in its release: production deployments depend on it. ⚠ breaking: the generated tree, the `deploy` question, `--vps`, with their conversion. | 1 ticket |
 | v0.4.17 | The grid in ion-score | The last move, after ion-repo runs on ion-render (ion-render#T-07, one engine at a time). It closes the map of the moves. | 2 tickets |
-| v0.4.18 | A client site's foundations: mail, dates, personal data | What annski and the booking site of emberstudio needed and the Django template lacks: mail that arrives, calendar dates that hold across daylight saving, a person's data exported and erased, the stack's versions in one checked file. | 6 tickets |
+| v0.4.18 | A client site's foundations: mail, dates, personal data | What annski and the booking site of emberstudio needed and the Django template lacks: mail that arrives, calendar dates that hold across daylight saving, a person's data exported and erased, the stack's versions in one checked file. | 1 ticket |
 | v0.4.19 | Bookings and payments that hold | The money side of a client site: a slot booked once, a payment provider switched without a code change, a form guarded without locking people out. | 3 tickets |
 
 ### v0.5.x · 18 releases
