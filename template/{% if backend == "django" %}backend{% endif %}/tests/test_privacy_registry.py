@@ -19,6 +19,7 @@ def test_every_personal_field_of_the_project_is_settled() -> None:
     assert uncovered_fields(project_registry) == []
 
 
+@pytest.mark.django_db  # a JSON column's check asks the database what it supports
 def test_the_system_check_passes_on_the_project() -> None:
     call_command("check")
 

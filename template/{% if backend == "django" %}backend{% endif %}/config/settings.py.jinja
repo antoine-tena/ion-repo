@@ -1,5 +1,8 @@
 """Django settings of the {{ title }} backend, read from the environment ([SECRETS])."""
 
+{% if (worker | default('none')) == 'none' -%}
+import tempfile
+{% endif -%}
 from pathlib import Path
 
 import dj_database_url
@@ -39,6 +42,11 @@ INSTALLED_APPS = [
     "config",
     # Outgoing mail: relay fallback, daily quota, bounces, unsubscribe, HTML allow-list.
     "mailing",
+{%- if (worker | default('none')) == 'none' %}
+    # Out-of-request work: Outbox, scheduler (jobs in the database), heartbeat for the probe.
+    "django_apscheduler",
+    "jobs",
+{%- endif %}
 ]
 
 MIDDLEWARE = [
@@ -178,6 +186,22 @@ MAILERS: dict[str, dict[str, object]] = (
         **({"fallback": _smtp_relay("DJANGO_FALLBACK_SMTP")} if _FALLBACK_SMTP_HOST else {}),
     }
 )
+
+{%- if (worker | default('none')) == 'none' %}
+
+# Out-of-request work (`jobs`): `manage.py run_scheduler` runs the Outbox dispatcher and the jobs.
+# The scheduler rewrites its heartbeat here every minute; the container's probe reads it
+# (`manage.py scheduler_health`), so a frozen scheduler is restarted.
+SCHEDULER_HEARTBEAT_FILE: str = config(
+    "DJANGO_SCHEDULER_HEARTBEAT_FILE",
+    default=str(Path(tempfile.gettempdir()) / "{{ name }}-scheduler-heartbeat"),
+)
+# Hour (in TIME_ZONE) of the day-before reminders, once a day.
+REMINDER_HOUR: int = config("DJANGO_REMINDER_HOUR", default=18, cast=int)
+# [PERSONAL-DATA] retention: accounts nobody used for this many days are anonymised, every night.
+# No default: the period is the project's decision; 0 leaves the job off.
+PRIVACY_RETENTION_DAYS: int = config("DJANGO_PRIVACY_RETENTION_DAYS", default=0, cast=int)
+{%- endif %}
 
 # [LOGGING]: structured `domain.event` events, never a formatted sentence.
 structlog.configure(

@@ -1,0 +1,170 @@
+from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import pytest
+from django.db import transaction
+from django.test import override_settings
+
+from jobs.dispatch import LOCK_TIMEOUT, claim_due, dispatch_due, retry_delay
+from jobs.handlers import UnknownEventTypeError, handler
+from jobs.models import OutboxEvent, OutboxStatus
+from jobs.publisher import publish
+from tests.mail_fakes import FakeRelay, relays
+
+pytestmark = pytest.mark.django_db
+
+NOW = datetime(2027, 3, 1, 12, 0, tzinfo=UTC)
+RECORDED: list[dict[str, Any]] = []
+
+
+@handler("test.record")
+def record(payload: dict[str, Any]) -> None:
+    RECORDED.append(payload)
+
+
+@handler("test.fail")
+def fail(payload: dict[str, Any]) -> None:
+    raise RuntimeError("could not reach alice@example.com")
+
+
+@pytest.fixture(autouse=True)
+def _clean() -> Iterator[None]:
+    RECORDED.clear()
+    FakeRelay.reset()
+    with override_settings(MAILERS=relays()):
+        yield
+
+
+@pytest.mark.django_db(transaction=True)
+def test_an_event_published_in_a_rolled_back_transaction_leaves_no_row() -> None:
+    with pytest.raises(RuntimeError), transaction.atomic():
+        publish("test.record", {"n": 1})
+        raise RuntimeError("the business change failed")
+
+    assert OutboxEvent.objects.count() == 0
+
+
+@pytest.mark.django_db(transaction=True)
+def test_an_event_published_in_a_committed_transaction_is_pending() -> None:
+    with transaction.atomic():
+        publish("test.record", {"n": 1})
+
+    event = OutboxEvent.objects.get()
+    assert (event.event_type, event.payload, event.status) == (
+        "test.record",
+        {"n": 1},
+        OutboxStatus.PENDING,
+    )
+
+
+def test_the_same_key_published_twice_keeps_the_first_row() -> None:
+    first = publish("test.record", {"n": 1}, idempotency_key="invoice-7")
+    second = publish("test.record", {"n": 2}, idempotency_key="invoice-7")
+
+    assert second.pk == first.pk
+    assert OutboxEvent.objects.count() == 1
+    assert OutboxEvent.objects.get().payload == {"n": 1}
+
+
+def test_an_unknown_event_type_fails_at_publication() -> None:
+    with pytest.raises(UnknownEventTypeError):
+        publish("test.typo", {})
+
+    assert OutboxEvent.objects.count() == 0
+
+
+def test_a_done_event_blanks_its_payload_and_runs_once() -> None:
+    publish("test.record", {"to": "alice@example.com"})
+
+    assert dispatch_due(now=NOW) == 1
+    assert dispatch_due(now=NOW) == 0
+
+    event = OutboxEvent.objects.get()
+    assert (event.status, event.payload, event.processed_at) == (OutboxStatus.DONE, {}, NOW)
+    assert RECORDED == [{"to": "alice@example.com"}]
+
+
+def test_events_run_oldest_first() -> None:
+    for n in (1, 2, 3):
+        publish("test.record", {"n": n})
+
+    dispatch_due(now=NOW)
+
+    assert [payload["n"] for payload in RECORDED] == [1, 2, 3]
+
+
+def test_a_batch_takes_no_more_than_its_size() -> None:
+    for n in (1, 2, 3):
+        publish("test.record", {"n": n})
+
+    assert dispatch_due(now=NOW, batch_size=2) == 2
+    assert OutboxEvent.objects.filter(status=OutboxStatus.PENDING).count() == 1
+
+
+def test_a_failure_is_retried_after_30_seconds_and_names_only_the_error_class() -> None:
+    publish("test.fail", {})
+
+    dispatch_due(now=NOW)
+
+    event = OutboxEvent.objects.get()
+    assert event.status == OutboxStatus.PENDING
+    assert event.retry_count == 1
+    assert event.next_attempt_at == NOW + timedelta(seconds=30)
+    assert event.last_error == "RuntimeError"
+    assert event.locked_at is None
+    assert dispatch_due(now=NOW + timedelta(seconds=29)) == 0
+    assert dispatch_due(now=NOW + timedelta(seconds=30)) == 1
+
+
+def test_the_delay_doubles_up_to_an_hour() -> None:
+    assert [retry_delay(n).total_seconds() for n in (1, 2, 3, 4)] == [30, 60, 120, 240]
+    assert retry_delay(10).total_seconds() == 3600
+
+
+def test_the_last_failure_ends_the_event() -> None:
+    publish("test.fail", {}, max_retries=2)
+
+    dispatch_due(now=NOW)
+    later = NOW + timedelta(minutes=5)
+    dispatch_due(now=later)
+
+    event = OutboxEvent.objects.get()
+    assert event.status == OutboxStatus.FAILED
+    assert event.retry_count == 2
+    assert event.failed_at == later
+    assert dispatch_due(now=later + timedelta(days=1)) == 0
+
+
+def test_an_event_published_for_later_waits() -> None:
+    publish("test.record", {}, not_before=NOW + timedelta(hours=1))
+
+    assert dispatch_due(now=NOW) == 0
+    assert dispatch_due(now=NOW + timedelta(hours=1)) == 1
+
+
+def test_a_claimed_event_is_left_alone_until_its_claim_expires() -> None:
+    publish("test.record", {})
+
+    assert len(claim_due(NOW)) == 1
+    assert claim_due(NOW + LOCK_TIMEOUT - timedelta(seconds=1)) == []
+    assert len(claim_due(NOW + LOCK_TIMEOUT + timedelta(seconds=1))) == 1
+
+
+def test_the_mail_handler_sends_through_the_default_mailer_and_forgets_the_address() -> None:
+    publish(
+        "mail.send",
+        {
+            "subject": "Welcome",
+            "body": "Hello",
+            "to": ["alice@example.com"],
+            "html": "<p>Hello</p>",
+        },
+    )
+
+    dispatch_due(now=NOW)
+
+    assert [(alias, message.subject, message.to) for alias, message in FakeRelay.sent] == [
+        ("primary", "Welcome", ["alice@example.com"])
+    ]
+    assert OutboxEvent.objects.get().payload == {}
