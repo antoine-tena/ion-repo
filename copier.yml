@@ -14,6 +14,8 @@ _skip_if_exists:
   - docs/backlog/done.md
   # The project adds its own processes to it (`ion repo dev` runs each line).
   - backend/Procfile.dev
+  # The project's from then on: the rules it left out, the migrations it exempts.
+  - .squawk.toml
   - frontend/public/favicon.ico
   - frontend/public/favicon.svg
   - frontend/src-tauri/icons/32x32.png

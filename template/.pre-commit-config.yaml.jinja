@@ -54,6 +54,18 @@ repos:
         types: [python]
         files: ^{{ prefix }}
 {% endfor %}
+{%- if backend == 'django' %}
+      # A changed migration is rendered to the PostgreSQL it would run, without a database, and
+      # linted by squawk: a column NOT NULL without default, an index built without CONCURRENTLY,
+      # a column type change… lock a big table, and the commit fails. Rules left out and the
+      # exceptions: .squawk.toml. Needs uv; squawk is fetched by uvx at a pinned version.
+      - id: migrations-squawk
+        name: migrations without a long lock on a big table (squawk)
+        entry: charter migrations
+        language: system
+        types: [python]
+        files: ^{{ bp }}[^/]+/migrations/\d{4}_[^/]*\.py$
+{% endif %}
 {%- if frontend in ['nuxt', 'next'] %}
       - id: eslint
         name: eslint (frontend)
