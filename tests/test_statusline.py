@@ -47,7 +47,7 @@ def load_script() -> ModuleType:
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    module.CACHE = CACHE  # never the machine's cache
+    module.__dict__["CACHE"] = CACHE  # never the machine's cache
     return module
 
 
@@ -831,7 +831,8 @@ def test_the_worktrees_are_asked_again_when_one_is_added(
 
     def worktrees() -> list[str]:
         common = script.git_dirs(str(repo))[2]
-        return script.worktree_paths(str(repo), common, "k")
+        paths: list[str] = script.worktree_paths(str(repo), common, "k")
+        return paths
 
     assert worktrees() == [str(repo)]
     subprocess.run([*git, "worktree", "add", "-q", str(tmp_path / "wt"), "other"], check=True)
@@ -848,7 +849,8 @@ def test_the_repo_settings_follow_git_config(
     git = ["git", "-C", str(repo)]
 
     def options() -> dict[str, str]:
-        return script.repo_options(str(repo), str(repo / ".git"), "k")
+        found: dict[str, str] = script.repo_options(str(repo), str(repo / ".git"), "k")
+        return found
 
     assert options() == {}
     subprocess.run([*git, "config", "statusline.ci", "false"], check=True)

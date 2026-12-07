@@ -895,7 +895,8 @@ def test_protected_branches_replace_develop_beside_main_in_pre_commit(tmp_path: 
         hook = next(
             hook for hook in config["repos"][0]["hooks"] if hook["id"] == "no-commit-to-branch"
         )
-        return hook["args"][1::2]
+        args: list[str] = hook["args"][1::2]
+        return args
 
     default = generate(tmp_path / "default")
     assert guarded(default) == ["main", "develop"]

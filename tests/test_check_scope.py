@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from ion_repo import check, check_scope
+from ion_repo.stack import Command, Stack
 
 
 def _repo(root: Path, branch: str) -> Path:
@@ -127,8 +128,8 @@ def test_a_src_layout_maps_a_module_to_the_tests_importing_it(tmp_path: Path) ->
     assert "tests imports tool.check" in scope.reason
 
 
-def _stack_commands(root: Path, changed: list[str]) -> list[check.Command]:
-    stack = check.Stack(backend="django", frontend="none", has_podman=True)
+def _stack_commands(root: Path, changed: list[str]) -> list[Command]:
+    stack = Stack(backend="django", frontend="none", has_podman=True)
     return check._check_commands(root, stack, with_tests=True, changed=changed)
 
 
@@ -152,7 +153,7 @@ def test_the_check_skips_pytest_when_no_test_is_reached(tmp_path: Path) -> None:
 def test_the_shared_compose_databases_are_left_alone_when_the_ci_job_gives_its_own(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(check, "load_stack", lambda _root: check.Stack("django", "none", True))
+    monkeypatch.setattr(check, "load_stack", lambda _root: Stack("django", "none", True))
     monkeypatch.setattr(check, "_ci_django_job", lambda _root, _directory: None)
     assert check._needs_compose_databases(tmp_path)
     monkeypatch.setattr(check, "_ci_django_job", lambda _root, _directory: object())

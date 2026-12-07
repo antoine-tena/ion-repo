@@ -3,6 +3,7 @@
 import os
 import shutil
 import subprocess
+from collections.abc import Iterator
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
@@ -12,7 +13,7 @@ import yaml
 
 from ion_repo.ci import cache, execution
 from ion_repo.ci.execution import Workspace, run_job
-from ion_repo.ci.jobs import BACK_LANE, DEFAULTS, PLANNERS, Step, plan_job
+from ion_repo.ci.jobs import BACK_LANE, DEFAULTS, PLANNERS, Services, Step, plan_job
 from ion_repo.ci.runner import _own_gaps
 from ion_repo.ci.verdict import (
     FAILURE_LINE,
@@ -346,9 +347,9 @@ def test_throwaway_postgres_runs_in_memory_without_durability(
         started.append(command)
         return subprocess.CompletedProcess(command, 0, "", "")
 
-    monkeypatch.setattr(services_module.subprocess, "run", fake_run)
+    monkeypatch.setattr(subprocess, "run", fake_run)
     monkeypatch.setattr(services_module, "_wait_until_ready", lambda *_args: None)
-    plan = services_module.Services(database="demo", postgres="postgres:18-alpine", redis="")
+    plan = Services(database="demo", postgres="postgres:18-alpine", redis="")
     services_module._start_postgres(plan, "demo-postgres")
     command = started[-1]
     assert command[command.index("--tmpfs") + 1] == "/pgdata"
@@ -545,7 +546,7 @@ def test_the_job_gets_the_throwaway_urls_under_its_names(
     from contextlib import contextmanager
 
     @contextmanager
-    def fake_services(_services: object, _prefix: str):  # noqa: ANN202
+    def fake_services(_services: object, _prefix: str) -> Iterator[dict[str, str]]:
         yield {"DATABASE_URL": "postgres://db", "REDIS_URL": "redis://cache"}
 
     monkeypatch.setattr(execution, "running_services", fake_services)

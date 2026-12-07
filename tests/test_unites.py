@@ -23,12 +23,12 @@ from ion_repo.config import UserConfig
 from ion_repo.deps import _major_bounds
 from ion_repo.dev import read_env_file, service_prefix
 from ion_repo.dev.backing import backing_services
+from ion_repo.dev.processes import pnpm_install_command
 from ion_repo.doctor import Level, repo_findings, workstation_findings
 from ion_repo.install import (
     ensure_env_file,
     moved_from,
     pnpm_behind,
-    pnpm_install_command,
     sync_command,
 )
 from ion_repo.release import (
