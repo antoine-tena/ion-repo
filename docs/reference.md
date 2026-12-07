@@ -55,7 +55,7 @@ option, setting, plugin, skill, hook or workflow is missing here.
 | `ion repo ci [commit]` | Replay the repo's GitHub CI locally against throwaway PostgreSQL/Redis, and push the verdict as a git note (`--skip <job>`, `--no-push` to keep the note local, `--keep` the commit's worktree, `--cold` to ignore the tool caches kept between runs, `--status` for the verdict only). A job of an ion-repo workflow that cannot be replayed makes the verdict a failure; only a third-party workflow may stay not replayed. A private repo runs its CI this way by default (`ci_runner: local`): no GitHub minutes spent; a public one runs on GitHub, free. `ion repo set ci_runner=github` switches. |
 | `ion repo contract` | Django + Nuxt: export `openapi.json` (ion-repo's `export_openapi`, otherwise drf-spectacular's `spectacular` in a DRF repo ion-repo did not generate) and regenerate the front's API types (`pnpm generate:api`, skipped and said when the front has no such script). |
 | `ion repo completion [bash]` | Print a bash completion script (bash by default, the only shell for now) built from the parser; enable it with `eval "$(ion-repo completion bash)"` in `~/.bashrc`. |
-| `charter` | Check the repo against its `charter.toml` (`--detail`, `--unverified`, `types`, `coverage`, `file <path>`, `versions`); `charte` is its former name. |
+| `charter` | Check the repo against its `charter.toml` (`--detail`, `--unverified`, `types`, `coverage`, `file <path>`, `versions`, `migrations [files]`); `charte` is its former name. |
 
 When a newer ion-repo release is out on the machine's channel, a command typed in a terminal ends by offering to install it (GitHub asked at most once a day; after a no, the same release comes back a week later). Not in Claude Code, whose session start asks instead, not in `ion repo doctor`, not for a tool installed from a checkout; `ION_REPO_NO_UPDATE_CHECK=1` turns it off.
 
@@ -103,6 +103,16 @@ is re-rendered, on a work branch: `chore/ion-repo-set`, opened by ion-repo on `m
 - **Opinionated tooling, no `pip`, no `docker`:** uv for Python, pnpm for JavaScript, podman
   for containers; ruff, mypy (strict), pytest + coverage floor, ESLint, pre-commit (which also
   refuses commits on `main`/`develop`).
+- **Fast, strict tests:** a Django backend's pytest runs in a random order (pytest-randomly; the seed
+  is printed, `--randomly-seed=N` replays it), under a 60 s timeout, with `--strict-markers` and the
+  test database built from the models (`--nomigrations`; the CI applies the migrations on an empty
+  database, a test of a migration runs with `--migrations`). `quarantine` (a known flaky test,
+  rerun twice, listed by `-rR`) and `money` (never rerun, even quarantined) are the declared
+  markers. Its migrations are rendered to PostgreSQL without a database and linted by squawk
+  (`charter migrations`, the `migrations-squawk` pre-commit hook on changed migrations; the rules
+  left out sit in `.squawk.toml`, generated once and the project's from then on). A Nuxt front has
+  Vitest with one `vitest.config.ts` and two projects, `unit` (Node) and `nuxt` (`*.nuxt.spec.ts`);
+  every front's Vitest tests shuffle (`--sequence.seed=N` replays an order).
 - **CI on GitHub Actions** that calls ion-repo's reusable workflows — so fixing CI once in ion-repo
   fixes it everywhere. They are pinned to the release's commit SHA, its tag in a comment, and
   the workflow token only reads the repo.

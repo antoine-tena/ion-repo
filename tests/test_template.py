@@ -1131,3 +1131,11 @@ def test_the_conftest_reruns_only_quarantined_tests_and_never_a_money_one(
     assert "RERUN test_flaky.py::test_money" not in done.stdout
     assert "RERUN test_flaky.py::test_plain" not in done.stdout
     assert "2 failed, 1 passed, 1 rerun" in done.stdout
+
+
+def test_a_nuxt_repos_own_vitest_setup_survives_an_update() -> None:
+    kept = yaml.safe_load((TEMPLATE_DIR / "copier.yml").read_text())["_skip_if_exists"]
+
+    assert "frontend/vitest.config.ts" in kept
+    assert "frontend/test/unit/constants.spec.ts" in kept
+    assert "frontend/test/nuxt/app.nuxt.spec.ts" in kept
