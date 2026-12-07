@@ -37,6 +37,8 @@ INSTALLED_APPS = [
     "privacy",
     # The project's commands (export_openapi).
     "config",
+    # Outgoing mail: relay fallback, daily quota, bounces, unsubscribe, HTML allow-list.
+    "mailing",
 ]
 
 MIDDLEWARE = [
@@ -136,21 +138,44 @@ CSRF_COOKIE_NAME = "csrftoken" if DEBUG else "__Host-csrftoken"
 # environment names (implicit TLS on 465 by default), which `check --deploy` requires.
 SMTP_SSL_PORT = 465
 SMTP_TIMEOUT_SECONDS = 10
-MAILERS = (
+
+
+def _smtp_relay(prefix: str) -> dict[str, object]:
+    return {
+        "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+        "OPTIONS": {
+            "host": config(f"{prefix}_HOST", default="localhost"),
+            "port": config(f"{prefix}_PORT", default=SMTP_SSL_PORT, cast=int),
+            "username": config(f"{prefix}_USER", default=""),
+            "password": config(f"{prefix}_PASSWORD", default=""),
+            "use_ssl": config(f"{prefix}_USE_SSL", default=True, cast=bool),
+            "timeout": SMTP_TIMEOUT_SECONDS,
+        },
+    }
+
+
+# Outgoing mail that arrives (`mailing`): the main relay ("primary") until its daily quota is
+# spent (Brevo free: 300 a day), then the fallback relay when DJANGO_FALLBACK_SMTP_HOST is set.
+# The quota counts per calendar day of TIME_ZONE; 0 means no limit.
+MAIL_DAILY_LIMIT: int = config("DJANGO_MAIL_DAILY_LIMIT", default=300, cast=int)
+MAIL_FALLBACK_DAILY_LIMIT: int = config("DJANGO_MAIL_FALLBACK_DAILY_LIMIT", default=100, cast=int)
+# `List-Unsubscribe` of the site, set before the relay adds its own: a mailto, and a one-click
+# URL (RFC 8058) when the project has a page that unsubscribes the person.
+MAIL_UNSUBSCRIBE_MAILTO: str = config(
+    "DJANGO_MAIL_UNSUBSCRIBE_MAILTO", default="unsubscribe@localhost"
+)
+MAIL_UNSUBSCRIBE_URL: str = config("DJANGO_MAIL_UNSUBSCRIBE_URL", default="")
+_FALLBACK_SMTP_HOST: str = config("DJANGO_FALLBACK_SMTP_HOST", default="")
+_RELAYS: list[dict[str, object]] = [{"mailer": "primary", "daily_limit": MAIL_DAILY_LIMIT}]
+if _FALLBACK_SMTP_HOST:
+    _RELAYS.append({"mailer": "fallback", "daily_limit": MAIL_FALLBACK_DAILY_LIMIT})
+MAILERS: dict[str, dict[str, object]] = (
     {"default": {"BACKEND": "django.core.mail.backends.console.EmailBackend"}}
     if DEBUG
     else {
-        "default": {
-            "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
-            "OPTIONS": {
-                "host": config("DJANGO_SMTP_HOST", default="localhost"),
-                "port": config("DJANGO_SMTP_PORT", default=SMTP_SSL_PORT, cast=int),
-                "username": config("DJANGO_SMTP_USER", default=""),
-                "password": config("DJANGO_SMTP_PASSWORD", default=""),
-                "use_ssl": config("DJANGO_SMTP_USE_SSL", default=True, cast=bool),
-                "timeout": SMTP_TIMEOUT_SECONDS,
-            },
-        },
+        "default": {"BACKEND": "mailing.backend.EmailBackend", "OPTIONS": {"relays": _RELAYS}},
+        "primary": _smtp_relay("DJANGO_SMTP"),
+        **({"fallback": _smtp_relay("DJANGO_FALLBACK_SMTP")} if _FALLBACK_SMTP_HOST else {}),
     }
 )
 

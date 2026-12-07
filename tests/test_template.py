@@ -108,6 +108,20 @@ def test_a_django_backend_ships_the_export_and_erasure_of_personal_data(tmp_path
     assert "privacy.E001" in rules
 
 
+def test_a_django_backend_sends_mail_through_relays_with_quota_and_bounces(tmp_path: Path) -> None:
+    backend = generate(tmp_path / "demo", backend="django", frontend="none") / "backend"
+
+    settings = (backend / "config/settings.py").read_text()
+    assert '"mailing"' in settings
+    assert '"BACKEND": "mailing.backend.EmailBackend"' in settings
+    assert "nh3" in (backend / "pyproject.toml").read_text()
+    assert (backend / "mailing/migrations/0001_initial.py").is_file()
+    for name in ("relays", "bounces", "unsubscribe", "sanitize", "ics"):
+        assert (backend / f"tests/test_mail_{name}.py").is_file()
+    rules = (tmp_path / "demo/.claude/rules/ion-repo/django.md").read_text()
+    assert "[MAIL]" in rules
+
+
 @pytest.mark.parametrize("backend", ["none", "django"])
 def test_a_nuxt_front_ships_its_security_headers(tmp_path: Path, backend: str) -> None:
     project_dir = generate(tmp_path / "demo", backend=backend, frontend="nuxt")
