@@ -88,6 +88,16 @@ migré le schéma, restaurer aussi la sauvegarde d'avant bascule ([REVERSIBLE-DE
 podman exec -i {{ name }}-db pg_restore -U {{ name | replace('-', '_') }} -d {{ name | replace('-', '_') }} --clean --if-exists < /root/backups/{{ name }}-pre-deploy-<date>.dump
 ```
 
+## Services en plus
+
+Un worker avec sa propre image, un builder isolé : le projet les déclare lui-même, `ion repo update` n'y touche pas.
+
+- `config/vps/compose.extra.yaml` (jamais généré, facultatif) : ses services rejoignent la pile. La bascule le valide et l'installe à côté de `compose.yaml`, puis lance podman-compose avec les deux fichiers ; le retour en arrière restaure les deux.
+- `config/vps/<service>/Containerfile` : une image en plus, construite à chaque déploiement avec le contexte de l'image principale et `--build-arg MAIN_IMAGE=<image principale>:<sha>` (`ARG MAIN_IMAGE` puis `FROM ${MAIN_IMAGE}`). Elle s'appelle `localhost/<nom avec des _>_<service>`, porte le sha du commit, passe en `:latest` à la bascule (`image:` de `compose.extra.yaml` y pointe), est élaguée avec les autres et revient au retour en arrière.
+- Une fois le service principal sain, les services de `compose.extra.yaml` sont recréés. Un service dont l'`env_file` manque sur le serveur n'est pas lancé : le déploiement le dit et continue ; créez le fichier puis redéployez.
+- Les dossiers relatifs montés (`./work:/work`) qui manquent sur le serveur sont créés, au nom de l'`user:` numérique du service s'il en a un.
+- Le serveur a besoin de `python3` avec PyYAML (déjà là avec podman-compose).
+
 ## Sauvegardes
 
 - Quotidienne à 3 h 15 (`{{ name }}-backup.timer`), 14 gardées ; une avant chaque bascule, 10
@@ -194,6 +204,16 @@ migrated the schema, also restore the backup taken before the switch ([REVERSIBL
 podman exec -i {{ name }}-db pg_restore -U {{ name | replace('-', '_') }} -d {{ name | replace('-', '_') }} --clean --if-exists < /root/backups/{{ name }}-pre-deploy-<date>.dump
 ```
 
+## Extra services
+
+A worker with its own image, a sandboxed builder: the project declares them itself, `ion repo update` leaves them alone.
+
+- `config/vps/compose.extra.yaml` (never generated, optional): its services join the stack. The switch validates it and installs it beside `compose.yaml`, then runs podman-compose with both files; the rollback restores both.
+- `config/vps/<service>/Containerfile`: an extra image, built at each deployment with the main image's build context and `--build-arg MAIN_IMAGE=<main image>:<sha>` (`ARG MAIN_IMAGE`, then `FROM ${MAIN_IMAGE}`). It is named `localhost/<name with _>_<service>`, tagged by commit SHA, retagged `:latest` at the switch (point the `image:` of `compose.extra.yaml` there), pruned with the others and brought back by the rollback.
+- Once the main service is healthy, the services of `compose.extra.yaml` are recreated. One whose `env_file` is missing on the server is not started: the deployment says so and goes on; create the file, then deploy again.
+- Relative bind-mount folders (`./work:/work`) missing on the server are created, owned by the service's numeric `user:` when it has one.
+- The server needs `python3` with PyYAML (already there with podman-compose).
+
 ## Backups
 
 - Daily at 3:15 (`{{ name }}-backup.timer`), 14 kept; one before each switch, 10 kept; in
@@ -267,6 +287,16 @@ commit ; sinon, retour automatique à la précédente. Puis la sonde passe par `
 scripts/ops/deploy-frontend.sh --rollback
 ```
 
+## Services en plus
+
+Un worker avec sa propre image, un builder isolé : le projet les déclare lui-même, `ion repo update` n'y touche pas.
+
+- `config/vps/compose.extra.yaml` (jamais généré, facultatif) : ses services rejoignent la pile. La bascule le valide et l'installe à côté de `compose.yaml`, puis lance podman-compose avec les deux fichiers ; le retour en arrière restaure les deux.
+- `config/vps/<service>/Containerfile` : une image en plus, construite à chaque déploiement avec le contexte de l'image principale et `--build-arg MAIN_IMAGE=<image principale>:<sha>` (`ARG MAIN_IMAGE` puis `FROM ${MAIN_IMAGE}`). Elle s'appelle `localhost/<nom avec des _>_<service>`, porte le sha du commit, passe en `:latest` à la bascule (`image:` de `compose.extra.yaml` y pointe), est élaguée avec les autres et revient au retour en arrière.
+- Une fois le service principal sain, les services de `compose.extra.yaml` sont recréés. Un service dont l'`env_file` manque sur le serveur n'est pas lancé : le déploiement le dit et continue ; créez le fichier puis redéployez.
+- Les dossiers relatifs montés (`./work:/work`) qui manquent sur le serveur sont créés, au nom de l'`user:` numérique du service s'il en a un.
+- Le serveur a besoin de `python3` avec PyYAML (déjà là avec podman-compose).
+
 ## Diagnostiquer
 
 ```sh
@@ -324,6 +354,16 @@ commit's image; otherwise, automatic rollback to the previous one. Then the prob
 ```sh
 scripts/ops/deploy-frontend.sh --rollback
 ```
+
+## Extra services
+
+A worker with its own image, a sandboxed builder: the project declares them itself, `ion repo update` leaves them alone.
+
+- `config/vps/compose.extra.yaml` (never generated, optional): its services join the stack. The switch validates it and installs it beside `compose.yaml`, then runs podman-compose with both files; the rollback restores both.
+- `config/vps/<service>/Containerfile`: an extra image, built at each deployment with the main image's build context and `--build-arg MAIN_IMAGE=<main image>:<sha>` (`ARG MAIN_IMAGE`, then `FROM ${MAIN_IMAGE}`). It is named `localhost/<name with _>_<service>`, tagged by commit SHA, retagged `:latest` at the switch (point the `image:` of `compose.extra.yaml` there), pruned with the others and brought back by the rollback.
+- Once the main service is healthy, the services of `compose.extra.yaml` are recreated. One whose `env_file` is missing on the server is not started: the deployment says so and goes on; create the file, then deploy again.
+- Relative bind-mount folders (`./work:/work`) missing on the server are created, owned by the service's numeric `user:` when it has one.
+- The server needs `python3` with PyYAML (already there with podman-compose).
 
 ## Diagnose
 

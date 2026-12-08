@@ -3,6 +3,8 @@
 # /opt/{{ name }}/.env (POSTGRES_PASSWORD) and /opt/{{ name }}/backend/.env (Django), created by hand
 # once, never versioned ([SECRETS]).{% else %} The front alone: no
 # database, nothing to back up.{% endif %} The local stack is compose.yaml, at the root of the repo.
+# Services of the project's own (a worker, a builder) go in compose.extra.yaml beside this file, which
+# is never generated: see docs/operations/production.md.
 name: {{ name }}
 
 {% if backend == 'django' -%}

@@ -1,7 +1,7 @@
 # ion-repo#T-463 · A VPS project runs its own extra services, kept across `ion repo update`
 - **Type**: improvement
 - **Priority**: 🟠 important
-- **Status**: todo
+- **Status**: in progress — branch feat/t463-extra-services, since 2026-12-08
 - **Opened**: 2026-12-08
 - **Effort**: M · **Owner**: — · **Due**: —
 - **Session**: claude sonnet medium
@@ -15,18 +15,18 @@ The generated stack knows one service (`backend`, else `frontend`) plus `db`. A 
 Server know-how goes to ion-host (ion-repo#T-389, ion-host#T-07), but the template still lives here: make
 this small and generic, and add a line to ion-host#T-07 so the piece carries it.
 
-- [ ] Project-owned `config/vps/compose.extra.yaml` (never generated, optional): its services join the
+- [x] Project-owned `config/vps/compose.extra.yaml` (never generated, optional): its services join the
   stack. `deploy-remote.sh` validates and installs it beside `compose.yaml` and runs podman-compose with
   both files whenever it exists; the rollback restores both.
-- [ ] Each folder `config/vps/<service>/Containerfile` is an extra image: built at each deployment with the
+- [x] Each folder `config/vps/<service>/Containerfile` is an extra image: built at each deployment with the
   build context of the main image, `--build-arg MAIN_IMAGE=<main image>:<sha>`, tagged by sha like the main
   one, retagged `:latest` at the switch, kept and pruned with `KEEP_IMAGES`, brought back by `rollback`.
-- [ ] After the main service is healthy, extra services are recreated (`up -d --no-deps --force-recreate`).
+- [x] After the main service is healthy, extra services are recreated (`up -d --no-deps --force-recreate`).
   One whose `env_file` is missing on the server is not started, and the deployment says so instead of
   failing; `wait_for_healthy_containers` only waits for what was started.
-- [ ] Relative bind-mount sources of `compose.extra.yaml` missing on the server are created, owned by the
+- [x] Relative bind-mount sources of `compose.extra.yaml` missing on the server are created, owned by the
   service's numeric `user:` when it has one.
-- [ ] Docs: `docs/operations/production.md` (template) says how to add a service; ion-host#T-07 gets a line.
+- [x] Docs: `docs/operations/production.md` (template) says how to add a service; ion-host#T-07 gets a line.
 
 ## Files
 - `template/{% if deploy == "vps" %}config{% endif %}/vps/deploy-remote.sh.jinja` — edit
