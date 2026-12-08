@@ -49,7 +49,7 @@ anglais. Il manque quelque chose, ou vous le voulez plus tôt ?
 | Release | What it brings | Why together | Planned work |
 |---|---|---|---|
 | v0.4.11 | Never lets it rot, kiln first | kiln-bot runs kiln's workflows with write access in other people's repos: each commit it brings is proven first, and kiln's own workflows pass zizmor and carry provenance before anyone runs them. kiln-bot on a test repo is a box of the launch gate (ion-repo#T-03). Before that theme, this release moves everyone to Ion: the last `kiln-cli`, on antoine's request of 1 November 2026. | 3 tickets |
-| v0.4.13 | What the last sessions tripped on | Real sessions of late October hit these, each small: the release, the merge, a long session, a first `kiln check`. They cost time now, so they go before the moves. | 7 tickets |
+| v0.4.13 | What the last sessions tripped on | Real sessions of late October hit these, each small: the release, the merge, a long session, a first `kiln check`. They cost time now, so they go before the moves. | 8 tickets |
 | v0.4.14 | Ion all the way: the last kiln names, a family updated at once | The rename to Ion left names behind and made a family of repos slow to update; both are felt at every update, so they go before the moves, which ship through the same update. | 3 tickets |
 | v0.4.15 | A tool's piece reaches a repo: the small moves | The way decided in ion-repo#T-394 (docs/reference.md, "Pieces of other Ion tools") built into `ion repo new` and `ion repo update`, then proven on the three smallest moves. ⚠ breaking: skill names, each with a forward and its conversion in `ion repo update`. | 2 tickets |
 | v0.4.16 | The server in ion-host | The biggest move, alone in its release: production deployments depend on it. ⚠ breaking: the generated tree, the `deploy` question, `--vps`, with their conversion. | 1 ticket |
@@ -62,7 +62,7 @@ anglais. Il manque quelque chose, ou vous le voulez plus tôt ?
 | Release | What it brings | Why together | Planned work |
 |---|---|---|---|
 | v0.5.0 | Public launch: the proof and the page | Milestone decided by antoine (16 October 2026), its content defined on 17 October: the version the launch waits for (ion-repo#T-03). The proof (kiln's own repos at 100) and the page that shows it, the potential line as its demo. No study and no new demo: the recorded demos stay (antoine, 30 October 2026). | 10 tickets |
-| v0.5.1 | Before the launch: the rehearsal, and the bugs already known | Fixes only from here to the launch. | 8 tickets |
+| v0.5.1 | Before the launch: the rehearsal, and the bugs already known | Fixes only from here to the launch. | 9 tickets |
 | v0.5.2 | Before the launch: what the rehearsal found | The fixes of ion-repo#T-142, nothing else. | fixes as they come |
 | v0.5.3 | Launch day | Promoted two days before the launch by the next candidate: the version strangers install. Gate checked that evening at 20:00; nothing is promoted on launch day. | 1 ticket |
 | v0.5.4 | The first week with strangers | Promoted after the launch. What the launch brings in (issues, reports, the first gap reports of ion-repo#T-38) comes first; these give way to it. From here each milestone is announced (ion-repo#T-118). | 11 tickets |
