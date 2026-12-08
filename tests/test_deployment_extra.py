@@ -50,7 +50,11 @@ case "$1 $2" in
 esac
 exit 0
 """
-FAKE_COMPOSE = '#!/usr/bin/env bash\necho "podman-compose $*" >> "$FAKE/calls"\n'
+FAKE_COMPOSE = """\
+#!/usr/bin/env bash
+echo "podman-compose $*" >> "$FAKE/calls"
+case "$*" in *"$FAKE_FAIL_ON"*) [ -z "${FAKE_FAIL_ON:-}" ] || exit 1 ;; esac
+"""
 # `install -o` needs root: the owner asked for is logged, the rest is done.
 FAKE_INSTALL = """\
 #!/usr/bin/env bash
@@ -102,16 +106,17 @@ class Server:
             (self.root / "publisher").mkdir()
             (self.root / "publisher/.env").touch()
 
-    def run(self, body: str) -> subprocess.CompletedProcess[str]:
+    def run(self, body: str, **env: str) -> subprocess.CompletedProcess[str]:
         driver = f'source "{self.script}"\nLOG=/dev/null; TARGET={SHA}; TAG="$(tag_of $TARGET)"\n'
         driver += "wait_for_version() { return 0; }\n" + body
-        env = {
+        full_env = {
             **os.environ,
+            **env,
             "FAKE": str(self.fake),
             "PATH": f"{self.fake / 'bin'}:{os.environ['PATH']}",
         }
         return subprocess.run(
-            ["bash", "-c", driver], capture_output=True, text=True, env=env, check=False
+            ["bash", "-c", driver], capture_output=True, text=True, env=full_env, check=False
         )
 
     @property
@@ -176,7 +181,9 @@ def test_a_folder_without_compose_extra_yaml_is_not_an_extra_image(server: Serve
 def test_the_switch_retags_extra_images_and_recreates_the_services(server: Server) -> None:
     server.add_extra()
 
-    done = server.run("build_extra_images; install_extra_files; switch_to $TARGET")
+    done = server.run(
+        "build_extra_images; install_extra_files; switch_to $TARGET; start_extra_services"
+    )
 
     assert done.returncode == 0, done.stderr
     assert "localhost/demo_publisher:latest" in server.images
@@ -194,7 +201,9 @@ def test_the_switch_retags_extra_images_and_recreates_the_services(server: Serve
 def test_an_extra_service_without_its_env_file_is_not_started(server: Server) -> None:
     server.add_extra(env_files=False)
 
-    done = server.run("build_extra_images; install_extra_files; switch_to $TARGET")
+    done = server.run(
+        "build_extra_images; install_extra_files; switch_to $TARGET; start_extra_services"
+    )
 
     assert done.returncode == 0, done.stderr
     assert "Extra service publisher not started: publisher/.env is missing" in done.stderr
@@ -248,7 +257,10 @@ def test_extra_images_are_pruned_beyond_keep_images(server: Server) -> None:
 def test_without_extra_files_nothing_changes(server: Server) -> None:
     (server.build / "config/vps").mkdir(parents=True)
 
-    done = server.run("build_extra_images; install_extra_files; switch_to $TARGET; compose ps")
+    done = server.run(
+        "build_extra_images; install_extra_files; switch_to $TARGET;"
+        " start_extra_services; compose ps"
+    )
 
     assert done.returncode == 0, done.stderr
     assert sorted(path.name for path in server.root.iterdir()) == []
@@ -262,3 +274,47 @@ def test_the_switch_script_passes_shellcheck(tmp_path: Path) -> None:
     script = generate(tmp_path / "demo", **VPS_ANSWERS) / "config/vps/deploy-remote.sh"
 
     subprocess.run(["shellcheck", "-x", str(script)], check=True)
+
+
+def test_a_failing_extra_service_leaves_the_version_in_service_recorded(server: Server) -> None:
+    server.add_extra()
+    (server.fake / "images").write_text(f"localhost/demo_backend:{PREVIOUS_SHA[:12]}\n")
+    (server.root / "compose.extra.yaml").write_text(EXTRA_COMPOSE)
+
+    done = server.run(
+        "build_extra_images; install_extra_files; rollback_to " + PREVIOUS_SHA,
+        FAKE_FAIL_ON="--force-recreate publisher",
+    )
+
+    assert done.returncode != 0
+    assert (server.root / "DEPLOYED").read_text().strip() == PREVIOUS_SHA
+    assert f"main service online on {PREVIOUS_SHA[:12]}, extra services not started: publisher" in (
+        done.stderr
+    )
+
+
+def test_deploy_records_the_version_before_starting_the_extra_services(server: Server) -> None:
+    deploy = server.script.read_text().split("cmd_deploy() {")[1]
+
+    assert deploy.index('echo "$TARGET" > DEPLOYED') < deploy.index("start_extra_services")
+    assert deploy.index("> DEPLOYED.previous") < deploy.index("start_extra_services")
+
+
+def test_the_folders_of_a_skipped_service_are_not_created_but_the_others_are(
+    server: Server,
+) -> None:
+    server.add_extra()
+    (server.build / "config/vps/compose.extra.yaml").write_text(
+        EXTRA_COMPOSE.replace(
+            "volumes:\n  named",
+            "  other:\n    image: x\n    env_file: missing.env\n"
+            "    volumes:\n      - ./skipped:/s\nvolumes:\n  named",
+        )
+    )
+    (server.root / "missing.env").unlink(missing_ok=True)
+
+    done = server.run("install_extra_files; start_extra_services")
+
+    assert done.returncode == 0, done.stderr
+    assert (server.root / "work").is_dir()
+    assert not (server.root / "skipped").exists()

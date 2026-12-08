@@ -129,8 +129,7 @@ switch_to() {  # switch_to <sha>
   retag_extra_images "$1"
   # shellcheck disable=SC2086 # one word per container
   compose up -d --no-deps --force-recreate $SERVICES
-  wait_for_version "$1" || return 1
-  start_extra_services
+  wait_for_version "$1"
 }
 
 rollback_to() {  # rollback_to <sha>
@@ -139,6 +138,7 @@ rollback_to() {  # rollback_to <sha>
   restore_extra_files
   switch_to "$1" || die "version ${1:0:12} does not answer either (podman logs $NAME-$SERVICE)."
   echo "$1" > DEPLOYED
+  start_extra_services
 }
 
 fail_and_roll_back() {
@@ -324,7 +324,11 @@ start_extra_services() {
     fi
   done
   [ "${#to_start[@]}" -gt 0 ] || return 0
-  compose up -d --no-deps --force-recreate "${to_start[@]}"
+  # DEPLOYED already names the version in service: a failure here leaves the state true.
+  if ! (compose up -d --no-deps --force-recreate "${to_start[@]}"); then
+    echo "FAILED: main service online on $(cut -c1-12 DEPLOYED), extra services not started: ${to_start[*]}." >&2
+    exit 1
+  fi
   echo "Extra services started: ${to_start[*]}."
 }
 
@@ -491,6 +495,8 @@ cmd_deploy() {
   echo "$TARGET" > DEPLOYED
   [ -n "$PREV" ] && [ "$PREV" != "$TARGET" ] && echo "$PREV" > DEPLOYED.previous
   echo "$(date -Is) deploy $TARGET" >> deploy-history.log
+  start_extra_services
+  wait_for_healthy_containers
   prune_images
 
   # End-to-end probe, through Caddy and TLS: the version for the API, an answer for an app.
