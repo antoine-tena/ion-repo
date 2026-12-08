@@ -23,7 +23,9 @@ offer to run it before anything else (no token spent).
 4. **Safety net first**: when the code you are about to change has no test that runs it, write
    characterization tests that pin what it does today (old repos break when modernized blind),
    run them green, commit them on their own (`test: …`).
-5. The change, as small as closes the gap. Then the repo's checks (`ion repo check`, or the commands
+5. The change, as small as closes the gap. Merging duplicates: check each difference between the copies first;
+   when nothing depends on it (callers, tests, API contract), drop it instead of making it a
+   parameter (a separator `' '` or `'; '` nobody reads is not an option worth keeping). Then the repo's checks (`ion repo check`, or the commands
    its `CLAUDE.md` gives) and `ion repo score --rule <ID>`: it must pass and the checks stay green;
    otherwise fix or undo, never leave half of it. One commit per gap
    (`refactor: …` or `fix: …`, the rule ID in the body), with the ticket closed if `--write` made
