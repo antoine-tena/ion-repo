@@ -18,6 +18,9 @@ has no copy of them anywhere: R2 keeps no versions, a deleted or overwritten obj
   (`rclone sync`, or `restic backup` of a mounted copy), then restic backs it up with the dump,
   tagged per bucket. Unchanged objects cost nothing ([backup cap 8 GB], `ion host backup check`).
 - [ ] Read key only: the mirror never writes to the source bucket.
+- [ ] restic run by systemd has no `HOME`: it warns `unable to open cache` and rereads the whole
+  repository at each run. Set `RESTIC_CACHE_DIR=/root/.cache/restic` (or `Environment=HOME=/root`
+  in the unit).
 - [ ] `restore-test.sh`: restores the latest bucket snapshot into a throwaway folder and counts its
   objects against the bucket; a gap fails the test.
 - [ ] `production.md`: how to restore one object and a whole bucket.
