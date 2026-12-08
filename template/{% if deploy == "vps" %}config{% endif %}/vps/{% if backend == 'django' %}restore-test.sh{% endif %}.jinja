@@ -2,6 +2,8 @@
 # Restore test, as root, every week (timer {{ name }}-restore-test): a backup never restored does
 # not exist ([TESTED-BACKUPS]). The latest backup is restored into a throwaway PostgreSQL, then its
 # tables are checked. The restore time is logged: `journalctl -u {{ name }}-restore-test`.
+# Each bucket of /opt/{{ name }}/backup.env too: its latest snapshot is restored from off the server
+# into a throwaway folder, where every object the bucket held at that time must be.
 set -euo pipefail
 
 NAME={{ name }}
@@ -11,7 +13,12 @@ CONTAINER="$NAME-restore-test"
 LATEST="$(find /root/backups -maxdepth 1 -name "$NAME-*.dump" -printf '%T@ %p\n' | sort -rn | head -1 | cut -d' ' -f2-)"
 [ -n "$LATEST" ] || { echo "FAILED: no backup in /root/backups." >&2; exit 1; }
 
-cleanup() { podman rm -f "$CONTAINER" > /dev/null 2>&1 || true; }
+TARGET=""
+cleanup() {
+  podman rm -f "$CONTAINER" > /dev/null 2>&1 || true
+  [ -z "$TARGET" ] || rm -rf "$TARGET"
+  TARGET=""
+}
 trap cleanup EXIT
 cleanup
 START=$SECONDS
@@ -26,4 +33,44 @@ TABLES="$(podman exec "$CONTAINER" psql -U "$DB_USER" -d "$DB_USER" -tAc \
   "select count(*) from information_schema.tables where table_schema = 'public'")"
 [ "$TABLES" -gt 0 ] || { echo "FAILED: $LATEST restored without any table." >&2; exit 1; }
 echo "Restore of $LATEST: $TABLES tables in $((SECONDS - START)) s."
+
+set -a
+# shellcheck source=/dev/null
+[ ! -f /root/.restic-env ] || . /root/.restic-env
+# shellcheck source=/dev/null
+[ ! -f "/opt/$NAME/backup.env" ] || . "/opt/$NAME/backup.env"
+set +a
+[ -n "${BACKUP_BUCKETS:-}" ] || exit 0
+export RESTIC_CACHE_DIR="${RESTIC_CACHE_DIR:-/root/.cache/restic}"
+export RCLONE_CONFIG=/dev/null RCLONE_CONFIG_SOURCE_TYPE=s3 RCLONE_CONFIG_SOURCE_PROVIDER=Cloudflare
+export RCLONE_CONFIG_SOURCE_ENDPOINT="$BACKUP_S3_ENDPOINT"
+export RCLONE_CONFIG_SOURCE_ACCESS_KEY_ID="$BACKUP_S3_ACCESS_KEY_ID"
+export RCLONE_CONFIG_SOURCE_SECRET_ACCESS_KEY="$BACKUP_S3_SECRET_ACCESS_KEY"
+
+for bucket in $BACKUP_BUCKETS; do
+  tag="$NAME-bucket-$bucket"
+  taken="$(restic snapshots --json --tag "$tag" --latest 1 \
+    | python3 -c 'import json, sys; print(max((s["time"] for s in json.load(sys.stdin) or []), default=""))')"
+  [ -n "$taken" ] || { echo "FAILED: no snapshot of the bucket $bucket." >&2; exit 1; }
+  TARGET="$(mktemp -d /root/restore-test.XXXXXX)"
+  START=$SECONDS
+  restic restore --quiet latest --tag "$tag" --target "$TARGET"
+  restored="$TARGET/root/backups/buckets/$bucket"
+  # Only what was uploaded before the snapshot: the bucket lives on after it.
+  age=$(($(date +%s) - $(date -d "$taken" +%s)))
+  rclone lsf --recursive --files-only --fast-list --use-server-modtime --min-age "${age}s" \
+    "source:$bucket" > "$TARGET/expected"
+  checked=0
+  missing=0
+  while IFS= read -r object; do
+    checked=$((checked + 1))
+    [ -f "$restored/$object" ] && continue
+    missing=$((missing + 1))
+    echo "Missing from the copy: $bucket/$object" >&2
+  done < "$TARGET/expected"
+  [ "$missing" = 0 ] || { echo "FAILED: $missing of $checked objects of $bucket not restored." >&2; exit 1; }
+  count="$(find "$restored" -type f | wc -l)"
+  echo "Restore of the bucket $bucket: $count objects restored, $checked of the bucket checked in $((SECONDS - START)) s."
+  cleanup
+done
 {%- endraw %}

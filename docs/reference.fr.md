@@ -272,7 +272,8 @@ un backend Django avec podman, ajoute une production éprouvée :
   seule), Caddyfile (TLS automatique), script de bascule exécuté en root sur le serveur (une image
   par commit, migrations, retour arrière automatique si la nouvelle version ne répond pas),
   utilisateur `deploy` limité à cette commande, sauvegardes quotidiennes et d'avant bascule (copie
-  restic hors du serveur en option), test de restauration hebdomadaire, relance des conteneurs
+  restic hors du serveur en option, avec les seaux S3 ou R2 que liste `/opt/<nom>/backup.env`,
+  lus avec une clé en lecture seule), test de restauration hebdomadaire, relance des conteneurs
   malades (unités systemd) ;
 - `scripts/ops/` : `deploy-backend.sh` (`--dry-run`, `--rollback`) et `smoke-test.sh`, depuis le
   poste ; le serveur reçoit le code en bundle git, sans accès au dépôt ;

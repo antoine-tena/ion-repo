@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Backup of the database, as root: daily (timer {{ name }}-backup) and before each switch.
+# Backup of the database and the buckets, as root: daily (timer {{ name }}-backup) and before each switch.
 #
 #   {{ name }}-backup [daily|pre-deploy]
 #
@@ -7,6 +7,11 @@
 # ones, the PRE_DEPLOY_KEEP latest pre-switch ones. Copied off the server by restic when
 # /root/.restic-env exists (RESTIC_REPOSITORY, RESTIC_PASSWORD and, for an S3 bucket,
 # AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY): a lost server takes its backups with it.
+#
+# The daily run also copies the project's S3 buckets (R2 keeps no versions), listed in
+# /opt/{{ name }}/backup.env: BACKUP_BUCKETS (names split by spaces), BACKUP_S3_ENDPOINT,
+# BACKUP_S3_ACCESS_KEY_ID and BACKUP_S3_SECRET_ACCESS_KEY, a key that can only read them. Each one
+# is mirrored by rclone into /root/backups/buckets/, then sent by restic under its own tag.
 set -euo pipefail
 
 NAME={{ name }}
@@ -30,14 +35,46 @@ keep=$DAILY_KEEP
 find "$DIR" -maxdepth 1 -name "$NAME-$KIND-*.dump" -printf '%T@ %p\n' | sort -rn \
   | tail -n +"$((keep + 1))" | cut -d' ' -f2- | xargs -r rm -f
 
-if [ "$KIND" = daily ] && [ -f /root/.restic-env ]; then
-  set -a
-  # shellcheck source=/dev/null
-  . /root/.restic-env
-  set +a
-  restic snapshots > /dev/null 2>&1 || restic init
-  restic backup --quiet --tag "$NAME" "$FILE"
-  restic forget --quiet --tag "$NAME" --keep-daily 14 --keep-weekly 8 --keep-monthly 12 --prune
-  echo "Copy off the server (restic): done."
+[ "$KIND" = daily ] || exit 0
+set -a
+# shellcheck source=/dev/null
+[ ! -f /root/.restic-env ] || . /root/.restic-env
+# shellcheck source=/dev/null
+[ ! -f "/opt/$NAME/backup.env" ] || . "/opt/$NAME/backup.env"
+set +a
+if [ ! -f /root/.restic-env ]; then
+  [ -z "${BACKUP_BUCKETS:-}" ] && exit 0
+  echo "FAILED: buckets listed but no /root/.restic-env: nowhere to copy them." >&2
+  exit 1
 fi
+# A systemd unit has no HOME: without a cache, restic rereads the whole repository at each run.
+export RESTIC_CACHE_DIR="${RESTIC_CACHE_DIR:-/root/.cache/restic}"
+restic snapshots > /dev/null 2>&1 || restic init
+restic backup --quiet --tag "$NAME" "$FILE"
+TAGS=(--tag "$NAME")
+
+if [ -n "${BACKUP_BUCKETS:-}" ]; then
+  # The bucket is only ever the source: nothing here writes to it.
+  export RCLONE_CONFIG=/dev/null RCLONE_CONFIG_SOURCE_TYPE=s3 RCLONE_CONFIG_SOURCE_PROVIDER=Cloudflare
+  export RCLONE_CONFIG_SOURCE_ENDPOINT="$BACKUP_S3_ENDPOINT"
+  export RCLONE_CONFIG_SOURCE_ACCESS_KEY_ID="$BACKUP_S3_ACCESS_KEY_ID"
+  export RCLONE_CONFIG_SOURCE_SECRET_ACCESS_KEY="$BACKUP_S3_SECRET_ACCESS_KEY"
+fi
+for bucket in ${BACKUP_BUCKETS:-}; do
+  # The name makes a folder that `rclone sync` empties of what the bucket does not hold.
+  [[ "$bucket" =~ ^[a-z0-9][a-z0-9.-]*$ ]] || { echo "FAILED: bucket name refused: $bucket" >&2; exit 1; }
+  mirror="$DIR/buckets/$bucket"
+  install -d -m 700 "$DIR/buckets" "$mirror"
+  # The snapshot is dated from before the copy: all that was in the bucket then is in it.
+  started="$(date '+%Y-%m-%d %H:%M:%S')"
+  rclone sync --checksum --fast-list "source:$bucket" "$mirror"
+  restic backup --quiet --time "$started" --tag "$NAME-bucket-$bucket" "$mirror"
+  TAGS+=(--tag "$NAME-bucket-$bucket")
+  echo "Bucket $bucket: copied ($(du -sh "$mirror" | cut -f1))."
+done
+
+# Grouped by tag, not by path (restic's default): each dump has its own name, so none would go.
+restic forget --quiet "${TAGS[@]}" --group-by host,tags \
+  --keep-daily 14 --keep-weekly 8 --keep-monthly 12 --prune
+echo "Copy off the server (restic): done."
 {%- endraw %}
