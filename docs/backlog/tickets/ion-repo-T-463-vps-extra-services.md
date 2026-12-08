@@ -1,7 +1,7 @@
 # ion-repo#T-463 · A VPS project runs its own extra services, kept across `ion repo update`
 - **Type**: improvement
 - **Priority**: 🟠 important
-- **Status**: todo
+- **Status**: in progress — branch feat/t463-extra-services, since 2026-12-08
 - **Opened**: 2026-12-08
 - **Effort**: M · **Owner**: — · **Due**: —
 - **Session**: claude sonnet medium
