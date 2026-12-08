@@ -56,6 +56,7 @@ from ion_repo.versions import (
 
 PROTECTED_BRANCHES = ("main", "master", "develop")
 UPDATE_BRANCH = "chore/ion-repo-update"
+UPDATE_WORKTREES_DIR = ".claude/worktrees"
 # Start of a conflict left by Copier (`git merge-file`).
 CONFLICT_MARKER = "<<<<<<< before updating"
 # A reusable workflow of ion-repo cited at a tag: `antoine-tena/ion-repo/….yml@v0.3.1` (`kiln/`
@@ -81,7 +82,7 @@ def update_project(
     should_check: bool = True,
 ) -> None:
     require_tools("git", "uv")
-    check_working_branch(root)
+    root = enter_update_worktree(root)
     if is_adopted(root):
         from ion_repo.adopted import update_adopted
 
@@ -364,6 +365,37 @@ def check_working_branch(root: Path, work_branch: str = UPDATE_BRANCH) -> None:
     require_under_kiln(root)
     require_clean_tree(root)
     leave_protected_branch(root, work_branch)
+
+
+def enter_update_worktree(root: Path) -> Path:
+    """The folder the update works in: `root` itself, or on a protected branch a worktree
+    `.claude/worktrees/ion-repo-update` on the work branch, so the main tree keeps its branch
+    ([NO-COMMIT-ON-MAIN])."""
+    require_under_kiln(root)
+    require_clean_tree(root)
+    current = capture(["git", "branch", "--show-current"], root)
+    if current not in protected_branches(root):
+        return root
+    branch = UPDATE_BRANCH
+    if _branch_exists(root, branch):
+        branch = f"{UPDATE_BRANCH}-{datetime.date.today().isoformat()}"
+    worktree = root / UPDATE_WORKTREES_DIR / branch.rsplit("/", 1)[-1]
+    if _branch_exists(root, branch) or worktree.exists():
+        raise KilnError(
+            f"on {current}: {UPDATE_BRANCH} and {branch} or {worktree} exist, merge or delete them"
+        )
+    ignored = subprocess.run(
+        ["git", "check-ignore", "-q", f"{UPDATE_WORKTREES_DIR}/x"], cwd=root, check=False
+    )
+    if ignored.returncode != 0:
+        with (root / ".git" / "info" / "exclude").open("a") as exclude:
+            exclude.write(f"\n{UPDATE_WORKTREES_DIR}/\n")
+    run(["git", "worktree", "add", "-q", "--no-track", str(worktree), "-b", branch], root)
+    ui.note(
+        f"on {current}: the update runs in {worktree} (branch {branch}), the main tree is "
+        f"untouched; to merge into {current} once reviewed"
+    )
+    return worktree
 
 
 def protected_branches(root: Path) -> set[str]:
