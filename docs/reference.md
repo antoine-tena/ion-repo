@@ -130,7 +130,7 @@ is re-rendered, on a work branch: `chore/ion-repo-set`, opened by ion-repo on `m
   `sessions/` stay on each machine, ignored by git.
 - **Optional production setups:** a hardened VPS deployment for Django (Caddy with automatic
   TLS, read-only containers, one image per commit, automatic rollback, daily backups with
-  restore tests) and Vercel deployment for Nuxt fronts.
+  restore tests, the project's S3 buckets copied off the server too) and Vercel deployment for Nuxt fronts.
 - **A backlog** (`docs/backlog/`: a file per typed `<repo>#T-NN` ticket in `tickets/`, its priority a field; a file per planned release in `releases/`, each ticket line ending with the command that opens its session; `README.md` the index, with the next free ID; `how-to.md` the format) that Claude Code's status line counts. `ion repo update` splits a former single `backlog.md` into it, no line lost.
 
 ## Reusable GitHub workflows
