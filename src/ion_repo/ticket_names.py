@@ -18,13 +18,16 @@ FILLERS = frozenset(
      "le", "la", "les", "l", "un", "une", "des", "de", "du", "d", "et", "en", "au", "aux",
      "pour", "par", "sur", "dans", "ce", "qui", "que", "s"}
 )  # fmt: skip
+# Letters NFKD does not decompose: ASCII encoding would drop them.
+LIGATURES = str.maketrans({"œ": "oe", "Œ": "OE", "æ": "ae", "Æ": "AE", "ß": "ss"})
 BARE_NAME = re.compile(r"^(?P<stem>[a-z][a-z0-9-]*-T-\d+)\.md$")
 LINKED_SUFFIXES = (".md", ".jinja")
 
 
 def slug(title: str, words: int = SLUG_WORDS) -> str:
     """Lowercase ASCII words of the title, fillers dropped, short enough for a file name."""
-    ascii_title = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode()
+    spelled = title.translate(LIGATURES)
+    ascii_title = unicodedata.normalize("NFKD", spelled).encode("ascii", "ignore").decode()
     # A version (`v0.4.1`) counts as one word.
     found = re.findall(r"[a-z0-9]+(?:\.[0-9]+)*", ascii_title.lower())
     meaningful = [word.replace(".", "-") for word in found if word not in FILLERS]
