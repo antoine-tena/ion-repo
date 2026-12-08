@@ -21,7 +21,7 @@ from copier.errors import CopierError
 from ion_score import ui
 from plumbum import ProcessExecutionError
 
-from ion_repo import migrations
+from ion_repo import engine, migrations
 from ion_repo.shell import quiet_git
 from ion_repo.versions import follows_candidates
 
@@ -133,7 +133,7 @@ def _lay_piece(
     ways."""
     with tempfile.TemporaryDirectory() as scratch:
         rendered = Path(scratch) / "piece"
-        copier.run_copy(
+        engine.copy(
             src,
             rendered,
             data=dict(answers),

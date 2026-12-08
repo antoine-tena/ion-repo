@@ -6,13 +6,12 @@ import difflib
 import tempfile
 from pathlib import Path
 
-import copier
 from copier.errors import CopierError
 from ion_score import ui
 from ion_score.waivers import load, waivers_path
 from packaging.version import Version
 
-from ion_repo import renames
+from ion_repo import engine, renames
 from ion_repo.stack import read_answers
 from ion_repo.versions import release_version
 
@@ -68,7 +67,7 @@ def answers_for(ref: str, answers: dict[str, object]) -> dict[str, object]:
 
 
 def _render(source: str, ref: str, answers: dict[str, object], destination: Path) -> Path:
-    copier.run_copy(
+    engine.copy(
         source,
         destination,
         data=answers,
