@@ -40,3 +40,16 @@ def test_homonyms_count_only_when_shared(tmp_path: Path) -> None:
     count, detail = constant_homonyms(_repo(tmp_path, files), PARAMS)
     assert count == 2
     assert detail == ["a.py:1  ROW_SIZE", "b.py:1  ROW_SIZE"]
+
+
+def test_route_handlers_named_by_the_framework_are_not_homonyms(tmp_path: Path) -> None:
+    files = {
+        "contact.ts": "export const POST = () => 1\nexport const PAGE_SIZE = 1\n",
+        "search.ts": (
+            "export const POST = () => 2\nexport const GET = () => 2\nexport const PAGE_SIZE = 2\n"
+        ),
+        "check.ts": "export const GET = () => 3\n",
+    }
+    count, detail = constant_homonyms(_repo(tmp_path, files), PARAMS)
+    assert count == 2
+    assert detail == ["contact.ts:2  PAGE_SIZE", "search.ts:3  PAGE_SIZE"]
