@@ -1,9 +1,9 @@
 # ion-repo#T-466 · Server backup: copy the project's R2 buckets off-site too
 - **Type**: improvement
 - **Priority**: 🟠 important
-- **Status**: todo
+- **Status**: in progress — branch feat/t466-server-backup-copy-project-r2, since 2026-12-08
 - **Opened**: 2026-12-08
-- **Effort**: M · **Owner**: — · **Due**: —
+- **Effort**: M · **Owner**: @antoine-tena · **Due**: —
 - **Session**: claude sonnet medium
 - **Touches**: template `config/vps/backup.sh`, `restore-test.sh`, `docs/operations/production.md`; migration no; API contract no
 - **Origin**: emberstudio#T-56, 8 December 2026: the studio's files (client photos of the editor,
