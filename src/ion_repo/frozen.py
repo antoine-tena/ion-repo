@@ -23,6 +23,10 @@ DIFF_LINES = 40
 ENGLISH_TEMPLATE = Version("0.4.0")
 # First release whose sizes are plain words (`small`, not `ember`), its candidates included.
 PLAIN_SIZES = Version("0.4.10rc1")
+SAMPLE_SPEC_BY_FOLDER = {
+    "test/unit": "frontend/test/unit/constants.spec.ts",
+    "test/nuxt": "frontend/test/nuxt/app.nuxt.spec.ts",
+}
 
 
 def frozen_files(root: Path) -> list[str]:
@@ -42,6 +46,20 @@ def deleted_skips(root: Path, source: str) -> list[str]:
         [*command, *missing], cwd=root, check=True, capture_output=True, text=True
     )
     return sorted(set(history.stdout.split()))
+
+
+def unread_samples(root: Path) -> list[str]:
+    """The template's sample specs that the project's own Vitest config does not read: laid beside
+    it, they run nowhere and break the type check, their libraries not being installed."""
+    config = root / "frontend" / "vitest.config.ts"
+    if not config.is_file():
+        return []
+    read = config.read_text()
+    return [
+        sample
+        for folder, sample in SAMPLE_SPEC_BY_FOLDER.items()
+        if folder not in read and not (root / sample).exists()
+    ]
 
 
 def report_frozen_drift(root: Path, source: str, previous: str, current: str) -> None:
