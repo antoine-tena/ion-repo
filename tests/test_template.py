@@ -154,6 +154,17 @@ def test_a_django_backend_without_celery_ships_the_outbox_the_scheduler_and_mail
     assert charter["types"]["packages"] == ["config", "jobs", "privacy", "tests"]
 
 
+@pytest.mark.parametrize("worker", ["none", "celery"])
+def test_a_django_project_passes_its_own_charter(tmp_path: Path, worker: str) -> None:
+    project_dir = generate(tmp_path / "demo", backend="django", frontend="none", worker=worker)
+    subprocess.run(["git", "init", "-q"], cwd=project_dir, check=True)
+    subprocess.run(["git", "add", "-A"], cwd=project_dir, check=True)
+
+    verdict = subprocess.run(["charter"], cwd=project_dir, capture_output=True, text=True)
+
+    assert verdict.returncode == 0, verdict.stdout + verdict.stderr
+
+
 def test_a_celery_project_ships_none_of_the_light_path(tmp_path: Path) -> None:
     project_dir = generate(tmp_path / "demo", backend="django", frontend="none", worker="celery")
     backend = project_dir / "backend"

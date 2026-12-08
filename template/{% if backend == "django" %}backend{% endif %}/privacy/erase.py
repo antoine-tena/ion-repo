@@ -38,6 +38,7 @@ def _delete_files_after_commit(row: models.Model, field_names: list[str]) -> Non
 
 
 def _erase_rows(entry: PersonalModel, user: AbstractBaseUser) -> None:
+    # Blocking lock: the rows are rewritten in this transaction, nobody may race it.
     rows = entry.rows_of(user).select_for_update()
     fields = entry.model._meta.get_fields()
     file_fields = [field.name for field in fields if isinstance(field, models.FileField)]
@@ -71,7 +72,7 @@ def _close_account(user: AbstractBaseUser) -> None:
 def erase_user(user: AbstractBaseUser, *, registry: Registry = default_registry) -> None:
     """Erase one person; raises `ErasureBlockedError` when a blocker refuses, changing nothing."""
     with transaction.atomic():
-        # The account is read back under lock: `user` may be stale, and so may its rights.
+        # Blocking lock: read back under lock, `user` may be stale, and so may its rights.
         locked = get_user_model()._default_manager.select_for_update().get(pk=user.pk)
         reasons = registry.blocking_reasons(locked)
         if reasons:
