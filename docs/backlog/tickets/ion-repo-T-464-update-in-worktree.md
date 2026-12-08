@@ -1,7 +1,7 @@
 # ion-repo#T-464 · `ion repo update` on `develop` works in a worktree, never switches the main tree
 - **Type**: bug
 - **Priority**: 🟠 important
-- **Status**: todo
+- **Status**: in progress — branch fix/t464-update-worktree, since 2026-12-08
 - **Opened**: 2026-12-08
 - **Effort**: S · **Owner**: — · **Due**: —
 - **Session**: claude sonnet low
