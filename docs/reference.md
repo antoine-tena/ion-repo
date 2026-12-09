@@ -149,7 +149,7 @@ repository per site: one lock, one CI, one read key, one `ion repo update`.
 
 `site.toml` has `slug` (the folder's name, and the Cloudflare Worker's), `formula`, `case`,
 `languages` (the first served at the root, the others under `/<code>/`), `core` (the current core
-version) and `studio` (an `https://` address). There is no command that adds a site: the tool
+version, or an older one that has its git tag) and `studio` (an `https://` address). There is no command that adds a site: the tool
 that creates one copies the skeleton and writes its `site.toml`.
 
 Each site is checked: `site.toml`, `astro check`, the build, the weight of each page (what it
@@ -160,6 +160,24 @@ and every page in every language. `ion repo check` runs them on the sites the br
 change of `core/` (the starting site apart) or of the lock reaches every site, as `--all` does.
 `pnpm dev <slug>` runs a site, `pnpm build <slug>` builds it into `sites/<slug>/dist` with its
 `wrangler.jsonc`.
+
+**Older cores.** Each core version is tagged `core-vX.Y.Z`: `pnpm core:tag` tags HEAD with the
+version of `core/package.json` (once per version, nothing pushed: `git push origin core-vX.Y.Z`).
+A site whose `core` is a tagged version older than the current one stays on it. It is built apart,
+from `core/`, `package.json`, the lock and the other root files of that tag, installed once per
+tag under `.fleet/` (ignored by git), beside the site's own folder as it is today; `dist` comes
+back to `sites/<slug>/dist`. The checks, their budgets and `core/fleet.toml` stay today's. `pnpm
+build`, `ion repo check` and `ion repo check --site` do this by themselves; `pnpm dev` refuses a
+pinned site. A `core` that is neither the current version nor a tag fails the `site.toml` check
+and names the tag it needs. `ion repo check` no longer rechecks the pinned sites when the shared
+code (`core/` besides the starting site, `core/tooling/` and `core/fleet.toml` apart) or the lock
+changes; a change of `core/tooling/` or `core/fleet.toml` still reaches every site, since the
+checks are today's. The generated `ci.yml` fetches the tags (the `fetch_tags` input of `pnpm.yml`).
+
+**Leaving the fleet.** `pnpm export:site <slug> <folder>` writes the same assembly to a standalone
+folder: the site, the core it is pinned to (its tag, or today's core) with that core's lock and
+`.gitignore`, and nothing of the other sites. `pnpm install`, then `pnpm build <slug>`, builds the
+same `dist` there.
 
 A fleet is chosen when the repository is created: its stack does not change with `ion repo set`.
 
@@ -173,7 +191,7 @@ jobs:
     uses: antoine-tena/ion-repo/.github/workflows/django.yml@v0.4.15   # an ion-repo release tag
 ```
 
-`django.yml`, `python.yml`, `maven.yml`, `pnpm.yml`, `tauri.yml` (a Tauri app on Windows and macOS runners: rustfmt, Clippy, `cargo test` over the whole workspace, the same tests on Linux beside them, then its installers as artifacts; with the `linux_sidecar_bin` input, a Linux job first builds that binary for musl and the installers embed it), `charter.yml`, `security.yml` (`uv audit`,
+`django.yml`, `python.yml`, `maven.yml`, `pnpm.yml` (with `fetch_tags`, the git tags are fetched too: a fleet builds a site pinned to an older core from its tag), `tauri.yml` (a Tauri app on Windows and macOS runners: rustfmt, Clippy, `cargo test` over the whole workspace, the same tests on Linux beside them, then its installers as artifacts; with the `linux_sidecar_bin` input, a Linux job first builds that binary for musl and the installers embed it), `charter.yml`, `security.yml` (`uv audit`,
 `pnpm audit`, OSV-Scanner for Maven and each `Cargo.lock`), `secrets.yml` (gitleaks), `api-contract.yml` (schema and front types in step with the code, no route broken against `main`'s schema by oasdiff: `breaking-base`, empty to skip; `oasdiff-levels.txt` and `oasdiff-ignore.txt` at the root tune its severities and list accepted breaks), `infra.yml` (podman build,
 actionlint, shellcheck), `sbom.yml` (CycloneDX), `mutation.yml` (mutmut), `vercel.yml`, `bot.yml` (kiln-bot) and `score.yml` (the score's change on a pull request). `charte.yml`,
 `securite.yml` and `contrat-api.yml` are their former names, kept as relays. Databases for tests run in
