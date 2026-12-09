@@ -7,6 +7,8 @@ releases a project crosses; `kiln version cut` drafts the entry of the release i
 entries before v0.4.0 quote kiln's former French names.
 
 ## Unreleased
+- `ion repo update` starts a ratchet it adds to `charter.toml` at the debt the repo already has, with a comment, instead of the template's `budget = 0`: an older repo that already broke the new rule (the constant-name ratchets) no longer turned red at its first full check.
+- `ion repo update` no longer migrates the sample ticket of the former `backlog.md` template (`Ticket title`) into a real 🔴 ticket when it splits the backlog into one file per ticket.
 - The frontend images (Nuxt, Next, Astro, Vite) build again on Node 25 and later, which no longer ship corepack: it is installed from npm, pinned. A project whose Dependabot moved `node` past 24 could not build its image.
 - The Django image and the VPS compose start gunicorn without its control socket: in a read-only container it logged `Control server error: Read-only file system` at each start.
 - `ion repo ci` replays the jobs that call `infra.yml` instead of listing them as not replayed (which made every verdict of a project using it a failure): `podman build --pull` of each `image` directory and `containerfiles` entry, actionlint, shellcheck, the Caddyfile validation and `podman-compose config` after `setup` and `env`, each step only when its input is set. Images are tagged with a per-run prefix and removed after the job, failure included.
