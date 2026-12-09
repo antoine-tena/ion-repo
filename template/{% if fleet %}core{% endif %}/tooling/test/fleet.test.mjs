@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { listSites, readSite } from './fleet.mjs';
+import { listSites, readSite } from '../fleet.mjs';
 
 const FLEET = { formulas: { standard: {} }, cases: ['website'], coreVersion: '1.0.0' };
 const VALID_SITE = `slug = "demo"

@@ -10,7 +10,7 @@ import {
   surveyPage,
   trackerProblems,
   weightProblems,
-} from './pages.mjs';
+} from '../pages.mjs';
 
 function dist(files) {
   const root = mkdtempSync(join(tmpdir(), 'dist-'));

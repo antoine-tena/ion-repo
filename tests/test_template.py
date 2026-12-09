@@ -1175,3 +1175,17 @@ def test_a_site_alone_has_no_fleet_files(tmp_path: Path) -> None:
     assert (project_dir / "frontend/package.json").is_file()
     for path in ("core", "sites", "package.json", "eslint.config.mjs"):
         assert not (project_dir / path).exists()
+
+
+def test_a_released_fleet_scores_100_on_the_grid(
+    tmp_path: Path, released: tuple[Path, str]
+) -> None:
+    project_dir = generate_released(
+        released, tmp_path / "demo", frontend="astro", backend="none", fleet=True
+    )
+    site = project_dir / "sites/demo"
+    shutil.copytree(project_dir / "core/templates/site", site)
+
+    result = score.score_repo(project_dir)
+    # The lockfile is written by `ion repo new` right after the template.
+    assert {gap.rule for gap in result.gaps} <= {"LOCKED-DEPENDENCIES"}
