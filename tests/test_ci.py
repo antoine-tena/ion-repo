@@ -605,6 +605,15 @@ def test_an_infra_job_replays_the_other_inputs() -> None:
     ]
 
 
+def test_the_caddyfile_step_provides_throwaway_certificates() -> None:
+    job = parse_job("c", {"uses": "antoine-tena/ion-repo/.github/workflows/infra.yml@v1",
+                          "with": {"caddyfile": "config/Caddyfile"}})  # fmt: skip
+    command = plan_job(job).steps[-1].command
+    assert "openssl req -x509" in command
+    assert ":/etc/caddy/certs:ro" in command
+    assert 'rm -rf "$certs"' in command
+
+
 def test_the_images_of_an_infra_job_carry_the_run_prefix() -> None:
     inputs = {"image": "backend", "containerfiles": "a/b/Containerfile"}
     job = parse_job("c", {"uses": "antoine-tena/ion-repo/.github/workflows/infra.yml@v1",

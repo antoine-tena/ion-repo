@@ -37,6 +37,26 @@ def _compose_command(inputs: Mapping[str, str]) -> str:
     )
 
 
+def _caddy_command(mount: str) -> str:
+    """Validate the Caddyfile with throwaway certificates in /etc/caddy/certs.
+
+    A Caddyfile may name `tls <cert> <key>` files that only exist on the server; the GitHub
+    workflow's `preparation` creates stand-ins, so the local replay does the same, in a temporary
+    directory it removes afterwards.
+    """
+    certs = (
+        'certs="$(mktemp -d)" && '
+        "openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=ci "
+        '-keyout "$certs/annski.fr.key" -out "$certs/annski.fr.pem" 2>/dev/null && '
+        'chmod 644 "$certs"/*'
+    )
+    run = (
+        f'podman run --rm -v {mount} -v "$certs":/etc/caddy/certs:ro,Z '
+        f"{CADDY_IMAGE} {CADDY_VALIDATE}"
+    )
+    return f'{certs} && {{ {run}; status=$?; rm -rf "$certs"; exit $status; }}'
+
+
 def plan_infra(job: Job, inputs: Mapping[str, str]) -> Plan:
     """infra.yml: each step only when its input is set; images removed whatever happens."""
     steps: list[Step] = []
@@ -56,9 +76,7 @@ def plan_infra(job: Job, inputs: Mapping[str, str]) -> Plan:
         )
     if inputs["caddyfile"]:
         mount = f'"$PWD/"{shlex.quote(inputs["caddyfile"])}:/etc/caddy/Caddyfile:ro,Z'
-        steps.append(
-            Step("Caddyfile", f"podman run --rm -v {mount} {CADDY_IMAGE} {CADDY_VALIDATE}")
-        )
+        steps.append(Step("Caddyfile", _caddy_command(mount)))
     if inputs["compose"]:
         steps.append(Step("compose stack", _compose_command(inputs)))
     if tags:
