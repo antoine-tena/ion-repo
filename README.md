@@ -17,6 +17,8 @@ Make Claude Code build production-grade repos, bring yours up to that grade, and
 
 [**Reference**](docs/reference.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Français](README.fr.md)
 
+*ion-repo is one of the tools of the Ion family: the tools that walk each project from its birth to its light.*
+
 <img src="docs/assets/kiln-new.gif" alt="ion repo new my-app asks three questions (what you build, how big, the team's language), creates a Django and Nuxt app with its first commit, then ion repo check passes ruff, mypy, pytest, ESLint, the type checks and charter, and ion repo score gives it 100/100" width="820">
 
 <i>A real run, played at 1.5× with the waits cut: <code>ion repo new</code>, then <code>ion repo check</code> and <code>ion repo score</code> in the new repo.</i>
