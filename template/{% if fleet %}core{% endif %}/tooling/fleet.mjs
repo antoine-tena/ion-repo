@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 import { parse } from 'smol-toml';
 
+import { listCoreTags, VERSION_PATTERN } from './pins.mjs';
+
 export const FLEET_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 // A Cloudflare Worker's name, which a slug is.
@@ -29,6 +31,7 @@ export function readFleet(root) {
     allowedDomains: settings.allowed_domains ?? [],
     trackerDomains: settings.tracker_domains ?? [],
     coreVersion: version,
+    coreTags: listCoreTags(root),
   };
 }
 
@@ -38,6 +41,16 @@ function languageProblems(languages) {
   if (wrong.length > 0) return [`languages: unknown code ${wrong.join(', ')}`];
   if (new Set(languages).size !== languages.length) return ['languages: a code twice'];
   return [];
+}
+
+function coreProblems(core, fleet) {
+  if (core === fleet.coreVersion) return [];
+  if (!VERSION_PATTERN.test(String(core))) return ['core: a version, X.Y.Z'];
+  if (fleet.coreTags?.includes(core)) return [];
+  return [
+    `core: the current core is ${fleet.coreVersion}; an older one needs its tag core-v${core}` +
+      ` (tags: ${fleet.coreTags?.map((version) => `core-v${version}`).join(', ') || 'none'})`,
+  ];
 }
 
 function fieldProblems(site, slug, fleet) {
@@ -51,9 +64,7 @@ function fieldProblems(site, slug, fleet) {
     problems.push(`case: one of ${fleet.cases.join(', ')} (core/fleet.toml)`);
   }
   problems.push(...languageProblems(site.languages));
-  if (site.core !== fleet.coreVersion) {
-    problems.push(`core: this fleet's core is ${fleet.coreVersion}, no other can be built yet`);
-  }
+  problems.push(...coreProblems(site.core, fleet));
   if (!String(site.studio ?? '').startsWith('https://')) problems.push('studio: an https:// address');
   return problems;
 }

@@ -6,7 +6,7 @@ import { argv, exit } from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 
-import { runAstro, writeWorkerConfig } from './build.mjs';
+import { runSiteAstro, writeWorkerConfig } from './build.mjs';
 import { FLEET_ROOT, listSites, readFleet, readSite } from './fleet.mjs';
 import {
   languageProblems,
@@ -29,7 +29,7 @@ function entries(name, problems) {
 }
 
 function astroCheck(root, slug, name, command) {
-  const { isOk, output } = runAstro(root, slug, command, { isCaptured: true });
+  const { isOk, output } = runSiteAstro(root, slug, command, { isCaptured: true });
   return entries(name, isOk ? [] : [{ detail: tail(output) }]);
 }
 

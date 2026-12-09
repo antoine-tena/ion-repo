@@ -12,5 +12,5 @@ export default defineConfig([
       "@typescript-eslint/no-explicit-any": "error",
     },
   },
-  globalIgnores(["**/dist/**", "**/.astro/**", ".claude/**"]),
+  globalIgnores(["**/dist/**", "**/.astro/**", ".claude/**", ".fleet/**"]),
 ]);

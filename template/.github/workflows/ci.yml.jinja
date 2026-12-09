@@ -54,6 +54,9 @@ jobs:
   frontend:
     uses: antoine-tena/ion-repo/.github/workflows/pnpm.yml@{{ kiln_pin }}
     with:
+{%- if fleet %}
+      fetch_tags: true
+{%- endif %}
 {%- if fd != 'frontend' %}
       directory: {{ fd }}
 {%- endif %}
