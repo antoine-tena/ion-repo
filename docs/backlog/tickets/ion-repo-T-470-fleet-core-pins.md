@@ -1,7 +1,7 @@
 # ion-repo#T-470 · Fleet: a site pinned to an older core, and a site leaving the fleet
 - **Type**: improvement
 - **Priority**: 🟠 important
-- **Status**: in progress — branch feat/fleet-core-pins, since 2026-12-09; all four boxes done and checked on a generated fleet, waiting for the merge
+- **Status**: in progress — branch feat/fleet-core-pins, since 2026-12-09
 - **Opened**: 2026-12-09
 - **Effort**: M · **Owner**: — · **Due**: —
 - **Session**: claude sonnet high · agy gemini-4-hydrogen high
