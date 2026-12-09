@@ -21,6 +21,7 @@ from ion_repo.backlog import (
     split_backlog,
     split_into_folder,
 )
+from ion_repo.charter.seed import seed_new_ratchets
 from ion_repo.check import check_project
 from ion_repo.contract import generate_api_contract
 from ion_repo.craft_plugins import add_craft_plugins
@@ -226,6 +227,8 @@ def apply_template(root: Path, answers: Mapping[str, object] | None = None) -> N
         ui.note(f"{named} ticket files named after their title (<repo>-T-NN-<slug>.md).")
     for moved in release_files.migrate(root) + session_runners.migrate(root):
         ui.note(f"backlog: {moved}.")
+    if seeded := seed_new_ratchets(root):
+        ui.note(f"charter.toml: new ratchets start at the debt found ({', '.join(seeded)}).")
     # Shown first, written on a yes; kiln-bot and CI have nobody to ask and write nothing.
     migrate_tickets(root, ask=input if sys.stdin.isatty() and sys.stdout.isatty() else None)
 
