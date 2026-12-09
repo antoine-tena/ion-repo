@@ -436,3 +436,24 @@ def test_the_good_first_issues_setting_survives_the_former_how_to(tmp_path: Path
     assert split_into_folder(tmp_path)
 
     assert (folder / "README.md").read_text().endswith(f"\n{setting}")
+
+
+def test_the_former_template_s_sample_ticket_is_not_migrated(tmp_path: Path) -> None:
+    folder = tmp_path / "docs/backlog"
+    folder.mkdir(parents=True)
+    sample = (
+        "### acme#T-01 · Ticket title\n- **Type**: task\n- **Status**: todo\n"
+        "- **Opened**: 2026-10-31\n- **Effort**: S · **Owner**: — · **Due**: —\n"
+        "- **Origin**: —\n\nWhat to do, why, where to look.\n\n"
+    )
+    (folder / "backlog.md").write_text(
+        SINGLE_BACKLOG.replace("### acme#T-08", sample + "### acme#T-08", 1)
+    )
+    (tmp_path / ".copier-answers.yml").write_text("name: acme\n")
+
+    assert split_into_folder(tmp_path)
+
+    names = sorted(file.name for file in (folder / "tickets").iterdir())
+    assert not any("T-01" in name for name in names)
+    assert any("T-08" in name for name in names)
+    assert "Ticket title" not in (folder / "README.md").read_text()
