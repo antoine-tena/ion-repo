@@ -494,7 +494,7 @@ dépôt par site : un verrou, une CI, une clé de lecture, un `ion repo update`.
 
 `site.toml` porte `slug` (le nom du dossier, et du Worker Cloudflare), `formula`, `case`,
 `languages` (la première servie à la racine, les autres sous `/<code>/`), `core` (la version
-courante du cœur) et `studio` (une adresse en `https://`). Aucune commande n’ajoute un site :
+courante du cœur, ou une plus ancienne qui a son tag git) et `studio` (une adresse en `https://`). Aucune commande n’ajoute un site :
 l’outil qui en crée un copie le squelette et écrit son `site.toml`.
 
 Chaque site est contrôlé : `site.toml`, `astro check`, la construction, le poids de chaque page
@@ -505,6 +505,26 @@ script à l’exécution n’est pas vu), et chaque page dans chaque langue. `io
 sur les sites que la branche a modifiés ; un changement de `core/` (hors site de départ) ou du
 verrou touche tous les sites, comme `--all`. `pnpm dev <slug>` lance un site, `pnpm build <slug>`
 le construit dans `sites/<slug>/dist` avec son `wrangler.jsonc`.
+
+**Cœurs plus anciens.** Chaque version du cœur porte un tag `core-vX.Y.Z` : `pnpm core:tag` tague
+HEAD de la version de `core/package.json` (une fois par version, rien n’est poussé :
+`git push origin core-vX.Y.Z`). Un site dont `core` est une version taguée plus ancienne que la
+courante y reste. Il est construit à part, avec `core/`, `package.json`, le verrou et les autres
+fichiers de la racine de ce tag, installés une fois par tag sous `.fleet/` (ignoré par git), à
+côté du dossier du site tel qu’il est aujourd’hui ; le `dist` revient dans `sites/<slug>/dist`.
+Les contrôles, leurs budgets et `core/fleet.toml` restent ceux d’aujourd’hui. `pnpm build`,
+`ion repo check` et `ion repo check --site` le font d’eux-mêmes ; `pnpm dev` refuse un site épinglé.
+Un `core` qui n’est ni la version courante ni un tag fait échouer le contrôle de `site.toml` et
+nomme le tag qu’il lui faut. `ion repo check` ne recontrôle plus les sites épinglés quand le code
+partagé (`core/` hors site de départ, `core/tooling/` et `core/fleet.toml` à part) ou le verrou
+change ; un changement de `core/tooling/` ou de `core/fleet.toml` touche toujours tous les sites,
+puisque les contrôles sont ceux d’aujourd’hui. Le `ci.yml` généré récupère les tags (entrée
+`fetch_tags` de `pnpm.yml`).
+
+**Quitter la flotte.** `pnpm export:site <slug> <dossier>` écrit le même assemblage dans un dossier
+autonome : le site, le cœur auquel il est épinglé (son tag, ou le cœur d’aujourd’hui) avec le
+verrou de ce cœur et un `.gitignore`, rien des autres sites. `pnpm install`, puis
+`pnpm build <slug>`, y construit le même `dist`.
 
 La flotte se choisit à la création du dépôt : sa pile ne change pas avec `ion repo set`.
 
@@ -519,7 +539,7 @@ Python, podman pour les conteneurs (bases de test comprises), podman-compose ins
 | `django.yml` | Backend Django : ruff, `charter types`, migrations manquantes, migrations appliquées à une base vide, pytest (schéma construit depuis les modèles) et couverture, contre PostgreSQL et Redis lancés par podman. |
 | `python.yml` | Tout projet uv (FastAPI, données, Streamlit, Dash) : ruff, mypy, pytest avec un plancher de couverture ; PostgreSQL en option. |
 | `maven.yml` | Backend Java : `./mvnw verify` (compilation stricte, JUnit, plancher de couverture JaCoCo) sur un JDK Temurin. |
-| `pnpm.yml` | Front pnpm (Nuxt, Next.js, Astro, Vite + React) : scripts de `package.json` dans l'ordre ; pnpm pris dans `packageManager` ; `manager: npm` pour un repo adopté verrouillé par `package-lock.json` (`npm ci`, `npm run`). |
+| `pnpm.yml` | Front pnpm (Nuxt, Next.js, Astro, Vite + React) : scripts de `package.json` dans l'ordre ; pnpm pris dans `packageManager` ; `fetch_tags` récupère aussi les tags git (une flotte construit un site épinglé à un cœur plus ancien depuis son tag) ; `manager: npm` pour un repo adopté verrouillé par `package-lock.json` (`npm ci`, `npm run`). |
 | `tauri.yml` | App Tauri, construite nativement sur les runners Windows et macOS : rustfmt, Clippy, `cargo test` sur tout le workspace, les mêmes tests sur Linux à côté, puis les installeurs (`.msi`, `.exe`, `.dmg`) en artefacts ; Rust pris dans `rust-toolchain.toml`. Avec l'entrée `linux_sidecar_bin` (réglage du même nom, `ion repo set linux_sidecar_bin=<binaire>`, vide par défaut), un job Linux compile d'abord ce binaire du cœur Rust en musl et chaque installeur l'embarque dans `src-tauri/resources/`. |
 | `charter.yml` | Règles de `charter.toml`. |
 | `security.yml` | `uv audit`, `pnpm audit` et OSV-Scanner pour un projet Maven et chaque `Cargo.lock`. |

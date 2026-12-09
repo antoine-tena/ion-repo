@@ -7,7 +7,8 @@ import { dirname, join } from 'node:path';
 import { argv, execPath, exit } from 'node:process';
 import { fileURLToPath } from 'node:url';
 
-import { FLEET_ROOT } from './fleet.mjs';
+import { FLEET_ROOT, readFleet, readSite } from './fleet.mjs';
+import { assemblePinned, collectDist, pinnedVersion } from './pins.mjs';
 
 const WORKER_COMPATIBILITY_DATE = '2026-12-01';
 
@@ -25,6 +26,24 @@ export function runAstro(root, slug, command, { isCaptured = false, extra = [] }
   );
   const output = `${outcome.stdout ?? ''}${outcome.stderr ?? ''}`;
   return { isOk: outcome.status === 0, output };
+}
+
+/**
+ * Runs Astro on a site against today's core, or, when its site.toml pins an older core, apart
+ * against that core's tag; the `dist` of a build made apart is brought back beside the site.
+ */
+export function runSiteAstro(root, slug, command, options = {}) {
+  const fleet = readFleet(root);
+  const version = pinnedVersion(readSite(root, slug, fleet).site, fleet);
+  if (!version) return runAstro(root, slug, command, options);
+  try {
+    const folder = assemblePinned(root, slug, version);
+    const outcome = runAstro(folder, slug, command, options);
+    if (outcome.isOk && command === 'build') collectDist(root, slug, folder);
+    return outcome;
+  } catch (error) {
+    return { isOk: false, output: `core ${version}: ${error.message}` };
+  }
 }
 
 export function writeWorkerConfig(root, slug) {
@@ -45,7 +64,8 @@ if (argv[1] === fileURLToPath(import.meta.url)) {
     console.error('Which site? node core/tooling/build.mjs <slug>');
     exit(2);
   }
-  const { isOk } = runAstro(FLEET_ROOT, slug, 'build');
+  const { isOk, output } = runSiteAstro(FLEET_ROOT, slug, 'build');
   if (isOk) writeWorkerConfig(FLEET_ROOT, slug);
+  else if (output) console.error(output);
   exit(isOk ? 0 : 1);
 }

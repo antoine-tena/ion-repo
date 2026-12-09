@@ -1169,6 +1169,30 @@ def test_a_fleet_is_core_and_sites_at_the_root(tmp_path: Path) -> None:
     assert "[SITE-TOML]" in (project_dir / ".claude/rules/ion-repo/astro.md").read_text()
 
 
+def test_a_fleet_keeps_a_site_on_an_older_core_and_lets_it_leave(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo", frontend="astro", backend="none", fleet=True)
+
+    for tool in ("pins", "export", "tag"):
+        assert (project_dir / f"core/tooling/{tool}.mjs").is_file()
+    assert (project_dir / "core/tooling/test/pins.test.mjs").is_file()
+    scripts = json.loads((project_dir / "package.json").read_text())["scripts"]
+    assert scripts["core:tag"] == "node core/tooling/tag.mjs"
+    assert scripts["export:site"] == "node core/tooling/export.mjs"
+    # The tags are fetched in CI, the older cores' assemblies stay out of git and ESLint.
+    workflow = yaml.safe_load((project_dir / ".github/workflows/ci.yml").read_text())
+    assert workflow["jobs"]["frontend"]["with"]["fetch_tags"] is True
+    assert ".fleet/" in (project_dir / ".gitignore").read_text().splitlines()
+    assert ".fleet/**" in (project_dir / "eslint.config.mjs").read_text()
+
+
+def test_the_pnpm_workflow_fetches_tags_only_when_asked() -> None:
+    workflow = yaml.safe_load((TEMPLATE_DIR / ".github/workflows/pnpm.yml").read_text())
+
+    assert workflow[True]["workflow_call"]["inputs"]["fetch_tags"]["default"] is False
+    checkout = workflow["jobs"]["pnpm"]["steps"][0]
+    assert checkout["with"]["fetch-tags"] == "${{ inputs.fetch_tags }}"
+
+
 def test_a_site_alone_has_no_fleet_files(tmp_path: Path) -> None:
     project_dir = generate(tmp_path / "demo", frontend="astro", backend="none")
 
