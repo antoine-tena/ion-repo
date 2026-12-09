@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -16,6 +17,63 @@ def fleet(root: Path, *slugs: str) -> Path:
         (root / "sites" / slug).mkdir(parents=True)
     (root / "sites/README.md").write_text("")
     return root
+
+
+def pinned_fleet(root: Path) -> Path:
+    """Today's core is 2.0.0: `club` and `bakery` follow it, `old` stays on 1.4.0."""
+    fleet(root, "bakery", "club", "old")
+    (root / "core/package.json").write_text(json.dumps({"version": "2.0.0"}))
+    for slug, core in (("bakery", "2.0.0"), ("club", "2.0.0"), ("old", "1.4.0")):
+        (root / "sites" / slug / "site.toml").write_text(f'slug = "{slug}"\ncore = "{core}"\n')
+    return root
+
+
+@pytest.mark.parametrize(
+    ("changed", "reached"),
+    [
+        (["core/components/BaseLayout.astro"], ["bakery", "club"]),
+        (["core/styles/global.css", "pnpm-lock.yaml"], ["bakery", "club"]),
+        (["core/package.json"], ["bakery", "club"]),
+        (["core/tooling/pages.mjs"], ["bakery", "club", "old"]),
+        (["core/fleet.toml"], ["bakery", "club", "old"]),
+        (["sites/old/src/pages/index.astro"], ["old"]),
+        (["sites/old/site.toml", "core/components/BaseLayout.astro"], ["bakery", "club", "old"]),
+        (["core/templates/site/site.toml.example"], []),
+        (None, ["bakery", "club", "old"]),
+    ],
+)
+def test_a_site_pinned_to_an_older_core_is_not_rechecked_by_the_shared_code(
+    tmp_path: Path, changed: list[str] | None, reached: list[str]
+) -> None:
+    root = pinned_fleet(tmp_path)
+
+    assert sites.affected_sites(root, changed) == reached
+
+
+@pytest.mark.parametrize(
+    ("site_toml", "pinned"),
+    [
+        ('core = "1.4.0"', True),
+        ('core = "2.0.0"', False),
+        ("core = 3", False),
+        ("not toml [", False),
+        ("", False),
+    ],
+)
+def test_a_site_is_pinned_when_its_core_is_not_todays(
+    tmp_path: Path, site_toml: str, pinned: bool
+) -> None:
+    root = pinned_fleet(tmp_path)
+    (root / "sites/old/site.toml").write_text(site_toml)
+
+    assert sites.is_pinned(root, "old") is pinned
+
+
+def test_without_a_core_version_no_site_is_pinned(tmp_path: Path) -> None:
+    root = pinned_fleet(tmp_path)
+    (root / "core/package.json").unlink()
+
+    assert not sites.is_pinned(root, "old")
 
 
 @pytest.mark.parametrize(

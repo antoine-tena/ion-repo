@@ -3,10 +3,15 @@ changes reach, and the command that checks one.
 
 The checks themselves, and the values they hold the sites to, belong to the fleet
 (`core/tooling/check.mjs`, `core/fleet.toml`): ion-repo only chooses the sites. A change of a
-site's folder reaches that site; one of the shared code or of the lock, every site.
+site's folder reaches that site; one of the shared code or of the lock, the sites built against
+today's core. A site pinned to an older core (its `core` is not the version of `core/package.json`)
+is built apart from that core's tag, so the shared code does not reach it; the checks, which stay
+today's, do (`core/tooling/`, `core/fleet.toml`).
 """
 
+import json
 import sys
+import tomllib
 from pathlib import Path, PurePosixPath
 
 from ion_repo.dev.processes import pnpm_install_command
@@ -17,6 +22,9 @@ from ion_repo.stack import Command
 SITES_DIR = "sites"
 CORE_DIR = "core"
 CHECK_SCRIPT = "core/tooling/check.mjs"
+CORE_PACKAGE = "core/package.json"
+# The checks and their budgets are today's for every site, a pinned one included.
+CHECK_PATHS = (f"{CORE_DIR}/tooling/", f"{CORE_DIR}/fleet.toml")
 # The starting site is a copy source: changing it changes no site.
 SKELETON_PREFIX = f"{CORE_DIR}/templates/"
 SHARED_FILES = frozenset(
@@ -44,10 +52,35 @@ def affected_sites(root: Path, changed: list[str] | None) -> list[str]:
         for parts in (PurePosixPath(path).parts for path in changed)
         if len(parts) >= SITE_PATH_PARTS and parts[0] == SITES_DIR
     }
+    if any(_reaches_current_sites(path) for path in changed):
+        touched |= {slug for slug in sites if not is_pinned(root, slug)}
     return [slug for slug in sites if slug in touched]
 
 
+def core_version(root: Path) -> str | None:
+    """The version of today's `core/`."""
+    try:
+        version = json.loads((root / CORE_PACKAGE).read_text())["version"]
+    except OSError, ValueError, KeyError, TypeError:
+        return None
+    return version if isinstance(version, str) else None
+
+
+def is_pinned(root: Path, slug: str) -> bool:
+    """Whether the site is built against an older core than today's (its tag)."""
+    current = core_version(root)
+    try:
+        pinned = tomllib.loads((root / SITES_DIR / slug / "site.toml").read_text()).get("core")
+    except OSError, tomllib.TOMLDecodeError:
+        return False
+    return current is not None and isinstance(pinned, str) and pinned != current
+
+
 def _reaches_every_site(path: str) -> bool:
+    return path.startswith(CHECK_PATHS)
+
+
+def _reaches_current_sites(path: str) -> bool:
     if path in SHARED_FILES:
         return True
     return path.startswith(f"{CORE_DIR}/") and not path.startswith(SKELETON_PREFIX)
