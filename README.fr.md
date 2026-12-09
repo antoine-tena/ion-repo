@@ -17,6 +17,8 @@ ion-repo donne à Claude Code de quoi construire des repos de qualité productio
 
 [**Référence**](docs/reference.fr.md) · [Journal des versions](CHANGELOG.md) · [Contribuer](CONTRIBUTING.md) · [English](README.md)
 
+*ion-repo est l'un des outils de la famille Ion : les outils qui accompagnent chaque projet, de sa naissance à sa lumière.*
+
 <img src="docs/assets/kiln-new.gif" alt="ion repo new my-app pose trois questions (ce que l'on construit, sa taille, la langue de l'équipe), crée une application Django et Nuxt avec son premier commit, puis ion repo check passe ruff, mypy, pytest, ESLint, les types et charter, et ion repo score lui donne 100/100" width="820">
 
 <i>Une vraie exécution, jouée en 1,5× et coupée pendant les attentes : <code>ion repo new</code>, puis <code>ion repo check</code> et <code>ion repo score</code> dans le nouveau repo.</i>
