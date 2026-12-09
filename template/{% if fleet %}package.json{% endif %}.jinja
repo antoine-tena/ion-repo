@@ -1,0 +1,30 @@
+{
+  "name": "{{ name }}",
+  "type": "module",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "node core/tooling/dev.mjs",
+    "build": "node core/tooling/build.mjs",
+    "lint": "eslint --cache --cache-strategy content",
+    "check:sites": "node core/tooling/check.mjs",
+    "test": "node --test \"core/tooling/*.test.mjs\""
+  },
+  "dependencies": {
+    "@tailwindcss/vite": "4.3.3",
+    "astro": "7.3.8",
+    "parse5": "8.1.1",
+    "sharp": "0.35.5",
+    "smol-toml": "1.9.1",
+    "tailwindcss": "4.3.3"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.10",
+    "@types/node": "24.19.1",
+    "eslint": "10.16.0",
+    "eslint-plugin-astro": "3.2.1",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.74.0"
+  },
+  "packageManager": "pnpm@12.8.1"
+}

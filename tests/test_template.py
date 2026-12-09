@@ -1151,3 +1151,27 @@ def test_a_nuxt_repos_own_vitest_setup_survives_an_update() -> None:
     assert "frontend/vitest.config.ts" in kept
     assert "frontend/test/unit/constants.spec.ts" in kept
     assert "frontend/test/nuxt/app.nuxt.spec.ts" in kept
+
+
+def test_a_fleet_is_core_and_sites_at_the_root(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo", frontend="astro", backend="none", fleet=True)
+
+    answers = yaml.safe_load((project_dir / ".copier-answers.yml").read_text())
+    assert (answers["fleet"], answers["frontend_dir"]) == (True, ".")
+    for path in ("core/tooling/check.mjs", "core/fleet.toml", "core/package.json", "sites"):
+        assert (project_dir / path).exists()
+    assert (project_dir / "package.json").is_file()
+    assert not (project_dir / "frontend").exists()
+    workflow = yaml.safe_load((project_dir / ".github/workflows/ci.yml").read_text())
+    assert workflow["jobs"]["frontend"]["with"]["scripts"] == "lint\ntest\ncheck:sites --all\n"
+    charter = tomllib.loads((project_dir / "charter.toml").read_text())
+    assert charter["ratchets"]["file-size"]["files"] == ["core/**", "sites/**"]
+    assert "[SITE-TOML]" in (project_dir / ".claude/rules/ion-repo/astro.md").read_text()
+
+
+def test_a_site_alone_has_no_fleet_files(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo", frontend="astro", backend="none")
+
+    assert (project_dir / "frontend/package.json").is_file()
+    for path in ("core", "sites", "package.json", "eslint.config.mjs"):
+        assert not (project_dir / path).exists()

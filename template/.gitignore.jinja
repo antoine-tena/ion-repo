@@ -45,6 +45,16 @@ htmlcov/
 .ruff_cache/
 .pytest_cache/
 {%- endif %}
+{%- if fleet %}
+
+# --- Sites: what a build writes, the Worker's configuration included ---
+node_modules/
+sites/*/dist/
+sites/*/.astro/
+sites/*/.wrangler/
+sites/*/wrangler.jsonc
+.eslintcache
+{%- endif %}
 {%- if backend == 'java' %}
 
 # --- Java (backend): Maven and JVM output, key stores ---

@@ -1,0 +1,9 @@
+/* [STYLE-3] The fleet's only CSS file: Tailwind, then the theme tokens. A site's own classes are
+   found from its folder, the shared components' from the line below. */
+@import "tailwindcss";
+@source "../components";
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, sans-serif;
+  --color-brand: oklch(0.55 0.15 250);
+}

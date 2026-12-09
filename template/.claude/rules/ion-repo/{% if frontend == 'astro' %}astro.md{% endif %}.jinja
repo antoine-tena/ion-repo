@@ -7,9 +7,28 @@ paths:
 <!-- Written by ion-repo and kept current by `ion repo update`: do not edit, it would be overwritten. -->
 # Frontend: Astro 7
 
+{% if fleet -%}
+A fleet: `core/` shared by every site (`components/`, `styles/`, `tooling/`, `config.mjs`),
+`sites/<slug>/` one site each (`site.toml`, `src/`, `public/`). Run one: `ion repo dev` (the
+first site; another: `pnpm dev <slug>`); check: `ion repo check` (the sites the branch changed).
+
+## Sites
+
+- **[SITE-TOML]** `site.toml` says who the site is: `slug` (the folder's name), `formula` and
+  `case` (the lists of `core/fleet.toml`), `languages`, `core`, `studio`. A value the fleet
+  decides is written in `core/fleet.toml`, never in a script.
+- **[SITE-OWN]** What one site needs lives in its folder; it goes to `core/` only once a second
+  site uses it.
+- **[SITE-PROMISES]** Each page stays within its formula's weight, loads nothing from a tracker
+  and exists in every declared language: `core/tooling/` checks it. A new third-party host is
+  added to `allowed_domains` and justified.
+- **[CORE-VERSION]** A change of `core/` that a site could notice raises the version in
+  `core/package.json`, and each `site.toml` follows.
+{%- else -%}
 `{{ fp }}src/`: pages (`pages/`), layouts (`layouts/`), styles, constants (`constants.ts`). Read
 `{{ fp }}AGENTS.md` before using an Astro API. Run: `ion repo dev` (an agent runs
 `astro dev --background`, then `astro dev stop`); check: `ion repo check` (`astro check`).
+{%- endif %}
 
 ## Code
 
@@ -39,7 +58,7 @@ paths:
   classes) and, when needed, a `<script>`.
 - **[STYLE-2]** **Tailwind by default**, right in the markup. Separate CSS only for a multi-step
   animation, a native browser element or a black-box third-party component.
-- **[STYLE-3]** `src/styles/global.css` is the only CSS file, imported by the base layout: it
+- **[STYLE-3]** `{{ 'core/styles/global.css' if fleet else 'src/styles/global.css' }}` is the only CSS file, imported by the base layout: it
   imports Tailwind and holds the theme tokens (`@theme`). A component writes the class of a
   token, never an arbitrary value that copies it.
 - **[STYLE-5]** Banned: bursts of arbitrary classes, `@apply` to rebuild a component,
