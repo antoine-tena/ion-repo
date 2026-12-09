@@ -62,12 +62,13 @@ class Repo:
         # A pathspec of excludes alone is read against the current directory, not the root.
         patterns = patterns or ([":/"] if waived else [])
         listed = self.git(
-            "ls-files", "--cached", "--others", "--exclude-standard", "--", *patterns, *waived
-        ).split()
+            "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *patterns, *waived
+        ).split("\0")
         kept = dict.fromkeys(
             path
             for path in listed
-            if (self.root / path).exists()
+            if path
+            and (self.root / path).exists()
             and not (excluded and any(fragment in path for fragment in self.excluded))
         )
         return [self.root / path for path in kept]
