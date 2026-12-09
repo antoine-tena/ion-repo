@@ -1,7 +1,7 @@
 # ion-repo#T-470 · Fleet: a site pinned to an older core, and a site leaving the fleet
 - **Type**: improvement
 - **Priority**: 🟠 important
-- **Status**: blocked — waiting for ion-repo#T-469
+- **Status**: todo
 - **Opened**: 2026-12-09
 - **Effort**: M · **Owner**: — · **Due**: —
 - **Session**: claude sonnet high · agy gemini-4-hydrogen high
