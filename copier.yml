@@ -30,6 +30,12 @@ _skip_if_exists:
   - frontend/src-tauri/icons/icon.ico
   - frontend/app/favicon.ico
   - frontend/server/plugins/csp-nonce.ts
+  # A fleet's own from the first day: its version, its offers, its look, its starting site.
+  - core/package.json
+  - core/fleet.toml
+  - core/styles/global.css
+  - core/components/BaseLayout.astro
+  - core/templates/site/**
 
 # First question: the size of the project, four notches from tiny to large. It chooses how much
 # ceremony the project gets (rules, CI, containers), and changes later with `ion repo set size=…`.
@@ -142,11 +148,6 @@ backend_dir:
   default: backend
   when: "{{ (backend_dir | default('backend')) != 'backend' }}"
 
-frontend_dir:
-  type: str
-  default: frontend
-  when: "{{ (frontend_dir | default('frontend')) != 'frontend' }}"
-
 # Package manager of the JavaScript front: pnpm for a new repo; npm kept for an adopted repo that
 # locks with package-lock.json (`ion repo adopt` finds it), so the rules, the CI and `ion repo ci`
 # install with npm and never leave a pnpm-lock.yaml beside it. Asked of no one.
@@ -205,6 +206,21 @@ frontend:
     {% if project_type == 'app' %}nuxt{% elif project_type == 'site' %}astro{% elif project_type == 'dashboard' %}streamlit{% elif project_type == 'desktop' %}tauri{% else %}none{% endif %}
   validator: >-
     {% if backend == 'none' and frontend == 'none' and not kept %}A backend or a frontend is needed.{% elif frontend == 'tauri' and backend != 'none' %}A Tauri app carries its own core, in Rust: backend none.{% endif %}
+
+# A fleet: one repository holding many small Astro sites, `core/` shared and `sites/<slug>/` for
+# each one, instead of a repository per site. Chosen at creation (`ion repo new --fleet`): the
+# layout does not change afterwards.
+fleet:
+  type: bool
+  help: A fleet of sites in one repo (core/ and sites/<slug>/)?
+  default: false
+  when: "{{ frontend == 'astro' and backend == 'none' }}"
+
+# A fleet's front is the repository itself: one package.json and one lock at the root.
+frontend_dir:
+  type: str
+  default: "{{ '.' if fleet else 'frontend' }}"
+  when: "{{ fleet or (frontend_dir | default('frontend')) != 'frontend' }}"
 
 podman:
   type: bool

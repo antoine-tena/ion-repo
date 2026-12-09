@@ -1,0 +1,6 @@
+slug = "<slug>"              # name of the folder, of the Worker, and in the studio
+formula = "standard"         # one of core/fleet.toml
+case = "website"             # one of core/fleet.toml
+languages = ["en"]           # the first one is served at the root, the others under /<code>/
+core = "1.0.0"               # version of core/ the site is built against
+studio = "https://api.example.org"

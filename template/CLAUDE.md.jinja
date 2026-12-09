@@ -35,6 +35,11 @@ Read before exploring; update in the commit changing a folder, domain or entry p
 {% elif frontend == 'next' -%}
 - `{{ fp }}app/`: routes (App Router); `{{ fp }}components/`: components; `{{ fp }}lib/`:
   API client and constants (`constants.ts`).
+{% elif fleet -%}
+- `core/`: shared by every site (`components/`, `styles/global.css`, `config.mjs`), the fleet's
+  values (`fleet.toml`), its version (`package.json`), build and checks (`tooling/`), the starting
+  site (`templates/site/`).
+- `sites/<slug>/`: one site (`site.toml`, `src/`, `public/`).
 {% elif frontend == 'astro' -%}
 - `{{ fp }}src/`: pages (`pages/`), layouts (`layouts/`), styles, constants (`constants.ts`).
 {% elif frontend == 'vite-react' -%}

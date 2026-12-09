@@ -77,6 +77,7 @@ SETTABLE_KEYS = (
     "large_files",
     "protected_branches",
 )
+FLEET_FIXED_KEYS = frozenset({"backend", "frontend", "frontend_dir", "deploy"})
 LIST_KEYS = frozenset({"team", "large_files", "protected_branches"})
 # The demo of a new project's front (a backend health badge, its typed client): it leans on the
 # template's constants and generated API types, which a front already built has replaced.
@@ -132,6 +133,8 @@ def apply_settings(root: Path, assignments: list[str]) -> None:
     check_working_branch(root, "chore/ion-repo-set")
     step("Settings: " + ", ".join(f"{key}={value}" for key, value in changes.items()))
     previous_stack = load_stack(root)
+    if previous_stack.is_fleet and (fixed := sorted(FLEET_FIXED_KEYS & changes.keys())):
+        raise KilnError(f"a fleet's stack does not change: {', '.join(fixed)}")
     previous_name = str(read_answers(root).get("name", ""))
     apply_template(root, follow_plugin_name(read_answers(root), changes))
     new_name = changes.get("name")

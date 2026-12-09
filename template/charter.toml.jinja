@@ -7,6 +7,7 @@
 {%- set python_files = ([(bp ~ '*.py'), (bp ~ '**/*.py')] if backend in ['django', 'fastapi', 'data', 'cli'] else []) + ([(fp ~ '*.py'), (fp ~ '**/*.py')] if frontend in ['streamlit', 'dash'] else []) %}
 {%- set java_files = [(bp ~ 'src/**/*.java')] if backend == 'java' else [] %}
 {%- set front_files = {'nuxt': [(fp ~ 'app/**')], 'next': [(fp ~ 'app/**'), (fp ~ 'components/**'), (fp ~ 'lib/**')], 'astro': [(fp ~ 'src/**')], 'vite-react': [(fp ~ 'src/**')], 'tauri': [(fp ~ 'src/**')]}.get(frontend, []) %}
+{%- if fleet %}{% set front_files = ['core/**', 'sites/**'] %}{% endif %}
 
 size = "{{ size }}"
 exclude = ["/migrations/", "/notebooks/"]
@@ -165,7 +166,7 @@ suffixes = [".ts", ".tsx"]
 test_suffixes = [".test.ts", ".test.tsx"]
 {%- elif frontend == 'astro' %}
 suffixes = [".ts", ".astro", ".mjs"]
-test_suffixes = [".test.ts", ".spec.ts"]
+test_suffixes = [".test.ts", ".spec.ts"{{ ', ".test.mjs"' if fleet }}]
 {%- endif %}
 floor = 0
 {%- endif %}

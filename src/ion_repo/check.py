@@ -39,6 +39,7 @@ from ion_repo.install import (
 from ion_repo.ledger import Run, append_run, flaky_tests, run_teeing, seconds_shown, slowest_tests
 from ion_repo.quarantine import quarantine_problems
 from ion_repo.shell import KilnError, run, run_status, step
+from ion_repo.sites import affected_sites, site_command
 from ion_repo.stack import Command, Stack, load_stack
 
 
@@ -158,6 +159,8 @@ def _check_commands(
     typed_directory = types.get("directory", stack.backend_dir) if isinstance(types, dict) else None
     commands: list[Command] = []
     for command in stack.check_commands(with_tests):
+        if command.label == "charter" and stack.is_fleet:
+            commands += _site_commands(root, changed)
         if command.label == "charter":
             if charter_config.charter_path(root) is None:
                 ui.note("charter: no charter.toml, check skipped")
@@ -181,6 +184,12 @@ def _check_commands(
             continue
         commands.append(through_lock_manager(root, command))
     return commands
+
+
+def _site_commands(root: Path, changed: list[str] | None) -> list[Command]:
+    slugs = affected_sites(root, changed)
+    ui.note(f"sites: {', '.join(slugs) or 'none to check'}")
+    return [site_command(slug) for slug in slugs]
 
 
 def _scoped_tests(root: Path, command: Command, changed: list[str]) -> Command | None:
