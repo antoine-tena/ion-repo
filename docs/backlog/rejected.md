@@ -110,6 +110,12 @@ small structures' repos up to date; back once the grid holds.
 
 ## Dropped
 
+- **2026-12-10** · ion-repo#T-474 · The `rtk` rewrite leaves auto mode without a verdict —
+  declined by antoine: `rtk` stays on in auto mode. The only fix found stops every rewrite in
+  auto and plan modes, for about 100 refused calls against 4,700 rewrites that passed (counted
+  in the transcripts by the session that wrote it, token gain not measured); a refused call
+  passes when sent again. Back if the hook can tell which rewrite loses its verdict. The fix is
+  kept on the local branch `fix/t474-rtk-rewrite-leaves-auto-mode` · opened 2026-12-10
 - **2026-11-03** · ion-repo#T-427 · The skill frame drawn by a mod, not copied by Claude —
   dropped at its first box: a mod cannot tell a reply closes a skill's run (Claude Code
   2.1.311). `AssistantMessage` carries only `text`, `isFirstOfReply` and `isSummary`: no skill,
