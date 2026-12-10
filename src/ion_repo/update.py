@@ -60,6 +60,8 @@ UPDATE_BRANCH = "chore/ion-repo-update"
 UPDATE_WORKTREES_DIR = ".claude/worktrees"
 # Start of a conflict left by Copier (`git merge-file`).
 CONFLICT_MARKER = "<<<<<<< before updating"
+# How Copier's `ValueError` of a refused answer starts.
+VALIDATION_ERROR_PREFIX = "Validation error"
 # A reusable workflow of ion-repo cited at a tag: `antoine-tena/ion-repo/….yml@v0.3.1` (`kiln/`
 # before the Ion family).
 # `…/charter.yml@v0.4.1`, or `…/charter.yml@<sha> # v0.4.1` once pinned: the tag is in the comment.
@@ -192,6 +194,11 @@ def apply_template(root: Path, answers: Mapping[str, object] | None = None) -> N
             )
     except UserMessageError as error:
         raise KilnError(f"template update refused: {error}") from error
+    except ValueError as error:
+        # An answer a question's validator refuses (`ion repo set` of an impossible stack).
+        if not str(error).startswith(VALIDATION_ERROR_PREFIX):
+            raise
+        raise KilnError(f"settings refused: {error}") from error
     except ProcessExecutionError as error:
         raise KilnError(git_failure(error)) from error
     # After Copier, which requires a clean tree and rewrites the answers file.
