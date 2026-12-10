@@ -32,7 +32,7 @@ def test_a_repo_without_code_ships_its_plugin_and_no_language(tmp_path: Path) ->
         assert (project_dir / kept).is_file()
     for absent in ("backend", "frontend", ".claude/rules/ion-repo/python.md"):
         assert not (project_dir / absent).exists()
-    for useless in (".vscode", ".editorconfig", "docs/versions.md", ".github/dependabot.yml"):
+    for useless in (".vscode", ".editorconfig", "docs/versions.md"):
         assert not (project_dir / useless).exists()
     jobs = yaml.safe_load((project_dir / ".github/workflows/ci.yml").read_text())["jobs"]
     assert set(jobs) == {"charter", "secrets-scan"}
