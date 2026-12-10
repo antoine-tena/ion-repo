@@ -624,7 +624,8 @@ la rejoue sur le poste, depuis le même `ci.yml` :
 - le back (pytest) tourne à côté du reste ; un journal par job dans `~/.cache/ion-repo/ci/logs/` ;
 - le verdict part en note git (`refs/notes/ci`) poussée sur origin. Sa première ligne,
   `kiln ci: success`, est ce que `scripts/ops/lib/green-ci.sh` accepte avant un déploiement ; la
-  note liste aussi les jobs **non rejoués** (services propres au job, `infra`, `sbom`…).
+  note liste aussi les jobs **non rejoués** (services propres au job, `sbom`…). Un workflow
+  d'ion-repo non rejoué donne un verdict `failure`, sauf `sbom`, qui ne peut pas échouer.
 
 `--skip <job>` écarte un job (noté dans le verdict), `--no-push` garde la note en local,
 `--keep` laisse le worktree pour enquêter. Avec `git config statusline.ci locale`, la status

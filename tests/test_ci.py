@@ -241,6 +241,12 @@ def test_only_own_workflows_count_as_gaps() -> None:
     assert _own_gaps(jobs, frozenset({"left"})) == ("own",)
 
 
+def test_an_informative_workflow_is_no_gap() -> None:
+    jobs = [Job("sbom", "sbom", reason="not yet")]
+    assert _own_gaps(jobs, frozenset()) == ()
+    assert "continue-on-error: true" in (WORKFLOWS / "sbom.yml").read_text()
+
+
 def test_verdict_goes_to_origin_and_comes_back(tmp_path: Path) -> None:
     origin, clone, other = tmp_path / "origin.git", tmp_path / "clone", tmp_path / "other"
     _git(tmp_path, "init", "-q", "--bare", str(origin))

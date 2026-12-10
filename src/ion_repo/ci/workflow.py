@@ -37,6 +37,8 @@ REPLAYABLE_WORKFLOWS = frozenset(
     | {"contrat-api", "charte", "securite"}  # names before kiln 0.4.0
 )
 INLINE_KIND = "inline"
+# Workflows that can never fail (`continue-on-error`): leaving one unplayed hides no check.
+INFORMATIVE_WORKFLOWS = frozenset({"sbom"})
 
 
 @dataclass(frozen=True)
