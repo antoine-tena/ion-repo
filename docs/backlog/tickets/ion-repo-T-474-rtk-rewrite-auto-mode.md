@@ -1,7 +1,7 @@
 # ion-repo#T-474 · The `rtk` rewrite leaves auto mode without a verdict
 - **Type**: bug
 - **Priority**: 🟠 important
-- **Status**: todo
+- **Status**: in progress — branch fix/t474-rtk-rewrite-leaves-auto-mode, since 2026-12-10
 - **Opened**: 2026-12-10
 - **Effort**: S · **Owner**: — · **Due**: —
 - **Session**: claude sonnet medium · agy gemini-4-hydrogen medium
@@ -18,9 +18,19 @@ call had to be sent again. Probable cause, to reproduce before any fix: `rtk.py`
 
 - [ ] Reproduced in a session in auto mode, and `rtk.py` shown to be the hook that causes it (or
   another one named).
-- [ ] The hook no longer rewrites where the rewrite costs the verdict (for instance on the
+- [x] The hook no longer rewrites where the rewrite costs the verdict (for instance on the
   `permission_mode` it receives); elsewhere it keeps condensing.
-- [ ] A test per mode.
+- [x] A test per mode.
+
+Evidence of 2026-12-10 (transcripts of the three accounts, not a live reproduction: the session
+that fixed it ran in `bypassPermissions`):
+- `da53def9` 15:13 and 21:10: the call's `hook_success` attachment names `hooks/rtk.py`, and the
+  refusal quotes word for word the `updatedInput` it printed.
+- All 167 "a hook changed this call's input" refusals follow an `rtk.py` rewrite. They were in
+  auto mode (100), plan mode (1) or subagents; none in `bypassPermissions` (28,535 rewrites).
+- Most rewrites in auto mode got through (4,700 against 100 refused): the hook cannot tell which
+  will, so auto and plan lose the condensing altogether.
+- Still to check once on `develop`: in an auto mode session, no `rtk` rewrite and no refusal.
 
 ## Files
 - `plugins/repo/hooks/rtk.py`: edit.
