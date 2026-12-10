@@ -255,6 +255,15 @@ def read_answers(root: Path) -> dict[str, object]:
     return renames.answers(loaded) if isinstance(loaded, dict) else {}
 
 
+def is_plugin_alone(root: Path) -> bool:
+    """A repo without code, a Claude Code plugin alone (backend and frontend `none`)."""
+    if not (root / ANSWERS_FILE).exists():
+        return False
+    answers = read_answers(root)
+    has_no_code = answers.get("backend") == answers.get("frontend") == NO_FRAMEWORK
+    return has_no_code and bool(answers.get("claude_plugin"))
+
+
 def kept_of(root: Path) -> list[str]:
     """What a repo adopted by `ion repo adopt` keeps as its own (`kept`): never written by
     ion-repo."""
