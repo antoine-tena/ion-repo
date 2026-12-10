@@ -18,7 +18,7 @@ from ion_repo.deps import lock_dependencies
 from ion_repo.pieces import apply_pieces
 from ion_repo.rules import write_unverified_rules
 from ion_repo.shell import KilnError, require_tools, run, shows_spinner, spinner_line, step
-from ion_repo.stack import load_stack, read_answers
+from ion_repo.stack import NO_FRAMEWORK, load_stack, read_answers
 from ion_repo.statusline import apply_statusline_settings
 from ion_repo.template import template_revision, template_source
 from ion_repo.versions import follows_candidates
@@ -51,6 +51,8 @@ FIRST_PROMPTS = {
     "cli": "add a --verbose option that logs each step",
     "desktop": "add a settings window that remembers its values between launches, with tests",
 }
+# A repo without code: a Claude Code plugin alone.
+PLUGIN_FIRST_PROMPT = "write the plugin's first skill, then remove the example one"
 
 
 # The stacks ion-repo brings to the top of the grid first (ion-repo#T-133, 17 October 2026); the
@@ -116,6 +118,8 @@ def next_steps(request: NewProjectRequest, root: Path) -> list[str]:
     lines.append("claude")
     project_type = str(read_answers(root).get("project_type", "app"))
     prompt = FIRST_PROMPTS.get(project_type, FIRST_PROMPTS["app"])
+    if stack.backend == stack.frontend == NO_FRAMEWORK:
+        prompt = PLUGIN_FIRST_PROMPT
     lines += ["", f'A first prompt to try: "{prompt}"']
     if shutil.which("claude") is None:
         lines.append(f"Claude Code is not installed: {CLAUDE_CODE_INSTALL} ({CLAUDE_CODE_DOCS})")

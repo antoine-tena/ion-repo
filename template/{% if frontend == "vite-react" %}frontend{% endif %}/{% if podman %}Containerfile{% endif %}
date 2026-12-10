@@ -1,8 +1,12 @@
 # Image of frontend/: the built React app, served by vite preview.
 # Built from the root of the repo (compose.yaml, or podman build -f frontend/Containerfile .).
-# pnpm through corepack, never a global npm install; a non-root user ([HARDENED-CONTAINERS]).
-FROM docker.io/library/node:24-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143
-RUN corepack enable
+# pnpm through corepack, never a global npm install of pnpm; a non-root user
+# ([HARDENED-CONTAINERS]).
+FROM docker.io/library/node:24-trixie-slim@sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7
+# Node 25 and later ship without corepack: installed from npm, pinned, once the image's yarn
+# shims, which it would overwrite, are removed.
+RUN rm -f /usr/local/bin/yarn /usr/local/bin/yarnpkg \
+    && npm install --global corepack@0.37.0 && corepack enable
 WORKDIR /srv/frontend
 COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile --ignore-scripts

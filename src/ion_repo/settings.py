@@ -52,6 +52,7 @@ SETTABLE_KEYS = (
     "podman",
     "claude_plugin",
     "plugin_name",
+    "plugin_root",
     "pypi_name",
     "license",
     "java_package",
@@ -77,6 +78,7 @@ SETTABLE_KEYS = (
     "large_files",
     "protected_branches",
 )
+FLEET_FIXED_KEYS = frozenset({"backend", "frontend", "frontend_dir", "deploy"})
 LIST_KEYS = frozenset({"team", "large_files", "protected_branches"})
 # The demo of a new project's front (a backend health badge, its typed client): it leans on the
 # template's constants and generated API types, which a front already built has replaced.
@@ -132,6 +134,9 @@ def apply_settings(root: Path, assignments: list[str]) -> None:
     check_working_branch(root, "chore/ion-repo-set")
     step("Settings: " + ", ".join(f"{key}={value}" for key, value in changes.items()))
     previous_stack = load_stack(root)
+    if previous_stack.is_fleet and (fixed := sorted(FLEET_FIXED_KEYS & changes.keys())):
+        raise KilnError(f"a fleet's stack does not change: {', '.join(fixed)}")
+    require_plugin_moved(root, changes)
     previous_name = str(read_answers(root).get("name", ""))
     apply_template(root, follow_plugin_name(read_answers(root), changes))
     new_name = changes.get("name")
@@ -150,6 +155,21 @@ def apply_settings(root: Path, assignments: list[str]) -> None:
     write_unverified_rules(root, stack)
     report_changes(root)
     check_project(root)
+
+
+def require_plugin_moved(root: Path, changes: Mapping[str, object]) -> None:
+    """`plugin_root=true` points the catalog at the root: the plugin's files must be there first,
+    or Claude Code would install an empty plugin."""
+    if changes.get("plugin_root") is not True:
+        return
+    folder = Path("plugins") / str(read_answers(root).get("plugin_name", ""))
+    moved = (".claude-plugin/plugin.json", "skills")
+    left = [name for name in moved if (root / folder / name).exists()]
+    if left:
+        raise KilnError(
+            f"move the plugin to the root first (git mv, then commit): "
+            f"{', '.join(f'{folder}/{name}' for name in left)}"
+        )
 
 
 def follow_plugin_name(

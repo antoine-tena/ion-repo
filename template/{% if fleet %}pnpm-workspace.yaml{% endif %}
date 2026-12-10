@@ -1,0 +1,9 @@
+# Install scripts of dependencies: refused, prebuilt binaries are enough.
+allowBuilds:
+  '@tailwindcss/oxide': false
+  esbuild: false
+  sharp: false
+  workerd: false
+
+# Exact versions in package.json, even after `ion repo update` ([LOCKED-DEPENDENCIES]).
+saveExact: true

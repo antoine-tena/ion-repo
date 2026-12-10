@@ -21,11 +21,12 @@ from ion_repo.backlog import (
     split_backlog,
     split_into_folder,
 )
+from ion_repo.charter.seed import seed_new_ratchets
 from ion_repo.check import check_project
 from ion_repo.contract import generate_api_contract
 from ion_repo.craft_plugins import add_craft_plugins
 from ion_repo.deps import lock_dependencies, sync_dependencies, update_dependencies
-from ion_repo.frozen import deleted_skips, frozen_files, report_frozen_drift
+from ion_repo.frozen import deleted_skips, frozen_files, report_frozen_drift, unread_samples
 from ion_repo.ion_names import convert_ion_names
 from ion_repo.moved_dirs import Renaming, move_renamed_dirs, renaming_of
 from ion_repo.pieces import apply_pieces
@@ -56,8 +57,11 @@ from ion_repo.versions import (
 
 PROTECTED_BRANCHES = ("main", "master", "develop")
 UPDATE_BRANCH = "chore/ion-repo-update"
+UPDATE_WORKTREES_DIR = ".claude/worktrees"
 # Start of a conflict left by Copier (`git merge-file`).
 CONFLICT_MARKER = "<<<<<<< before updating"
+# How Copier's `ValueError` of a refused answer starts.
+VALIDATION_ERROR_PREFIX = "Validation error"
 # A reusable workflow of ion-repo cited at a tag: `antoine-tena/ion-repo/….yml@v0.3.1` (`kiln/`
 # before the Ion family).
 # `…/charter.yml@v0.4.1`, or `…/charter.yml@<sha> # v0.4.1` once pinned: the tag is in the comment.
@@ -81,7 +85,7 @@ def update_project(
     should_check: bool = True,
 ) -> None:
     require_tools("git", "uv")
-    check_working_branch(root)
+    root = enter_update_worktree(root)
     if is_adopted(root):
         from ion_repo.adopted import update_adopted
 
@@ -180,6 +184,8 @@ def apply_template(root: Path, answers: Mapping[str, object] | None = None) -> N
                     *frozen_files(root),
                     *kept_of(root),
                     *deleted_skips(root, _template_source(root)),
+                    *unread_samples(root),
+                    *root_plugin_files({**previous_answers, **(answers or {})}),
                 ],
                 defaults=True,
                 skip_answered=True,
@@ -189,6 +195,11 @@ def apply_template(root: Path, answers: Mapping[str, object] | None = None) -> N
             )
     except UserMessageError as error:
         raise KilnError(f"template update refused: {error}") from error
+    except ValueError as error:
+        # An answer a question's validator refuses (`ion repo set` of an impossible stack).
+        if not str(error).startswith(VALIDATION_ERROR_PREFIX):
+            raise
+        raise KilnError(f"settings refused: {error}") from error
     except ProcessExecutionError as error:
         raise KilnError(git_failure(error)) from error
     # After Copier, which requires a clean tree and rewrites the answers file.
@@ -224,8 +235,16 @@ def apply_template(root: Path, answers: Mapping[str, object] | None = None) -> N
         ui.note(f"{named} ticket files named after their title (<repo>-T-NN-<slug>.md).")
     for moved in release_files.migrate(root) + session_runners.migrate(root):
         ui.note(f"backlog: {moved}.")
+    if seeded := seed_new_ratchets(root):
+        ui.note(f"charter.toml: new ratchets start at the debt found ({', '.join(seeded)}).")
     # Shown first, written on a yes; kiln-bot and CI have nobody to ask and write nothing.
     migrate_tickets(root, ask=input if sys.stdin.isatty() and sys.stdout.isatty() else None)
+
+
+def root_plugin_files(answers: Mapping[str, object]) -> list[str]:
+    """What a repo that is its own plugin owns once written: its README presents the craft, and
+    the example skill is for a new repo, never added to one that moved its own to the root."""
+    return ["README.md", "skills/run/SKILL.md"] if answers.get("plugin_root") else []
 
 
 def resolve_kiln_ref_conflicts(root: Path) -> None:
@@ -364,6 +383,37 @@ def check_working_branch(root: Path, work_branch: str = UPDATE_BRANCH) -> None:
     require_under_kiln(root)
     require_clean_tree(root)
     leave_protected_branch(root, work_branch)
+
+
+def enter_update_worktree(root: Path) -> Path:
+    """The folder the update works in: `root` itself, or on a protected branch a worktree
+    `.claude/worktrees/ion-repo-update` on the work branch, so the main tree keeps its branch
+    ([NO-COMMIT-ON-MAIN])."""
+    require_under_kiln(root)
+    require_clean_tree(root)
+    current = capture(["git", "branch", "--show-current"], root)
+    if current not in protected_branches(root):
+        return root
+    branch = UPDATE_BRANCH
+    if _branch_exists(root, branch):
+        branch = f"{UPDATE_BRANCH}-{datetime.date.today().isoformat()}"
+    worktree = root / UPDATE_WORKTREES_DIR / branch.rsplit("/", 1)[-1]
+    if _branch_exists(root, branch) or worktree.exists():
+        raise KilnError(
+            f"on {current}: {UPDATE_BRANCH} and {branch} or {worktree} exist, merge or delete them"
+        )
+    ignored = subprocess.run(
+        ["git", "check-ignore", "-q", f"{UPDATE_WORKTREES_DIR}/x"], cwd=root, check=False
+    )
+    if ignored.returncode != 0:
+        with (root / ".git" / "info" / "exclude").open("a") as exclude:
+            exclude.write(f"\n{UPDATE_WORKTREES_DIR}/\n")
+    run(["git", "worktree", "add", "-q", "--no-track", str(worktree), "-b", branch], root)
+    ui.note(
+        f"on {current}: the update runs in {worktree} (branch {branch}), the main tree is "
+        f"untouched; to merge into {current} once reviewed"
+    )
+    return worktree
 
 
 def protected_branches(root: Path) -> set[str]:

@@ -12,7 +12,7 @@ Le descripteur du serveur (adresse, branche, URL publiques) est `config/vps/proj
 | `config/vps/compose.yaml` | Pile de production : PostgreSQL et le backend (gunicorn){% if (worker | default('none')) == 'none' %}, l'ordonnanceur de `jobs` (Outbox, tâches planifiées ; sa sonde lit son battement){% endif %}, en lecture seule |
 | `config/vps/Caddyfile` | Site Caddy : TLS automatique et proxy vers `127.0.0.1:{{ vps_port }}` |
 | `config/vps/deploy-remote.sh` | Bascule en root : image par commit, migrations, retour arrière automatique |
-| `config/vps/backup.sh` | Sauvegarde quotidienne et d'avant bascule ; copie restic hors du serveur |
+| `config/vps/backup.sh` | Sauvegarde quotidienne et d'avant bascule ; copie restic hors du serveur, seaux compris |
 | `config/vps/restore-test.sh` | Restauration de la dernière sauvegarde chaque semaine, chronométrée |
 | `config/vps/heal.sh` | Relance des conteneurs dont la sonde échoue, toutes les 5 minutes |
 | `config/vps/setup-deploy-user.sh` | Utilisateur `deploy`, pour ne plus déployer en root |
@@ -29,6 +29,7 @@ apt install podman caddy git curl
 curl -LsSf https://astral.sh/uv/install.sh | sh && uv tool install podman-compose
 ln -s /root/.local/bin/podman-compose /usr/local/bin/podman-compose
 apt install restic   # facultatif : copie des sauvegardes hors du serveur
+apt install rclone   # facultatif : copie des seaux du projet
 ```
 
 Puis, dans `/opt/{{ name }}` (créé au besoin), les secrets, jamais versionnés ([SECRETS]) :
@@ -39,7 +40,11 @@ Puis, dans `/opt/{{ name }}` (créé au besoin), les secrets, jamais versionnés
   `DJANGO_CSRF_TRUSTED_ORIGINS=https://{{ api_domain }}` et, pour envoyer des mails, `DJANGO_SMTP_HOST`,
   `DJANGO_SMTP_USER` et `DJANGO_SMTP_PASSWORD` (SSL sur 465 par défaut), en 600 ;
 - `/root/.restic-env` (facultatif) : `RESTIC_REPOSITORY`, `RESTIC_PASSWORD` et, pour un seau
-  S3, `AWS_ACCESS_KEY_ID` et `AWS_SECRET_ACCESS_KEY`, en 600.
+  S3, `AWS_ACCESS_KEY_ID` et `AWS_SECRET_ACCESS_KEY`, en 600 ;
+- `/opt/{{ name }}/backup.env` (facultatif, fichiers du projet dans des seaux R2 ou S3) :
+  `BACKUP_BUCKETS="seau-1 seau-2"`, `BACKUP_S3_ENDPOINT`, `BACKUP_S3_ACCESS_KEY_ID` et
+  `BACKUP_S3_SECRET_ACCESS_KEY`, en 600. La clé ne fait que lire ces seaux (jeton R2 « Object
+  Read only » limité à eux) : jamais celle de l'application.
 
 Le DNS de `{{ api_domain }}` pointe vers le serveur avant le premier déploiement : Caddy en a
 besoin pour obtenir le certificat.
@@ -88,6 +93,16 @@ migré le schéma, restaurer aussi la sauvegarde d'avant bascule ([REVERSIBLE-DE
 podman exec -i {{ name }}-db pg_restore -U {{ name | replace('-', '_') }} -d {{ name | replace('-', '_') }} --clean --if-exists < /root/backups/{{ name }}-pre-deploy-<date>.dump
 ```
 
+## Services en plus
+
+Un worker avec sa propre image, un builder isolé : le projet les déclare lui-même, `ion repo update` n'y touche pas.
+
+- `config/vps/compose.extra.yaml` (jamais généré, facultatif) : ses services rejoignent la pile. La bascule le valide et l'installe à côté de `compose.yaml`, puis lance podman-compose avec les deux fichiers ; le retour en arrière restaure les deux.
+- `config/vps/<service>/Containerfile` : une image en plus, construite à chaque déploiement avec le contexte de l'image principale et `--build-arg MAIN_IMAGE=<image principale>:<sha>` (`ARG MAIN_IMAGE` puis `FROM ${MAIN_IMAGE}`). Elle s'appelle `localhost/<nom avec des _>_<service>`, porte le sha du commit, passe en `:latest` à la bascule (`image:` de `compose.extra.yaml` y pointe), est élaguée avec les autres et revient au retour en arrière.
+- Une fois le service principal sain, les services de `compose.extra.yaml` sont recréés. Un service dont l'`env_file` manque sur le serveur n'est pas lancé : le déploiement le dit et continue ; créez le fichier puis redéployez.
+- Les dossiers relatifs montés (`./work:/work`) qui manquent sur le serveur sont créés, au nom de l'`user:` numérique du service s'il en a un.
+- Le serveur a besoin de `python3` avec PyYAML (déjà là avec podman-compose).
+
 ## Sauvegardes
 
 - Quotidienne à 3 h 15 (`{{ name }}-backup.timer`), 14 gardées ; une avant chaque bascule, 10
@@ -95,7 +110,41 @@ podman exec -i {{ name }}-db pg_restore -U {{ name | replace('-', '_') }} -d {{ 
 - Restauration testée chaque dimanche (`{{ name }}-restore-test.timer`) dans un PostgreSQL jetable :
   `journalctl -u {{ name }}-restore-test` donne le nombre de tables et la durée
   ([TESTED-BACKUPS]).
+- Seaux de `backup.env` : R2 ne garde aucune version, la sauvegarde quotidienne les copie donc dans
+  `/root/backups/buckets/` (prévoir sur le disque deux fois leur taille, le test du dimanche les restaurant à côté) puis chez restic, étiquette
+  `{{ name }}-bucket-<seau>`, 14 jours, 8 semaines, 12 mois. Le test du dimanche restaure chaque
+  seau et échoue si un objet présent à l'heure de la copie manque.
 - État des minuteries : `systemctl list-timers '{{ name }}-*'`.
+
+### Restaurer un objet ou un seau
+
+En root sur le serveur. D'abord retrouver et sortir les fichiers de la copie hors du serveur :
+
+```sh
+set -a; . /root/.restic-env; set +a
+restic snapshots --tag {{ name }}-bucket-<seau>          # les dates gardées
+restic find --tag {{ name }}-bucket-<seau> '<nom>*'      # les instantanés qui ont l'objet
+# Un objet (remplacer latest par l'instantané voulu s'il a été supprimé avant la dernière copie) :
+restic restore latest --tag {{ name }}-bucket-<seau> --target /root/restore \
+  --include '/root/backups/buckets/<seau>/<clé>'
+# Tout le seau : la même commande sans --include.
+```
+
+Puis les remettre dans le seau, avec une clé qui écrit (celle de l'application), jamais celle de la
+sauvegarde :
+
+```sh
+export RCLONE_CONFIG=/dev/null RCLONE_CONFIG_DEST_TYPE=s3 RCLONE_CONFIG_DEST_PROVIDER=Cloudflare
+export RCLONE_CONFIG_DEST_NO_CHECK_BUCKET=true RCLONE_CONFIG_DEST_ENDPOINT=<point d'accès>
+read -r -p 'Clé : ' RCLONE_CONFIG_DEST_ACCESS_KEY_ID; read -rs -p 'Secret : ' RCLONE_CONFIG_DEST_SECRET_ACCESS_KEY
+export RCLONE_CONFIG_DEST_ACCESS_KEY_ID RCLONE_CONFIG_DEST_SECRET_ACCESS_KEY
+rclone copyto '/root/restore/root/backups/buckets/<seau>/<clé>' 'dest:<seau>/<clé>'   # un objet
+rclone copy /root/restore/root/backups/buckets/<seau> dest:<seau>                     # le seau
+rm -rf /root/restore
+```
+
+`copy` n'efface rien dans le seau. Le type de contenu est déduit de l'extension ; les métadonnées
+propres d'un objet ne sont pas gardées.
 
 ## Diagnostiquer
 
@@ -118,7 +167,7 @@ The server's descriptor (address, branch, public URLs) is `config/vps/project.js
 | `config/vps/compose.yaml` | Production stack: PostgreSQL and the backend (gunicorn){% if (worker | default('none')) == 'none' %}, the scheduler of `jobs` (Outbox, scheduled jobs; its probe reads its heartbeat){% endif %}, read-only |
 | `config/vps/Caddyfile` | Caddy site: automatic TLS and proxy to `127.0.0.1:{{ vps_port }}` |
 | `config/vps/deploy-remote.sh` | Switch as root: one image per commit, migrations, automatic rollback |
-| `config/vps/backup.sh` | Daily and pre-switch backup; restic copy off the server |
+| `config/vps/backup.sh` | Daily and pre-switch backup; restic copy off the server, buckets included |
 | `config/vps/restore-test.sh` | Restore of the latest backup every week, timed |
 | `config/vps/heal.sh` | Restart of the containers whose probe fails, every 5 minutes |
 | `config/vps/setup-deploy-user.sh` | The `deploy` user, to stop deploying as root |
@@ -135,6 +184,7 @@ apt install podman caddy git curl
 curl -LsSf https://astral.sh/uv/install.sh | sh && uv tool install podman-compose
 ln -s /root/.local/bin/podman-compose /usr/local/bin/podman-compose
 apt install restic   # optional: copy of the backups off the server
+apt install rclone   # optional: copy of the project's buckets
 ```
 
 Then, in `/opt/{{ name }}` (created when needed), the secrets, never versioned ([SECRETS]):
@@ -145,7 +195,11 @@ Then, in `/opt/{{ name }}` (created when needed), the secrets, never versioned (
   `DJANGO_CSRF_TRUSTED_ORIGINS=https://{{ api_domain }}` and, to send mails, `DJANGO_SMTP_HOST`,
   `DJANGO_SMTP_USER` and `DJANGO_SMTP_PASSWORD` (SSL on 465 by default), mode 600;
 - `/root/.restic-env` (optional): `RESTIC_REPOSITORY`, `RESTIC_PASSWORD` and, for an S3 bucket,
-  `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, mode 600.
+  `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, mode 600;
+- `/opt/{{ name }}/backup.env` (optional, the project's files in R2 or S3 buckets):
+  `BACKUP_BUCKETS="bucket-1 bucket-2"`, `BACKUP_S3_ENDPOINT`, `BACKUP_S3_ACCESS_KEY_ID` and
+  `BACKUP_S3_SECRET_ACCESS_KEY`, mode 600. The key only reads those buckets (an R2 "Object Read
+  only" token limited to them): never the application's.
 
 The DNS of `{{ api_domain }}` points to the server before the first deployment: Caddy needs it to
 get the certificate.
@@ -194,6 +248,16 @@ migrated the schema, also restore the backup taken before the switch ([REVERSIBL
 podman exec -i {{ name }}-db pg_restore -U {{ name | replace('-', '_') }} -d {{ name | replace('-', '_') }} --clean --if-exists < /root/backups/{{ name }}-pre-deploy-<date>.dump
 ```
 
+## Extra services
+
+A worker with its own image, a sandboxed builder: the project declares them itself, `ion repo update` leaves them alone.
+
+- `config/vps/compose.extra.yaml` (never generated, optional): its services join the stack. The switch validates it and installs it beside `compose.yaml`, then runs podman-compose with both files; the rollback restores both.
+- `config/vps/<service>/Containerfile`: an extra image, built at each deployment with the main image's build context and `--build-arg MAIN_IMAGE=<main image>:<sha>` (`ARG MAIN_IMAGE`, then `FROM ${MAIN_IMAGE}`). It is named `localhost/<name with _>_<service>`, tagged by commit SHA, retagged `:latest` at the switch (point the `image:` of `compose.extra.yaml` there), pruned with the others and brought back by the rollback.
+- Once the main service is healthy, the services of `compose.extra.yaml` are recreated. One whose `env_file` is missing on the server is not started: the deployment says so and goes on; create the file, then deploy again.
+- Relative bind-mount folders (`./work:/work`) missing on the server are created, owned by the service's numeric `user:` when it has one.
+- The server needs `python3` with PyYAML (already there with podman-compose).
+
 ## Backups
 
 - Daily at 3:15 (`{{ name }}-backup.timer`), 14 kept; one before each switch, 10 kept; in
@@ -201,7 +265,41 @@ podman exec -i {{ name }}-db pg_restore -U {{ name | replace('-', '_') }} -d {{ 
 - Restore tested every Sunday (`{{ name }}-restore-test.timer`) in a throwaway PostgreSQL:
   `journalctl -u {{ name }}-restore-test` gives the number of tables and the duration
   ([TESTED-BACKUPS]).
+- Buckets of `backup.env`: R2 keeps no versions, so the daily backup mirrors them into
+  `/root/backups/buckets/` (the disk needs twice their size, the Sunday test restoring them beside), then sends them to restic, tag
+  `{{ name }}-bucket-<bucket>`, 14 days, 8 weeks, 12 months. The Sunday test restores each bucket
+  and fails when an object present at the time of the copy is missing.
 - State of the timers: `systemctl list-timers '{{ name }}-*'`.
+
+### Restore an object or a bucket
+
+As root on the server. First find the files and take them out of the copy off the server:
+
+```sh
+set -a; . /root/.restic-env; set +a
+restic snapshots --tag {{ name }}-bucket-<bucket>        # the dates kept
+restic find --tag {{ name }}-bucket-<bucket> '<name>*'   # the snapshots holding the object
+# One object (replace latest with the wanted snapshot if it was deleted before the last copy):
+restic restore latest --tag {{ name }}-bucket-<bucket> --target /root/restore \
+  --include '/root/backups/buckets/<bucket>/<key>'
+# The whole bucket: the same command without --include.
+```
+
+Then put them back into the bucket, with a key that writes (the application's), never the
+backup's:
+
+```sh
+export RCLONE_CONFIG=/dev/null RCLONE_CONFIG_DEST_TYPE=s3 RCLONE_CONFIG_DEST_PROVIDER=Cloudflare
+export RCLONE_CONFIG_DEST_NO_CHECK_BUCKET=true RCLONE_CONFIG_DEST_ENDPOINT=<endpoint>
+read -r -p 'Key: ' RCLONE_CONFIG_DEST_ACCESS_KEY_ID; read -rs -p 'Secret: ' RCLONE_CONFIG_DEST_SECRET_ACCESS_KEY
+export RCLONE_CONFIG_DEST_ACCESS_KEY_ID RCLONE_CONFIG_DEST_SECRET_ACCESS_KEY
+rclone copyto '/root/restore/root/backups/buckets/<bucket>/<key>' 'dest:<bucket>/<key>'   # one object
+rclone copy /root/restore/root/backups/buckets/<bucket> dest:<bucket>                     # the bucket
+rm -rf /root/restore
+```
+
+`copy` deletes nothing in the bucket. The content type is guessed from the extension; an object's
+own metadata is not kept.
 
 ## Diagnose
 
@@ -267,6 +365,16 @@ commit ; sinon, retour automatique à la précédente. Puis la sonde passe par `
 scripts/ops/deploy-frontend.sh --rollback
 ```
 
+## Services en plus
+
+Un worker avec sa propre image, un builder isolé : le projet les déclare lui-même, `ion repo update` n'y touche pas.
+
+- `config/vps/compose.extra.yaml` (jamais généré, facultatif) : ses services rejoignent la pile. La bascule le valide et l'installe à côté de `compose.yaml`, puis lance podman-compose avec les deux fichiers ; le retour en arrière restaure les deux.
+- `config/vps/<service>/Containerfile` : une image en plus, construite à chaque déploiement avec le contexte de l'image principale et `--build-arg MAIN_IMAGE=<image principale>:<sha>` (`ARG MAIN_IMAGE` puis `FROM ${MAIN_IMAGE}`). Elle s'appelle `localhost/<nom avec des _>_<service>`, porte le sha du commit, passe en `:latest` à la bascule (`image:` de `compose.extra.yaml` y pointe), est élaguée avec les autres et revient au retour en arrière.
+- Une fois le service principal sain, les services de `compose.extra.yaml` sont recréés. Un service dont l'`env_file` manque sur le serveur n'est pas lancé : le déploiement le dit et continue ; créez le fichier puis redéployez.
+- Les dossiers relatifs montés (`./work:/work`) qui manquent sur le serveur sont créés, au nom de l'`user:` numérique du service s'il en a un.
+- Le serveur a besoin de `python3` avec PyYAML (déjà là avec podman-compose).
+
 ## Diagnostiquer
 
 ```sh
@@ -324,6 +432,16 @@ commit's image; otherwise, automatic rollback to the previous one. Then the prob
 ```sh
 scripts/ops/deploy-frontend.sh --rollback
 ```
+
+## Extra services
+
+A worker with its own image, a sandboxed builder: the project declares them itself, `ion repo update` leaves them alone.
+
+- `config/vps/compose.extra.yaml` (never generated, optional): its services join the stack. The switch validates it and installs it beside `compose.yaml`, then runs podman-compose with both files; the rollback restores both.
+- `config/vps/<service>/Containerfile`: an extra image, built at each deployment with the main image's build context and `--build-arg MAIN_IMAGE=<main image>:<sha>` (`ARG MAIN_IMAGE`, then `FROM ${MAIN_IMAGE}`). It is named `localhost/<name with _>_<service>`, tagged by commit SHA, retagged `:latest` at the switch (point the `image:` of `compose.extra.yaml` there), pruned with the others and brought back by the rollback.
+- Once the main service is healthy, the services of `compose.extra.yaml` are recreated. One whose `env_file` is missing on the server is not started: the deployment says so and goes on; create the file, then deploy again.
+- Relative bind-mount folders (`./work:/work`) missing on the server are created, owned by the service's numeric `user:` when it has one.
+- The server needs `python3` with PyYAML (already there with podman-compose).
 
 ## Diagnose
 

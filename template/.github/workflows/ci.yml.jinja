@@ -54,6 +54,9 @@ jobs:
   frontend:
     uses: antoine-tena/ion-repo/.github/workflows/pnpm.yml@{{ kiln_pin }}
     with:
+{%- if fleet %}
+      fetch_tags: true
+{%- endif %}
 {%- if fd != 'frontend' %}
       directory: {{ fd }}
 {%- endif %}
@@ -62,11 +65,16 @@ jobs:
 {%- endif %}
       scripts: |
         lint
+{%- if fleet %}
+        test
+        check:sites --all
+{%- else %}
         typecheck
-{%- if frontend in ['vite-react', 'tauri'] %}
+{%- if frontend in ['nuxt', 'vite-react', 'tauri'] %}
         test
 {%- endif %}
         build
+{%- endif %}
 {%- if frontend == 'tauri' %}
 
   # The app built natively where it ships: Windows{% if desktop_macos %} and macOS{% endif %} installers, as artifacts.

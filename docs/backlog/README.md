@@ -14,7 +14,7 @@ repo scored in seconds against a sourced grid of today's best practices, brought
 script, the rest handed to Claude Code as a short list** (vision of 17 October 2026: "kiln
 keeps a repo up to date with the best of the world, and easy for Claude to read").
 
-**Next free: ion-repo#T-463.**
+**Next free: ion-repo#T-479.**
 
 Open tickets, one line each: `ion repo backlog`.
 
@@ -28,6 +28,7 @@ Open tickets, one line each: `ion repo backlog`.
 - [v0.4.17 · The grid in ion-score](releases/v0.4.17.md)
 - [v0.4.18 · A client site's foundations: mail, dates, personal data](releases/v0.4.18.md)
 - [v0.4.19 · Bookings and payments that hold](releases/v0.4.19.md)
+- [v0.4.20 · A fleet: many client sites in one repo](releases/v0.4.20.md)
 - [v0.5.0 · Public launch: the proof and the page](releases/v0.5.0.md)
 - [v0.5.1 · Before the launch: the rehearsal, and the bugs already known](releases/v0.5.1.md)
 - [v0.5.2 · Before the launch: what the rehearsal found](releases/v0.5.2.md)

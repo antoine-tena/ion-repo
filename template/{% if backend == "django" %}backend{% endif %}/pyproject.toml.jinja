@@ -31,6 +31,9 @@ dev = [
     "pytest>=9.1.1,<10.0.0",
     "pytest-cov>=7.1.0,<8.0.0",
     "pytest-django>=4.14.0,<5.0.0",
+    "pytest-randomly>=5.1.0,<6.0.0",
+    "pytest-rerunfailures>=16.7,<17.0",
+    "pytest-timeout>=2.4.0,<3.0.0",
     "ruff>=0.17.2,<0.18.0",
 ]
 
@@ -55,6 +58,17 @@ django_settings_module = "config.settings"
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.settings"
 python_files = ["test_*.py"]
+# --nomigrations: the test database is built from the models, not by replaying the migrations
+# (CI runs `manage.py migrate` on its own); a test of a migration runs with `--migrations`.
+# -rR: the tests that were rerun are listed at the end.
+addopts = "--strict-markers --nomigrations -rR"
+# A test stuck for a minute is a failure, whatever it waits for.
+timeout = 60
+timeout_method = "thread"
+markers = [
+    "quarantine: known flaky test, rerun twice (conftest.py); until=\"YYYY-MM-DD\", at most a fortnight away, then `ion repo check` fails",
+    "money: test of an amount of money; never rerun, even when quarantined",
+]
 
 # python-decouple ne publie pas de types.
 [[tool.mypy.overrides]]

@@ -54,6 +54,7 @@ DEFAULTS: Mapping[str, Mapping[str, str]] = {
         "pnpm": "",
         "manager": "pnpm",
         "scripts": "lint\ntypecheck\ntest\nbuild\n",
+        "fetch_tags": "false",
         "reports": "",
         "rapports": "",
     },
@@ -66,6 +67,16 @@ DEFAULTS: Mapping[str, Mapping[str, str]] = {
         "audit-level": "high",
     },
     "secrets": {},
+    "infra": {
+        "image": "",
+        "containerfiles": "",
+        "shellcheck": "",
+        "caddyfile": "",
+        "compose": "",
+        "setup": "",
+        "preparation": "",
+        "env": "",
+    },
     # Relays of before kiln 0.4.0, with their inputs of that time.
     "charte": {},
     "contrat-api": {
@@ -222,6 +233,7 @@ def _django(job: Job, inputs: Mapping[str, str]) -> Plan:
             "uv run python manage.py makemigrations --check --dry-run",
             directory,
         ),
+        Step("migrate the empty database", "uv run python manage.py migrate --noinput", directory),
         Step(
             "pytest",
             "uv run pytest --cov --cov-branch --cov-report=xml --cov-report=term:skip-covered",
@@ -361,6 +373,12 @@ def _secrets(job: Job, inputs: Mapping[str, str]) -> Plan:
     return Plan(job, (Step("gitleaks (whole history)", GITLEAKS_SCAN),))
 
 
+def _infra(job: Job, inputs: Mapping[str, str]) -> Plan:
+    from ion_repo.ci.infra import plan_infra  # infra.py builds on Step and Plan, defined here
+
+    return plan_infra(job, inputs)
+
+
 PLANNERS: Mapping[str, Callable[[Job, Mapping[str, str]], Plan]] = {
     "django": _django,
     "python": _python,
@@ -369,4 +387,5 @@ PLANNERS: Mapping[str, Callable[[Job, Mapping[str, str]], Plan]] = {
     "pnpm": _pnpm,
     "security": _security,
     "secrets": _secrets,
+    "infra": _infra,
 }

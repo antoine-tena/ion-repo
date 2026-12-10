@@ -125,6 +125,8 @@ BUILD_ARTIFACTS: Mapping[str, tuple[str, ...]] = {
     VITE_REACT: ("pnpm-lock.yaml", "node_modules", "dist"),
     TAURI: ("pnpm-lock.yaml", "node_modules", "dist", f"{TAURI_CORE_DIR}/target"),
 }
+# A fleet's `astro check` is part of each site's check (`ion_repo.sites`).
+FLEET_CHECK_SCRIPTS = ("lint",)
 PYTHON_CHECKS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("ruff", ("uv", "run", "ruff", "check", ".")),
     ("format", ("uv", "run", "ruff", "format", "--check", ".")),
@@ -163,6 +165,8 @@ class Stack:
     # (`.`) in an adopted one (`backend_dir`, `frontend_dir` of the answers).
     backend_dir: str = BACKEND_DIR
     frontend_dir: str = FRONTEND_DIR
+    # Many Astro sites in one repo (`core/`, `sites/<slug>/`): types and build run site by site.
+    is_fleet: bool = False
 
     @property
     def has_api(self) -> bool:
@@ -217,7 +221,7 @@ class Stack:
             label = f"{_named(self.maven_dir)} {label}"
             commands.append(Command(label, self.maven_dir, maven_argv))
         if self.pnpm_dir is not None:
-            scripts = PNPM_CHECK_SCRIPTS[self.frontend]
+            scripts = FLEET_CHECK_SCRIPTS if self.is_fleet else PNPM_CHECK_SCRIPTS[self.frontend]
             if with_tests and self.frontend in PNPM_TESTED_FRONTENDS:
                 scripts = (*scripts, "test")
             commands += [
@@ -251,6 +255,15 @@ def read_answers(root: Path) -> dict[str, object]:
     return renames.answers(loaded) if isinstance(loaded, dict) else {}
 
 
+def is_plugin_alone(root: Path) -> bool:
+    """A repo without code, a Claude Code plugin alone (backend and frontend `none`)."""
+    if not (root / ANSWERS_FILE).exists():
+        return False
+    answers = read_answers(root)
+    has_no_code = answers.get("backend") == answers.get("frontend") == NO_FRAMEWORK
+    return has_no_code and bool(answers.get("claude_plugin"))
+
+
 def kept_of(root: Path) -> list[str]:
     """What a repo adopted by `ion repo adopt` keeps as its own (`kept`): never written by
     ion-repo."""
@@ -276,6 +289,7 @@ def stack_from_answers(answers: Mapping[str, object]) -> Stack:
         has_podman=answers.get("podman") is True,
         backend_dir=str(answers.get("backend_dir") or BACKEND_DIR),
         frontend_dir=str(answers.get("frontend_dir") or FRONTEND_DIR),
+        is_fleet=answers.get("fleet") is True,
     )
 
 

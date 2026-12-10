@@ -3,6 +3,8 @@
 # /opt/{{ name }}/.env (POSTGRES_PASSWORD) and /opt/{{ name }}/backend/.env (Django), created by hand
 # once, never versioned ([SECRETS]).{% else %} The front alone: no
 # database, nothing to back up.{% endif %} The local stack is compose.yaml, at the root of the repo.
+# Services of the project's own (a worker, a builder) go in compose.extra.yaml beside this file, which
+# is never generated: see docs/operations/production.md.
 name: {{ name }}
 
 {% if backend == 'django' -%}
@@ -49,7 +51,7 @@ services:
     # Host network: the database on 127.0.0.1, the API reached by Caddy on 127.0.0.1:{{ vps_port }}, the
     # port given by `vps_port` (the image's own command listens on 8000, on every interface).
     network_mode: host
-    command: ["gunicorn", "config.wsgi", "--bind", "127.0.0.1:{{ vps_port }}", "--workers", "3", "--access-logfile", "-"]
+    command: ["gunicorn", "config.wsgi", "--bind", "127.0.0.1:{{ vps_port }}", "--workers", "3", "--access-logfile", "-", "--no-control-socket"]
     # [HARDENED-CONTAINERS]: read-only file system, no capability, the image's non-root user
     # (no no-new-privileges: see the database above).
     user: app

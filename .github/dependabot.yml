@@ -7,6 +7,7 @@ registries:
     url: https://github.com
     username: x-access-token
     password: ${{ secrets.ION_SCORE_TOKEN }}
+# Security updates only: `open-pull-requests-limit: 0` turns version updates off ([NEW-DEPENDENCY]: upgrades go through `ion repo update`).
 updates:
   - package-ecosystem: uv
     directories:
@@ -15,6 +16,7 @@ updates:
       - ion-score
     schedule:
       interval: weekly
+    open-pull-requests-limit: 0
     cooldown:
       default-days: 7
   - package-ecosystem: github-actions
@@ -24,5 +26,6 @@ updates:
       - "/actions/charter"
     schedule:
       interval: weekly
+    open-pull-requests-limit: 0
     cooldown:
       default-days: 7

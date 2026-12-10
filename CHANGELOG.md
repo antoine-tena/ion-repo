@@ -6,7 +6,7 @@ releases a project crosses; `kiln version cut` drafts the entry of the release i
 `release/vX.Y.Z` branch, rewritten before its first candidate. Names are those of their release:
 entries before v0.4.0 quote kiln's former French names.
 
-## v0.4.17 — 2026-12-07
+## v0.4.17 — 2026-12-10
 - **Breaking**: the backlog is a folder, `docs/backlog/`, with one file per ticket and per release; `docs/backlog/backlog.md` is gone. `ion repo update` splits the old file, and names each ticket file after its title.
 - **Breaking**: tickets and releases have a format agents can work from: `Session` (model and effort), `Touches`, `Release`, `Files`, `Done when`. `ion repo update` converts what exists.
 - New stack: a Tauri desktop app, Rust core and React front, with its CI and an optional Linux program for WSL (`linux_sidecar_bin`); `desktop_macos=false` builds for Windows alone.
@@ -14,6 +14,14 @@ entries before v0.4.0 quote kiln's former French names.
 - Django, personal data: a `privacy` app exports and erases what is stored about a person; `manage.py check` fails on a personal-looking field with no export nor erasure. `erase_inactive_users` erases accounts not seen for a chosen time; nothing is erased by default.
 - Django, work outside requests: the answer `worker` (`ion repo set worker=none|celery`) is `none` below a large project. It ships a `jobs` app (migration `0001`): an outbox, scheduled jobs kept in the database, day-before reminders, and a `scheduler` container with its health probe. A medium project already on Celery sets `worker=celery`.
 - Django, also: `local_to_utc` for typed local times, safe at both clock changes; error reporting off by default and sending nothing personal.
+- New: a fleet, one repo for many Astro sites, each one checked; a site can stay on an older core or leave the fleet, and `ion repo preview --site <slug>` uploads a preview of one site, never to production.
+- New: a repo can be its own Claude Code plugin, with or without code.
+- VPS: a project can run extra services, and the server backup copies the project's buckets off-site.
+- Generated tests are strict and run in random order; the Django test database is built without migrations, `charter migrations` lints them (squawk), and Nuxt fronts get Vitest.
+- `ion repo ci` also replays the `infra.yml` jobs, runs always-run steps after a failure, and never replays a `sudo` preparation.
+- Generated Dependabot opens security updates only; upgrades come through `ion repo update`.
+- `ion repo update` starts a ratchet it adds at the debt the repo already has, runs in a worktree on a protected branch, and no longer turns the old sample ticket into a real one.
+- Fixes: front images build on Node 25 and later; gunicorn starts in a read-only container without errors; slugs keep œ, æ and ß; route method exports are no longer homonyms; file names with spaces are listed.
 - `docs/versions.md` lists the stack's versions, and the charter fails when containers, CI or tool files drift from it.
 - Constants: the [CONSTANTS] naming rule and its counters in the charter.
 - CI: a `breaking` job refuses an API route broken against `main`'s schema (oasdiff).

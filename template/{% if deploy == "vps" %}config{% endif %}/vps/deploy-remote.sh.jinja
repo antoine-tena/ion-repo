@@ -11,7 +11,11 @@
 #
 # Each image is kept under the SHA of its commit (the KEEP_IMAGES latest); DEPLOYED names the one
 # in service. Rollback starts from there, never from :latest, and it is automatic when the new
-# version does not answer.{% if api %} Migrations are not undone: after a schema migration, going back means
+# version does not answer.
+#
+# Extra services of the project: config/vps/compose.extra.yaml (never generated) joins the stack,
+# and each config/vps/<service>/Containerfile is an image built from the main one (build argument
+# MAIN_IMAGE), versioned and rolled back like it. Recreated once the main service answers.{% if api %} Migrations are not undone: after a schema migration, going back means
 # restoring the backup taken before the switch ([REVERSIBLE-DEPLOYMENT]).{% endif %}
 set -euo pipefail
 
@@ -37,6 +41,11 @@ CADDY_MAIN=/etc/caddy/Caddyfile
 CADDY_SITE="/etc/caddy/sites/$NAME.caddy"
 CADDY_MAIN_REWRITTEN=0
 KEEP_IMAGES=5
+EXTRA_COMPOSE=compose.extra.yaml
+# Folders of config/vps/ built as extra images, one name per line: what a rollback must retag.
+EXTRA_IMAGES=EXTRA_IMAGES
+# Containers of the extra services started by this run, which the final health wait includes.
+STARTED_EXTRAS=()
 REPO_ENV="$ROOT/.env"
 BACKEND_ENV="$ROOT/backend/.env"
 LOG_DIR="/var/log/$NAME-deploy"
@@ -47,10 +56,13 @@ cd "$ROOT"
 
 die() { echo "FAILED: $*" >&2; exit 1; }
 tag_of() { echo "$IMAGE:${1:0:12}"; }
+extra_repo() { echo "localhost/${DB_USER}_$1"; }
 
 # podman-compose output kept in the deployment log, shown on failure.
 compose() {
-  if ! podman-compose -f compose.yaml "$@" >> "$LOG" 2>&1; then
+  local files=(-f compose.yaml)
+  [ ! -f "$EXTRA_COMPOSE" ] || files+=(-f "$EXTRA_COMPOSE")
+  if ! podman-compose "${files[@]}" "$@" >> "$LOG" 2>&1; then
     tail -20 "$LOG" >&2
     die "podman-compose $* (log: $LOG)"
   fi
@@ -114,6 +126,7 @@ migrate_with() {
 
 switch_to() {  # switch_to <sha>
   podman tag "$(tag_of "$1")" "$IMAGE:latest"
+  retag_extra_images "$1"
   # shellcheck disable=SC2086 # one word per container
   compose up -d --no-deps --force-recreate $SERVICES
   wait_for_version "$1"
@@ -122,8 +135,10 @@ switch_to() {  # switch_to <sha>
 rollback_to() {  # rollback_to <sha>
   podman image exists "$(tag_of "$1")" || die "image $(tag_of "$1") is missing: rollback impossible."
   [ -f compose.yaml.previous ] && install -m 600 compose.yaml.previous compose.yaml
+  restore_extra_files
   switch_to "$1" || die "version ${1:0:12} does not answer either (podman logs $NAME-$SERVICE)."
   echo "$1" > DEPLOYED
+  start_extra_services
 }
 
 fail_and_roll_back() {
@@ -140,7 +155,12 @@ wait_for_healthy_containers() {
   local deadline=$((SECONDS + 300)) pending name status
   while :; do
     pending=""
-    for name in $(podman ps --filter "name=^$NAME-" --format '{{.Names}}'); do
+    for name in $(
+      {
+        podman ps --filter "name=^$NAME-" --format '{{.Names}}'
+        printf '%s\n' "${STARTED_EXTRAS[@]}"
+      } | sort -u
+    ); do
       status="$(podman inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$name")"
       [ -z "$status" ] || [ "$status" = healthy ] || pending+=" $name($status)"
     done
@@ -153,15 +173,163 @@ wait_for_healthy_containers() {
 
 # Images by SHA beyond the KEEP_IMAGES latest, except the version in service and the previous one.
 prune_images() {
+  local folder
+  prune_repository "$IMAGE"
+  for folder in $(cat "$EXTRA_IMAGES" 2> /dev/null || true); do prune_repository "$(extra_repo "$folder")"; done
+  podman image prune -f > /dev/null 2>&1 || true
+}
+
+prune_repository() {  # prune_repository <image without tag>
   local kept=0 tag
   while read -r tag; do
     [[ "$tag" =~ ^[0-9a-f]{12}$ ]] || continue
     kept=$((kept + 1))
     if [ "$kept" -gt "$KEEP_IMAGES" ] && [ "$tag" != "${TARGET:0:12}" ] && [ "$tag" != "${PREV:0:12}" ]; then
-      podman rmi "$IMAGE:$tag" > /dev/null 2>&1 || true
+      podman rmi "$1:$tag" > /dev/null 2>&1 || true
     fi
-  done < <(podman images "$IMAGE" --format '{{.CreatedAt}}|{{.Tag}}' | sort -r | cut -d'|' -f2)
-  podman image prune -f > /dev/null 2>&1 || true
+  done < <(podman images "$1" --format '{{.CreatedAt}}|{{.Tag}}' | sort -r | cut -d'|' -f2)
+}
+
+# Folders of <root>/config/vps/ holding a Containerfile: the extra images. Only with a
+# compose.extra.yaml, which is what runs them.
+list_extra_images() {  # list_extra_images <root of the received code>
+  local containerfile
+  [ -f "$1/config/vps/$EXTRA_COMPOSE" ] || return 0
+  for containerfile in "$1"/config/vps/*/Containerfile; do
+    [ ! -f "$containerfile" ] || basename "$(dirname "$containerfile")"
+  done
+}
+
+# One image per extra folder, from the main image's build context, tagged by commit like it.
+build_extra_images() {
+  local folder
+  for folder in $(list_extra_images "$BUILD"); do
+    podman build --network=host -q -f "$BUILD/config/vps/$folder/Containerfile" \
+      --build-arg "MAIN_IMAGE=$TAG" -t "$(extra_repo "$folder"):${TARGET:0:12}" "$BUILD" >> "$LOG"
+    echo "Image $(extra_repo "$folder"):${TARGET:0:12} ready."
+  done
+}
+
+retag_extra_images() {  # retag_extra_images <sha>
+  local folder
+  for folder in $(cat "$EXTRA_IMAGES" 2> /dev/null || true); do
+    if podman image exists "$(extra_repo "$folder"):${1:0:12}"; then
+      podman tag "$(extra_repo "$folder"):${1:0:12}" "$(extra_repo "$folder"):latest"
+    else
+      echo "Image $(extra_repo "$folder"):${1:0:12} is missing: $folder stays on its current image." >&2
+    fi
+  done
+}
+
+# compose.extra.yaml and the list of its images, installed beside compose.yaml. The previous ones
+# are kept for the rollback, empty when there was none.
+install_extra_files() {
+  local had=0 has=0
+  [ ! -f "$EXTRA_COMPOSE" ] || had=1
+  [ ! -f "$BUILD/config/vps/$EXTRA_COMPOSE" ] || has=1
+  rm -f "$EXTRA_COMPOSE.previous" "$EXTRA_IMAGES.previous"
+  if [ "$had$has" = 00 ]; then return 0; fi
+  if [ "$had" = 1 ]; then install -m 600 "$EXTRA_COMPOSE" "$EXTRA_COMPOSE.previous"; else : > "$EXTRA_COMPOSE.previous"; fi
+  if [ -f "$EXTRA_IMAGES" ]; then cp "$EXTRA_IMAGES" "$EXTRA_IMAGES.previous"; else : > "$EXTRA_IMAGES.previous"; fi
+  if [ "$has" = 1 ]; then
+    install -m 600 "$BUILD/config/vps/$EXTRA_COMPOSE" "$EXTRA_COMPOSE"
+  else
+    rm -f "$EXTRA_COMPOSE"
+  fi
+  list_extra_images "$BUILD" > "$EXTRA_IMAGES"
+}
+
+restore_extra_files() {
+  [ -f "$EXTRA_COMPOSE.previous" ] || return 0
+  if [ -s "$EXTRA_COMPOSE.previous" ]; then install -m 600 "$EXTRA_COMPOSE.previous" "$EXTRA_COMPOSE"; else rm -f "$EXTRA_COMPOSE"; fi
+  cp "$EXTRA_IMAGES.previous" "$EXTRA_IMAGES"
+}
+
+# What the server needs to know about compose.extra.yaml, one line per fact, fields split by `|`:
+#   service|<name>|<container name or empty>|<user or empty>
+#   env|<name>|<env_file path, relative to the stack>        (required ones only)
+#   mount|<name>|<absolute folder under the stack>            (relative bind-mount sources)
+read_extra_services() {
+  python3 - "$ROOT" "$ROOT/$EXTRA_COMPOSE" << 'PY'
+import os
+import sys
+
+import yaml
+
+root, path = sys.argv[1:3]
+with open(path) as stream:
+    services = (yaml.safe_load(stream) or {}).get("services") or {}
+
+
+def bind_sources(volumes):
+    for volume in volumes or []:
+        if isinstance(volume, str):
+            source = volume.split(":")[0]
+        elif volume.get("type") == "bind":
+            source = volume.get("source", "")
+        else:
+            continue
+        if source.startswith("."):
+            yield source
+
+
+for name, service in services.items():
+    print(f"service|{name}|{service.get('container_name', '')}|{service.get('user', '')}")
+    env_files = service.get("env_file") or []
+    for entry in [env_files] if isinstance(env_files, (str, dict)) else env_files:
+        if isinstance(entry, dict):
+            if entry.get("required", True):
+                print(f"env|{name}|{entry['path']}")
+        else:
+            print(f"env|{name}|{entry}")
+    for source in bind_sources(service.get("volumes")):
+        folder = os.path.normpath(os.path.join(root, source))
+        if folder != root and folder.startswith(root + os.sep):
+            print(f"mount|{name}|{folder}")
+PY
+}
+
+# A missing folder is created, owned by the service's numeric user (uid or uid:gid) when it has one.
+create_mount() {  # create_mount <folder> <user>
+  if [[ "$2" =~ ^([0-9]+)(:([0-9]+))?$ ]]; then
+    install -d -o "${BASH_REMATCH[1]}" -g "${BASH_REMATCH[3]:-${BASH_REMATCH[1]}}" -m 750 "$1"
+  else
+    install -d -m 755 "$1"
+  fi
+}
+
+# The extra services of compose.extra.yaml, recreated once the main service answers. One whose
+# env_file is missing on the server is not started: it is said, the deployment goes on. The
+# facts of a service come in order (service, env, mount): its folders are created once its
+# env_file is known to be there.
+start_extra_services() {
+  [ -f "$EXTRA_COMPOSE" ] || return 0
+  local kind name field user report
+  local -A users=() containers=() skipped=()
+  local -a order=() to_start=()
+  report="$(read_extra_services)" || die "$EXTRA_COMPOSE cannot be read (python3 with PyYAML is needed)."
+  while IFS='|' read -r kind name field user; do
+    case "$kind" in
+      service) order+=("$name") && containers[$name]="$field" && users[$name]="$user" ;;
+      env) [ -f "$field" ] || skipped[$name]="$field" ;;
+      mount) [ -n "${skipped[$name]:-}" ] || [ -e "$field" ] || create_mount "$field" "${users[$name]}" ;;
+    esac
+  done <<< "$report"
+  for name in "${order[@]}"; do
+    if [ -n "${skipped[$name]:-}" ]; then
+      echo "Extra service $name not started: ${skipped[$name]} is missing on the server." >&2
+    else
+      to_start+=("$name")
+      [ -z "${containers[$name]}" ] || STARTED_EXTRAS+=("${containers[$name]}")
+    fi
+  done
+  [ "${#to_start[@]}" -gt 0 ] || return 0
+  # DEPLOYED already names the version in service: a failure here leaves the state true.
+  if ! (compose up -d --no-deps --force-recreate "${to_start[@]}"); then
+    echo "FAILED: main service online on $(cut -c1-12 DEPLOYED), extra services not started: ${to_start[*]}." >&2
+    exit 1
+  fi
+  echo "Extra services started: ${to_start[*]}."
 }
 
 # Scripts, systemd units and Caddyfile of the received version, installed on the server.
@@ -246,7 +414,10 @@ build_candidate() {
   podman build --pull=newer --network=host -q -f "$BUILD/$SERVICE/Containerfile" -t "$TAG" "$BUILD" >> "$LOG"
   [ "$(podman run --rm --entrypoint cat "$TAG" GIT_SHA)" = "$TARGET" ] || die "image $TAG does not carry version $TARGET."
   echo "Image $TAG ready."
-  podman-compose -f "$BUILD/config/vps/compose.yaml" config > /dev/null 2>> "$LOG" || die "invalid compose stack."
+  build_extra_images
+  local stack=(-f "$BUILD/config/vps/compose.yaml")
+  [ ! -f "$BUILD/config/vps/$EXTRA_COMPOSE" ] || stack+=(-f "$BUILD/config/vps/$EXTRA_COMPOSE")
+  podman-compose "${stack[@]}" config > /dev/null 2>> "$LOG" || die "invalid compose stack."
   prepare_caddy_log
   caddy validate --adapter caddyfile --config "$BUILD/config/vps/Caddyfile" >> "$LOG" 2>&1 || die "invalid Caddyfile."
   local script
@@ -311,6 +482,7 @@ cmd_deploy() {
   fi
   [ -f compose.yaml ] && install -m 600 compose.yaml compose.yaml.previous
   install -m 600 "$BUILD/config/vps/compose.yaml" compose.yaml
+  install_extra_files
   if [ "$HAS_DB" = 1 ]; then
     # The database runs as the image's postgres user (uid 70), owner of its data folder.
     install -d -o 70 -g 70 -m 700 "$ROOT/postgres"
@@ -323,6 +495,8 @@ cmd_deploy() {
   echo "$TARGET" > DEPLOYED
   [ -n "$PREV" ] && [ "$PREV" != "$TARGET" ] && echo "$PREV" > DEPLOYED.previous
   echo "$(date -Is) deploy $TARGET" >> deploy-history.log
+  start_extra_services
+  wait_for_healthy_containers
   prune_images
 
   # End-to-end probe, through Caddy and TLS: the version for the API, an answer for an app.

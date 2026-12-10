@@ -92,7 +92,7 @@ def test_jobs_are_sorted_into_replayed_and_skipped(tmp_path: Path) -> None:
     jobs = {job.name: job for job in load_jobs(_project(tmp_path))}
     assert jobs["backend-quality"].is_replayable
     assert jobs["backend-quality"].inputs["mypy"] == "false"
-    assert "infra" in jobs["infra"].reason
+    assert jobs["infra"].is_replayable
     assert jobs["end-to-end"].reason == "services of its own"
     assert jobs["versions"].kind == INLINE_KIND
     assert jobs["versions"].commands == ("python3 scripts/ci/check_versions.py",)
@@ -102,7 +102,13 @@ def test_django_plan_keeps_the_project_inputs(tmp_path: Path) -> None:
     job = next(job for job in load_jobs(_project(tmp_path)) if job.name == "backend-quality")
     plan = plan_job(job)
     labels = [step.label for step in plan.steps]
-    assert labels == ["ruff", "no missing migration", "pytest", "coverage floors"]
+    assert labels == [
+        "ruff",
+        "no missing migration",
+        "migrate the empty database",
+        "pytest",
+        "coverage floors",
+    ]
     assert plan.lane == BACK_LANE
     assert plan.env == {"DEBUG": "True", "IDEMPOTENCY_REQUIRED": "True"}
     assert plan.services is not None
@@ -234,6 +240,12 @@ def test_only_own_workflows_count_as_gaps() -> None:
     jobs = [Job("own", "new", reason="not yet"), Job("other", "", reason="third party")]
     jobs += [Job("left", "new", reason="not yet"), Job("fine", "python")]
     assert _own_gaps(jobs, frozenset({"left"})) == ("own",)
+
+
+def test_an_informative_workflow_is_no_gap() -> None:
+    jobs = [Job("sbom", "sbom", reason="not yet")]
+    assert _own_gaps(jobs, frozenset()) == ()
+    assert "continue-on-error: true" in (WORKFLOWS / "sbom.yml").read_text()
 
 
 def test_verdict_goes_to_origin_and_comes_back(tmp_path: Path) -> None:
@@ -561,3 +573,115 @@ def test_a_job_with_other_services_stays_skipped() -> None:
     job = parse_job("e2e", {"services": {"postgres": {"image": "p"}, "mailpit": {"image": "m"}},
                             "steps": [{"run": "true"}]})  # fmt: skip
     assert job.reason == "services of its own"
+
+
+def _infra_steps(**inputs: str) -> list[str]:
+    job = parse_job("containers", {"uses": "antoine-tena/ion-repo/.github/workflows/infra.yml@v1",
+                                   "with": inputs})  # fmt: skip
+    assert job.is_replayable
+    return [step.label for step in plan_job(job).steps]
+
+
+def test_an_infra_job_does_not_fail_the_verdict() -> None:
+    job = parse_job("containers", {"uses": "antoine-tena/ion-repo/.github/workflows/infra.yml@v1"})
+    assert _own_gaps([job], frozenset()) == ()
+
+
+def test_an_infra_job_without_input_only_lints_the_workflows() -> None:
+    assert _infra_steps() == ["actionlint (GitHub workflows)"]
+
+
+def test_an_infra_job_builds_each_image_then_removes_it() -> None:
+    labels = _infra_steps(image="backend frontend", containerfiles="config/vps/Containerfile")
+    assert labels == [
+        "podman build backend",
+        "podman build frontend",
+        "podman build -f config/vps/Containerfile .",
+        "actionlint (GitHub workflows)",
+        "remove the images built",
+    ]
+
+
+def test_an_infra_job_replays_the_other_inputs() -> None:
+    labels = _infra_steps(shellcheck="scripts/*.sh", caddyfile="Caddyfile", compose="compose.yaml")
+    assert labels == [
+        "actionlint (GitHub workflows)",
+        "shellcheck",
+        "Caddyfile",
+        "compose stack",
+    ]
+
+
+def test_the_caddyfile_step_provides_throwaway_certificates() -> None:
+    job = parse_job("c", {"uses": "antoine-tena/ion-repo/.github/workflows/infra.yml@v1",
+                          "with": {"caddyfile": "config/Caddyfile"}})  # fmt: skip
+    command = plan_job(job).steps[-1].command
+    assert "openssl req -x509" in command
+    assert ":/etc/caddy/certs:ro" in command
+    assert 'rm -rf "$certs"' in command
+
+
+def test_the_images_of_an_infra_job_carry_the_run_prefix() -> None:
+    inputs = {"image": "backend", "containerfiles": "a/b/Containerfile"}
+    job = parse_job("c", {"uses": "antoine-tena/ion-repo/.github/workflows/infra.yml@v1",
+                          "with": inputs})  # fmt: skip
+    commands = [step.command for step in plan_job(job).steps]
+    assert 'podman build --pull -t "${ION_REPO_CI_PREFIX,,}-backend" backend' in commands[0]
+    assert '-t "${ION_REPO_CI_PREFIX,,}-a-b"' in commands[1]
+    cleanup = plan_job(job).steps[-1]
+    assert cleanup.should_always_run
+    assert "podman rmi -f" in cleanup.command
+
+
+def test_the_compose_step_runs_setup_and_exports_the_variables(tmp_path: Path) -> None:
+    job = parse_job("c", {"uses": "antoine-tena/ion-repo/.github/workflows/infra.yml@v1",
+                          "with": {"compose": "compose.yaml", "preparation": "touch made",
+                                   "env": "A=1\n\nB=two\n"}})  # fmt: skip
+    command = plan_job(job).steps[-1].command
+    stub = tmp_path / "bin"
+    stub.mkdir()
+    (stub / "uvx").write_text('#!/bin/sh\n[ -f made ] && [ "$A$B" = "1two" ] && echo ok\n')
+    (stub / "uvx").chmod(0o755)
+    env = {**os.environ, "PATH": f"{stub}:{os.environ['PATH']}"}
+    done = subprocess.run(["bash", "-e", "-c", command], cwd=tmp_path, env=env, check=False)
+    assert done.returncode == 0
+    assert (tmp_path / "made").exists()
+
+
+def test_the_compose_step_never_replays_a_sudo_preparation(tmp_path: Path) -> None:
+    job = parse_job("c", {"uses": "antoine-tena/ion-repo/.github/workflows/infra.yml@v1",
+                          "with": {"compose": "compose.yaml",
+                                   "preparation": "sudo mkdir /opt/app"}})  # fmt: skip
+    command = plan_job(job).steps[-1].command
+    stub = tmp_path / "bin"
+    stub.mkdir()
+    for name, script in (("uvx", "exit 0"), ("sudo", "exit 1")):
+        (stub / name).write_text(f"#!/bin/sh\n{script}\n")
+        (stub / name).chmod(0o755)
+    env = {**os.environ, "PATH": f"{stub}:{os.environ['PATH']}"}
+    done = subprocess.run(["bash", "-e", "-c", command], cwd=tmp_path, env=env, check=False)
+    assert done.returncode == 0
+
+
+def test_the_job_gets_its_image_prefix(tmp_path: Path) -> None:
+    job = Job(
+        "demo",
+        INLINE_KIND,
+        commands=(
+            'case "$ION_REPO_CI_PREFIX" in ion-repo-ci-test-demo-[0-9]*) ;; *) exit 1;; esac',
+        ),
+    )
+    assert run_job(plan_job(job), Workspace(tmp_path, tmp_path, "ion-repo-ci-test")).is_success
+
+
+def test_a_step_that_always_runs_runs_after_a_failed_one(tmp_path: Path) -> None:
+    steps = (
+        Step("fails", "false"),
+        Step("skipped", "touch skipped"),
+        Step("cleanup", "touch cleaned", should_always_run=True),
+    )
+    plan = replace(plan_job(Job("demo", INLINE_KIND, commands=("true",))), steps=steps)
+    outcome = run_job(plan, Workspace(tmp_path, tmp_path, "ion-repo-ci-test"))
+    assert outcome == JobOutcome("demo", is_success=False, failed_step="fails")
+    assert (tmp_path / "cleaned").exists()
+    assert not (tmp_path / "skipped").exists()

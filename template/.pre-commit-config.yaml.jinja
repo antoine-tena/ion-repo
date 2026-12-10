@@ -54,6 +54,18 @@ repos:
         types: [python]
         files: ^{{ prefix }}
 {% endfor %}
+{%- if backend == 'django' %}
+      # A changed migration is rendered to the PostgreSQL it would run, without a database, and
+      # linted by squawk: a column NOT NULL without default, an index built without CONCURRENTLY,
+      # a column type change… lock a big table, and the commit fails. Rules left out and the
+      # exceptions: .squawk.toml. Needs uv; squawk is fetched by uvx at a pinned version.
+      - id: migrations-squawk
+        name: migrations without a long lock on a big table (squawk)
+        entry: charter migrations
+        language: system
+        types: [python]
+        files: ^{{ bp }}[^/]+/migrations/\d{4}_[^/]*\.py$
+{% endif %}
 {%- if frontend in ['nuxt', 'next'] %}
       - id: eslint
         name: eslint (frontend)
@@ -65,9 +77,18 @@ repos:
         name: charter (charter.toml, committed files)
         entry: charter file
         language: system
+{% if not (backend == 'none' and frontend == 'none' and claude_plugin | default(false)) %}
       - id: versions
         name: stack versions (docs/versions.md)
         entry: charter versions
         language: system
         pass_filenames: false
         files: (^docs/versions\.md$|Containerfile|Dockerfile|compose.*\.ya?ml$|^\.github/workflows/|package\.json$|\.nvmrc$|\.python-version$)
+{% endif -%}
+{%- if plugin_root | default(false) and ci_runner | default('local') == 'local' %}
+  # [SECRETS]: no ci.yml here, each commit is scanned; `ion repo ci` scans the history at release.
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+{% endif -%}

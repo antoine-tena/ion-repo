@@ -1,6 +1,8 @@
 import json
 import re
+import shutil
 import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
@@ -150,6 +152,17 @@ def test_a_django_backend_without_celery_ships_the_outbox_the_scheduler_and_mail
     )
     charter = tomllib.loads((project_dir / "charter.toml").read_text())
     assert charter["types"]["packages"] == ["config", "jobs", "privacy", "tests"]
+
+
+@pytest.mark.parametrize("worker", ["none", "celery"])
+def test_a_django_project_passes_its_own_charter(tmp_path: Path, worker: str) -> None:
+    project_dir = generate(tmp_path / "demo", backend="django", frontend="none", worker=worker)
+    subprocess.run(["git", "init", "-q"], cwd=project_dir, check=True)
+    subprocess.run(["git", "add", "-A"], cwd=project_dir, check=True)
+
+    verdict = subprocess.run(["charter"], cwd=project_dir, capture_output=True, text=True)
+
+    assert verdict.returncode == 0, verdict.stdout + verdict.stderr
 
 
 def test_a_celery_project_ships_none_of_the_light_path(tmp_path: Path) -> None:
@@ -777,6 +790,7 @@ def test_dependabot_watches_each_folder_of_the_project(
     }
     for update in config["updates"]:
         assert update["cooldown"] == {"default-days": 7}
+        assert update["open-pull-requests-limit"] == 0
         for folder in update["directories"]:
             assert any(
                 (project_dir / folder.lstrip("/") / name).is_file()
@@ -1001,3 +1015,211 @@ def test_a_desktop_app_is_tauri_with_its_rust_core(tmp_path: Path) -> None:
 def test_a_tauri_app_takes_no_backend(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="own core, in Rust"):
         generate(tmp_path / "demo", backend="fastapi", frontend="tauri")
+
+
+def _pytest_options(project_dir: Path) -> dict[str, object]:
+    pyproject = tomllib.loads((project_dir / "backend/pyproject.toml").read_text())
+    return pyproject["tool"]["pytest"]["ini_options"]
+
+
+def test_a_django_backend_tests_strictly_fast_and_in_random_order(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo", backend="django", frontend="none")
+
+    options = _pytest_options(project_dir)
+    assert options["addopts"] == "--strict-markers --nomigrations -rR"
+    assert (options["timeout"], options["timeout_method"]) == (60, "thread")
+    declared = {marker.split(":")[0] for marker in options["markers"]}  # type: ignore[attr-defined]
+    assert declared == {"quarantine", "money"}
+    dev = tomllib.loads((project_dir / "backend/pyproject.toml").read_text())["dependency-groups"]
+    names = {re.split(r"[<>=]", requirement)[0] for requirement in dev["dev"]}
+    assert {"pytest-randomly", "pytest-rerunfailures", "pytest-timeout"} <= names
+
+
+def test_a_fastapi_backend_ships_none_of_the_django_test_setup(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo", backend="fastapi", frontend="none")
+
+    assert not (project_dir / "backend/conftest.py").exists()
+    assert not (project_dir / ".squawk.toml").exists()
+    assert "migrations-squawk" not in (project_dir / ".pre-commit-config.yaml").read_text()
+
+
+def test_the_rules_say_how_tests_load_reference_rows_and_run_a_migration(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo", backend="django", frontend="none", size="large")
+
+    rules = (project_dir / ".claude/rules/ion-repo/django.md").read_text()
+    assert "django_db_setup" in rules
+    assert "pytest --migrations" in rules
+    assert "-p no:randomly" in rules[rules.index("[MUTATION-TESTS]") :]
+
+
+def test_a_django_project_lints_its_migrations_with_squawk_once_generated(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo", backend="django", frontend="none")
+
+    config = tomllib.loads((project_dir / ".squawk.toml").read_text())
+    assert config["excluded_paths"] == []
+    assert "require-lock-timeout" in config["excluded_rules"]
+    hooks = yaml.safe_load((project_dir / ".pre-commit-config.yaml").read_text())["repos"]
+    hook = next(h for repo in hooks for h in repo["hooks"] if h["id"] == "migrations-squawk")
+    assert hook["entry"] == "charter migrations"
+    assert re.search(hook["files"], "backend/jobs/migrations/0002_add_note.py")
+    assert not re.search(hook["files"], "backend/jobs/migrations/__init__.py")
+    copier_config = yaml.safe_load((TEMPLATE_DIR / "copier.yml").read_text())
+    assert ".squawk.toml" in copier_config["_skip_if_exists"]
+
+
+def test_the_ci_applies_the_migrations_the_tests_no_longer_run() -> None:
+    workflow = (TEMPLATE_DIR / ".github/workflows/django.yml").read_text()
+
+    assert "migrate --noinput" in workflow
+    assert workflow.index("migrate --noinput") < workflow.index("run: uv run pytest")
+
+
+@pytest.mark.parametrize("backend", ["none", "django", "fastapi"])
+def test_a_nuxt_front_tests_in_node_and_in_nuxt_with_shuffled_order(
+    tmp_path: Path, backend: str
+) -> None:
+    project_dir = generate(tmp_path / "demo", backend=backend, frontend="nuxt")
+
+    front = project_dir / "frontend"
+    config = (front / "vitest.config.ts").read_text()
+    assert "name: 'unit'" in config
+    assert "name: 'nuxt'" in config
+    assert config.count("shuffle: true") == 2
+    assert (front / "test/unit/constants.spec.ts").is_file()
+    assert (front / "test/nuxt/app.nuxt.spec.ts").is_file()
+    package = json.loads((front / "package.json").read_text())
+    assert package["scripts"]["test"] == "vitest run"
+    assert {"vitest", "@nuxt/test-utils", "jsdom"} <= set(package["devDependencies"])
+    ci = yaml.safe_load((project_dir / ".github/workflows/ci.yml").read_text())
+    front_job = next(job for job in ci["jobs"].values() if "scripts" in job.get("with", {}))
+    assert "test" in front_job["with"]["scripts"].split()
+
+
+@pytest.mark.parametrize(("backend", "frontend"), [("none", "vite-react"), ("none", "tauri")])
+def test_a_vite_front_shuffles_its_vitest_tests(
+    tmp_path: Path, backend: str, frontend: str
+) -> None:
+    project_dir = generate(tmp_path / "demo", backend=backend, frontend=frontend)
+
+    config = (project_dir / "frontend/vite.config.ts").read_text()
+    assert "sequence: { shuffle: true }" in config
+
+
+def test_the_conftest_reruns_only_quarantined_tests_and_never_a_money_one(
+    tmp_path: Path,
+) -> None:
+    project_dir = generate(tmp_path / "demo", backend="django", frontend="none")
+    work = tmp_path / "suite"
+    work.mkdir()
+    shutil.copy(project_dir / "backend/conftest.py", work / "conftest.py")
+    (work / "pytest.ini").write_text(
+        "[pytest]\naddopts = --strict-markers -rR -p no:randomly -p no:xdist -p no:cacheprovider\n"
+        "markers =\n    quarantine\n    money\n"
+    )
+    (work / "test_flaky.py").write_text(
+        "import pytest\n"
+        "calls = {}\n\n"
+        "def _fails_once(name):\n"
+        "    calls[name] = calls.get(name, 0) + 1\n"
+        "    assert calls[name] > 1\n\n"
+        "@pytest.mark.quarantine\n"
+        "def test_quarantined():\n"
+        "    _fails_once('quarantined')\n\n"
+        "@pytest.mark.quarantine\n"
+        "@pytest.mark.money\n"
+        "def test_money():\n"
+        "    _fails_once('money')\n\n"
+        "def test_plain():\n"
+        "    _fails_once('plain')\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "-c", "pytest.ini"],
+        cwd=work,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert "RERUN test_flaky.py::test_quarantined" in done.stdout
+    assert "PASSED test_flaky.py::test_quarantined" in done.stdout
+    assert "RERUN test_flaky.py::test_money" not in done.stdout
+    assert "RERUN test_flaky.py::test_plain" not in done.stdout
+    assert "2 failed, 1 passed, 1 rerun" in done.stdout
+
+
+def test_a_nuxt_repos_own_vitest_setup_survives_an_update() -> None:
+    kept = yaml.safe_load((TEMPLATE_DIR / "copier.yml").read_text())["_skip_if_exists"]
+
+    assert "frontend/vitest.config.ts" in kept
+    assert "frontend/test/unit/constants.spec.ts" in kept
+    assert "frontend/test/nuxt/app.nuxt.spec.ts" in kept
+
+
+def test_a_fleet_is_core_and_sites_at_the_root(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo", frontend="astro", backend="none", fleet=True)
+
+    answers = yaml.safe_load((project_dir / ".copier-answers.yml").read_text())
+    assert (answers["fleet"], answers["frontend_dir"]) == (True, ".")
+    for path in ("core/tooling/check.mjs", "core/fleet.toml", "core/package.json", "sites"):
+        assert (project_dir / path).exists()
+    assert (project_dir / "package.json").is_file()
+    assert not (project_dir / "frontend").exists()
+    workflow = yaml.safe_load((project_dir / ".github/workflows/ci.yml").read_text())
+    assert workflow["jobs"]["frontend"]["with"]["scripts"] == "lint\ntest\ncheck:sites --all\n"
+    charter = tomllib.loads((project_dir / "charter.toml").read_text())
+    assert charter["ratchets"]["file-size"]["files"] == ["core/**", "sites/**"]
+    assert "[SITE-TOML]" in (project_dir / ".claude/rules/ion-repo/astro.md").read_text()
+
+
+def test_a_fleet_carries_what_a_sites_preview_needs(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo", frontend="astro", backend="none", fleet=True)
+
+    package = json.loads((project_dir / "package.json").read_text())
+    assert package["devDependencies"]["wrangler"]
+    assert "workerd: false" in (project_dir / "pnpm-workspace.yaml").read_text()
+    assert "wrangler.jsonc" in (project_dir / "core/tooling/build.mjs").read_text()
+
+
+def test_a_fleet_keeps_a_site_on_an_older_core_and_lets_it_leave(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo", frontend="astro", backend="none", fleet=True)
+
+    for tool in ("pins", "export", "tag"):
+        assert (project_dir / f"core/tooling/{tool}.mjs").is_file()
+    assert (project_dir / "core/tooling/test/pins.test.mjs").is_file()
+    scripts = json.loads((project_dir / "package.json").read_text())["scripts"]
+    assert scripts["core:tag"] == "node core/tooling/tag.mjs"
+    assert scripts["export:site"] == "node core/tooling/export.mjs"
+    # The tags are fetched in CI, the older cores' assemblies stay out of git and ESLint.
+    workflow = yaml.safe_load((project_dir / ".github/workflows/ci.yml").read_text())
+    assert workflow["jobs"]["frontend"]["with"]["fetch_tags"] is True
+    assert ".fleet/" in (project_dir / ".gitignore").read_text().splitlines()
+    assert ".fleet/**" in (project_dir / "eslint.config.mjs").read_text()
+
+
+def test_the_pnpm_workflow_fetches_tags_only_when_asked() -> None:
+    workflow = yaml.safe_load((TEMPLATE_DIR / ".github/workflows/pnpm.yml").read_text())
+
+    assert workflow[True]["workflow_call"]["inputs"]["fetch_tags"]["default"] is False
+    checkout = workflow["jobs"]["pnpm"]["steps"][0]
+    assert checkout["with"]["fetch-tags"] == "${{ inputs.fetch_tags }}"
+
+
+def test_a_site_alone_has_no_fleet_files(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo", frontend="astro", backend="none")
+
+    assert (project_dir / "frontend/package.json").is_file()
+    for path in ("core", "sites", "package.json", "eslint.config.mjs"):
+        assert not (project_dir / path).exists()
+
+
+def test_a_released_fleet_scores_100_on_the_grid(
+    tmp_path: Path, released: tuple[Path, str]
+) -> None:
+    project_dir = generate_released(
+        released, tmp_path / "demo", frontend="astro", backend="none", fleet=True
+    )
+    site = project_dir / "sites/demo"
+    shutil.copytree(project_dir / "core/templates/site", site)
+
+    result = score.score_repo(project_dir)
+    # The lockfile is written by `ion repo new` right after the template.
+    assert {gap.rule for gap in result.gaps} <= {"LOCKED-DEPENDENCIES"}

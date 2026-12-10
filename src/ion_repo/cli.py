@@ -38,6 +38,7 @@ COMMAND_GROUPS = (
         (
             "dev",
             "check",
+            "preview",
             "clones",
             "ci",
             "contract",
@@ -87,6 +88,7 @@ NO_RECAP_COMMANDS = frozenset(
         "eval-skills",
         "bot",
         "clones",
+        "preview",
     }
 )
 HELP_FLAGS: tuple[list[str], ...] = ([], ["-h"], ["--help"])
@@ -197,6 +199,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     check_parser.add_argument(
         "--all", action="store_true", help="the whole repo, not only the branch's changes"
+    )
+    check_parser.add_argument(
+        "--site", metavar="SLUG", help="fleet repo: the checks of this site alone"
+    )
+    check_parser.add_argument(
+        "--json", action="store_true", help="with --site: the report alone, as JSON"
+    )
+    preview_parser = commands.add_parser(
+        "preview", help="fleet repo: upload one site as a preview of its Worker"
+    )
+    preview_parser.add_argument("--site", metavar="SLUG", required=True, help="the site")
+    preview_parser.add_argument(
+        "--json", action="store_true", help='the answer alone: {"slug": ..., "address": ...}'
     )
     clones_parser = commands.add_parser(
         "clones", help="the duplicated code the branch brought, beside the original to reuse"
@@ -482,6 +497,11 @@ def _add_new_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
     new_parser.add_argument("--frontend", choices=FRONTENDS, help="frontend (otherwise suggested)")
     new_parser.add_argument("--podman", action="store_true", help="podman containers")
     new_parser.add_argument(
+        "--fleet",
+        action="store_true",
+        help="one repo for many Astro sites (core/, sites/<slug>/)",
+    )
+    new_parser.add_argument(
         "--vps", metavar="USER@HOST", help="deploy to this server (Django + podman)"
     )
     new_parser.add_argument("--goal", help="north star of docs/backlog/")
@@ -580,8 +600,16 @@ def _new_project_request(arguments: argparse.Namespace) -> new.NewProjectRequest
     ):
         if value:
             answers[key] = value
+    if arguments.backend == arguments.frontend == "none":
+        # A repo without code is a Claude Code plugin: the only way the template takes it.
+        answers["claude_plugin"] = True
+        answers.setdefault("plugin_root", True)
     if arguments.podman:
         answers["podman"] = True
+    if arguments.fleet:
+        # A fleet is Astro without a backend: nothing left to ask about the stack.
+        answers.update({"fleet": True, "frontend": "astro", "backend": "none"})
+        answers.setdefault("project_type", "site")
     if arguments.vps:
         answers.update(deploy="vps", vps_host=arguments.vps)
     if arguments.goal:
@@ -749,9 +777,11 @@ def _dispatch_in_repo(arguments: argparse.Namespace, root: Path) -> None:
             service=arguments.service,
         )
     elif command == "check":
-        from ion_repo import check
+        _dispatch_check(root, arguments)
+    elif command == "preview":
+        from ion_repo import sites
 
-        check.check_project(root, arguments.tests, arguments.all)
+        sites.preview_site(root, arguments.site, as_json=arguments.json)
     elif command == "clones":
         from ion_repo import clones
 
@@ -845,7 +875,8 @@ def _repo_root_or_hint() -> Path:
 def _show_banner(arguments: argparse.Namespace) -> None:
     """Banner of the long commands; the fleet's repos are in the code folder."""
     action = BANNER_ACTIONS.get(arguments.command)
-    if action is None:
+    # A JSON report is read by a program: nothing but it on standard output.
+    if action is None or (arguments.command == "check" and arguments.json):
         return
     if (
         arguments.command in ("new", "status", "doctor")
@@ -855,6 +886,19 @@ def _show_banner(arguments: argparse.Namespace) -> None:
         banner.show_banner(action if arguments.command != "update" else "update of the repos")
         return
     banner.show_banner(action, _repo_root_or_hint())
+
+
+def _dispatch_check(root: Path, arguments: argparse.Namespace) -> None:
+    from ion_repo import check, sites
+
+    if arguments.json and not arguments.site:
+        raise KilnError("--json goes with --site")
+    if arguments.site is None:
+        check.check_project(root, arguments.tests, arguments.all)
+        return
+    if arguments.tests or arguments.all:
+        raise KilnError("--site checks one site: no --tests, no --all")
+    sites.check_site(root, arguments.site, as_json=arguments.json)
 
 
 def _dispatch_ci(root: Path, arguments: argparse.Namespace) -> None:
@@ -944,7 +988,8 @@ def main() -> None:
         _recap(arguments, started, succeeded=True)
         if steps:
             ui.panel("Next steps", steps)
-        tool_update.offer(arguments.command)
+        if not _is_report(arguments):
+            tool_update.offer(arguments.command)
     except KilnError as error:
         ui.error(str(error))
         sys.exit(EXIT_FAILURE)
@@ -955,7 +1000,12 @@ def main() -> None:
         sys.exit(EXIT_INTERRUPTED)
 
 
+def _is_report(arguments: argparse.Namespace) -> bool:
+    """A JSON answer read by a program: nothing else on standard output."""
+    return arguments.command in ("check", "preview") and arguments.json
+
+
 def _recap(arguments: argparse.Namespace, started: float, *, succeeded: bool) -> None:
     """Recap of the commands with steps; `dev` runs until stopped, `ci` has its verdict."""
-    if arguments.command not in NO_RECAP_COMMANDS:
+    if arguments.command not in NO_RECAP_COMMANDS and not _is_report(arguments):
         ui.recap(arguments.command, started, succeeded=succeeded)

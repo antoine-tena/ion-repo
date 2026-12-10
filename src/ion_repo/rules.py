@@ -12,7 +12,7 @@ from pathlib import Path
 
 from ion_repo.charter.config import load
 from ion_repo.renames import rule_id
-from ion_repo.stack import PNPM_FRONTENDS, Stack
+from ion_repo.stack import PNPM_FRONTENDS, Stack, is_plugin_alone
 
 DEFAULT_UNVERIFIED_RULES_FILE = Path("scripts") / "ci" / "unverified-rules.txt"
 # Where the rules are written: ion-repo's rules (`.claude/rules/`), and the `CLAUDE.md` files that
@@ -73,8 +73,23 @@ def unverified_rules_file(root: Path) -> Path:
 
 
 def write_unverified_rules(root: Path, stack: Stack) -> None:
+    """No list for a plugin without code, whose few rules are all in its charter."""
+    if is_plugin_alone(root):
+        _remove_unverified_rules(root)
+        return
     verified = verified_rules(root, stack)
     unverified = [rule for rule in charter_rules(root) if rule_id(rule) not in verified]
     path = unverified_rules_file(root)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(HEADER + "".join(f"[{rule}]\n" for rule in unverified))
+
+
+def _remove_unverified_rules(root: Path) -> None:
+    """The list ion-repo wrote before, and the folders it leaves empty."""
+    path = root / DEFAULT_UNVERIFIED_RULES_FILE
+    if not path.is_file() or not path.read_text("utf-8").startswith(HEADER.splitlines()[0]):
+        return
+    path.unlink()
+    for folder in (path.parent, path.parent.parent):
+        if not any(folder.iterdir()):
+            folder.rmdir()

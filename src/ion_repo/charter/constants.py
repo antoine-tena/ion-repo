@@ -32,6 +32,9 @@ BARE_WORD = re.compile(
     r"ENTRIES|ROUTE|HEADERS|MARGIN|PADDING|EXTENSIONS|SEPARATOR|HEADING|ROOT|"
     r"NAMES|TYPES|CODES|KEYS|TEXT|MESSAGE|COUNT)$"
 )
+# Exports a framework names for the HTTP method they answer (Astro, SvelteKit, Next.js routes):
+# every route file defines them, they are never read by name elsewhere.
+ROUTE_METHOD_EXPORTS = {"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "ALL"}
 TECHNICAL_TYPE = re.compile(r"_(LISTE?|DICT|STR|ARRAY|TUPLE|OBJ)$")
 DURATION = re.compile(
     r"(^|_)(TIMEOUT|DELAY|DURATION|INTERVAL|TTL|MAX_AGE|COOLDOWN|DEBOUNCE|GRACE|RETENTION)$"
@@ -155,6 +158,8 @@ def constant_homonyms(repo: Repo, params: Params) -> tuple[int, list[str]]:
         is_python = path.suffix == ".py"
         module = path.parent.name if path.name == "__init__.py" else path.stem
         for found in _read(path)[1]:
-            if found.is_exported and (not is_python or (module, found.name) in imported):
+            if is_python and (module, found.name) not in imported:
+                continue
+            if found.is_exported and (is_python or found.name not in ROUTE_METHOD_EXPORTS):
                 shared[(is_python, found.name)].append(found)
     return _report(repo, [one for group in shared.values() if len(group) > 1 for one in group])

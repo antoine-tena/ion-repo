@@ -1,6 +1,6 @@
 # ion-repo#T-433 · In a session isolated in a worktree, edit with Edit/Write, never a script
 - **Type**: improvement
-- **Priority**: 🟡 normal
+- **Priority**: 🟠 important
 - **Status**: todo
 - **Opened**: 2026-11-03
 - **Effort**: XS · **Owner**: — · **Due**: —
@@ -15,3 +15,6 @@ say it where they speak of worktrees.
   (`cat >> file <<EOF` and `python - <<EOF` are refused), commands from the worktree root.
 - [ ] `ion repo update` brings it to generated repos.
 - [ ] `rtk` causes many of the refusals too (72 in a week on one repo): a glob or a variable in a command it rewrites reads as too complex to verify. The rule says so: plain paths, no glob, in an isolated session.
+- [ ] Seen again (`/learn:distill` of 2026-12-10): about 300 refusals in the 200 biggest sessions
+  since 2026-11-09, by far the most frequent error: variables, loops, globs, a computed `cd`,
+  `git --git-dir`, several commands chained around git. Raised to important.

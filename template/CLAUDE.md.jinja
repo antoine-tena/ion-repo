@@ -35,6 +35,11 @@ Read before exploring; update in the commit changing a folder, domain or entry p
 {% elif frontend == 'next' -%}
 - `{{ fp }}app/`: routes (App Router); `{{ fp }}components/`: components; `{{ fp }}lib/`:
   API client and constants (`constants.ts`).
+{% elif fleet -%}
+- `core/`: shared by every site (`components/`, `styles/global.css`, `config.mjs`), the fleet's
+  values (`fleet.toml`), its version (`package.json`), build and checks (`tooling/`), the starting
+  site (`templates/site/`).
+- `sites/<slug>/`: one site (`site.toml`, `src/`, `public/`).
 {% elif frontend == 'astro' -%}
 - `{{ fp }}src/`: pages (`pages/`), layouts (`layouts/`), styles, constants (`constants.ts`).
 {% elif frontend == 'vite-react' -%}
@@ -47,6 +52,15 @@ Read before exploring; update in the commit changing a folder, domain or entry p
 {% elif frontend in ['streamlit', 'dash'] -%}
 - `{{ fp }}app.py`: entry point; `{{ fp }}dashboard/`: pages, layout and constants;
   `{{ fp }}tests/`: tests.
+{% endif -%}
+{% if backend == 'none' and frontend == 'none' and claude_plugin | default(false) -%}
+{% if plugin_root | default(false) -%}
+- `skills/<verb>/SKILL.md`: the Claude Code plugin, the repo itself; `.claude-plugin/`: its manifest
+  and the catalog that publishes it.
+{% else -%}
+- `plugins/{{ plugin_name }}/`: the Claude Code plugin (`skills/<verb>/SKILL.md`, its manifest);
+  `.claude-plugin/marketplace.json`: the catalog that publishes it.
+{% endif -%}
 {% endif -%}
 {% if deploy == 'vps' -%}
 - `config/vps/`, `scripts/ops/`: deployment and operations; how-to in

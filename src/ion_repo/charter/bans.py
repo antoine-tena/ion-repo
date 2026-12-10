@@ -13,6 +13,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from pathlib import Path
 
+from ion_repo.charter.plugins import claude_plugin
 from ion_repo.charter.repo import Params, Repo, failure, justified, outside_tests
 from ion_repo.charter.versions import stack_versions
 
@@ -344,4 +345,5 @@ BANS: dict[str, Ban] = {
     "compose-profiles": compose_profiles,
     "forbidden-tools": forbidden_tools,
     "stack-versions": stack_versions,
+    "claude-plugin": claude_plugin,
 }
