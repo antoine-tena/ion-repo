@@ -27,7 +27,7 @@ from ion_repo.ci.verdict import (
     read_verdict,
     record_verdict,
 )
-from ion_repo.ci.workflow import Job, load_jobs
+from ion_repo.ci.workflow import INFORMATIVE_WORKFLOWS, Job, load_jobs
 from ion_repo.dev.processes import pnpm_install_command
 from ion_repo.shell import KilnError, capture, require_tools
 
@@ -76,11 +76,15 @@ def run_local_ci(
 
 
 def _own_gaps(jobs: list[Job], skipped_jobs: frozenset[str]) -> tuple[str, ...]:
-    """Jobs of ion-repo's own workflows left unplayed: only a third-party one may stay so."""
+    """Checks of ion-repo's own workflows left unplayed: only a third-party workflow, or one
+    that can never fail, may stay so."""
     return tuple(
         job.name
         for job in jobs
-        if job.kind and not job.is_replayable and job.name not in skipped_jobs
+        if job.kind
+        and job.kind not in INFORMATIVE_WORKFLOWS
+        and not job.is_replayable
+        and job.name not in skipped_jobs
     )
 
 
