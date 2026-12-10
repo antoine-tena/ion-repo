@@ -53,6 +53,10 @@ Read before exploring; update in the commit changing a folder, domain or entry p
 - `{{ fp }}app.py`: entry point; `{{ fp }}dashboard/`: pages, layout and constants;
   `{{ fp }}tests/`: tests.
 {% endif -%}
+{% if backend == 'none' and frontend == 'none' and claude_plugin | default(false) -%}
+- `plugins/{{ plugin_name }}/`: the Claude Code plugin (`skills/<verb>/SKILL.md`, its manifest);
+  `.claude-plugin/marketplace.json`: the catalog that publishes it.
+{% endif -%}
 {% if deploy == 'vps' -%}
 - `config/vps/`, `scripts/ops/`: deployment and operations; how-to in
   [`docs/operations/production.md`](docs/operations/production.md).
