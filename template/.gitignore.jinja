@@ -13,6 +13,10 @@
 .claude/worktrees/
 .claude/memory/
 .claude/sessions/
+{%- if plugin_root | default(false) %}
+# Reports of `claude plugin eval` on the plugin at the root.
+evals/results/
+{%- endif %}
 # Link to the installed ion-repo plugin, made by kiln 0.3's session hook.
 .claude/kiln
 # Serena's index (plugin serena@ion-repo), specific to each worktree.

@@ -1,3 +1,18 @@
+{%- if plugin_root | default(false) -%}
+# {{ title }}
+
+{{ description }}
+
+Ce dépôt est un plugin Claude Code. L'installer :
+
+```sh
+claude plugin marketplace add {{ owner or name }}/{{ name }}
+claude plugin install {{ plugin_name }}@{{ name }}
+```
+
+- `skills/` : les commandes `/{{ plugin_name }}:…`.
+- `docs/backlog/` : ce qui reste à faire.
+{%- else -%}
 {%- set bd = backend_dir | default('backend') %}{%- set fd = frontend_dir | default('frontend') %}{%- set bp = '' if bd == '.' else bd ~ '/' %}{%- set fp = '' if fd == '.' else fd ~ '/' %}{%- set bdir = bd ~ '/' %}{%- set fdir = fd ~ '/' -%}
 {%- set python_dirs = ([bd] if backend in ['django', 'fastapi', 'data', 'cli'] else []) + ([fd] if frontend in ['streamlit', 'dash'] else []) -%}
 {%- set installed = python_dirs + ([bd] if backend == 'java' else []) + ([fd] if frontend in ['nuxt', 'next', 'astro', 'vite-react', 'tauri'] else []) -%}
@@ -374,5 +389,6 @@ ticket), `releases/` (a file per planned release), `done.md` (closed ones), `rej
 ## License
 
 [{{ license }}](LICENSE).
+{%- endif %}
 {%- endif %}
 {%- endif %}

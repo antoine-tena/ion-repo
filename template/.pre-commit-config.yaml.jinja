@@ -85,3 +85,10 @@ repos:
         pass_filenames: false
         files: (^docs/versions\.md$|Containerfile|Dockerfile|compose.*\.ya?ml$|^\.github/workflows/|package\.json$|\.nvmrc$|\.python-version$)
 {% endif -%}
+{%- if plugin_root | default(false) and ci_runner | default('local') == 'local' %}
+  # [SECRETS]: no ci.yml here, each commit is scanned; `ion repo ci` scans the history at release.
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+{% endif -%}

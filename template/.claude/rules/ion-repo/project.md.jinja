@@ -20,7 +20,7 @@ Backend {{ back_text }} {{ 'at the root' if bd == '.' else 'in `' ~ bdir ~ '`' }
 {%- elif front_text -%}
 Frontend {{ front_text }} {{ 'at the root' if fd == '.' else 'in `' ~ fdir ~ '`' }}.
 {%- elif claude_plugin | default(false) -%}
-No code: the repo is the Claude Code plugin `{{ plugin_name }}` (`plugins/{{ plugin_name }}/`: skills, hooks, text assets), published by `.claude-plugin/marketplace.json`.
+No code: the repo is the Claude Code plugin `{{ plugin_name }}` ({{ 'its root' if plugin_root | default(false) else '`plugins/' ~ plugin_name ~ '/`' }}: skills, hooks, text assets), published by `.claude-plugin/marketplace.json`.
 - **[PLUGIN-LOADS]** Catalog and manifests are valid JSON with matching names; each `skills/<name>/SKILL.md` opens with a front matter naming its folder and describing it. Checked by `charter`.
 {%- else -%}
 No ion-repo stack: common part only (CI, hooks, rules, charter).
