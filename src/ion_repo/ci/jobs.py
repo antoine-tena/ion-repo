@@ -54,6 +54,7 @@ DEFAULTS: Mapping[str, Mapping[str, str]] = {
         "pnpm": "",
         "manager": "pnpm",
         "scripts": "lint\ntypecheck\ntest\nbuild\n",
+        "fetch_tags": "false",
         "reports": "",
         "rapports": "",
     },
