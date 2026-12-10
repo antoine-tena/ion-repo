@@ -15,6 +15,8 @@ export function siteConfig(configUrl) {
   const site = parse(readFileSync(join(siteDirectory, 'site.toml'), 'utf8'));
   const [defaultLanguage] = site.languages;
   return defineConfig({
+    // The public address: canonical links and absolute sharing images come from it.
+    site: site.url,
     devToolbar: { enabled: false },
     i18n: {
       defaultLocale: defaultLanguage,
