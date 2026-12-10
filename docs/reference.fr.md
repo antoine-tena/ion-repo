@@ -495,8 +495,10 @@ dépôt par site : un verrou, une CI, une clé de lecture, un `ion repo update`.
 
 `site.toml` porte `slug` (le nom du dossier, et du Worker Cloudflare), `formula`, `case`,
 `languages` (la première servie à la racine, les autres sous `/<code>/`), `core` (la version
-courante du cœur, ou une plus ancienne qui a son tag git) et `studio` (une adresse en `https://`). Aucune commande n’ajoute un site :
-l’outil qui en crée un copie le squelette et écrit son `site.toml`.
+courante du cœur, ou une plus ancienne qui a son tag git), `studio` (une adresse en `https://`)
+et `url` (l’adresse publique du site, passée à Astro comme `site` : les liens canoniques et les
+images de partage absolues en viennent ; un site sans adresse encore s’en passe). Aucune commande
+n’ajoute un site : l’outil qui en crée un copie le squelette et écrit son `site.toml`.
 
 Chaque site est contrôlé : `site.toml`, `astro check`, la construction, le poids de chaque page
 (ce qu’elle charge à l’ouverture : texte compressé, images et polices telles quelles, images

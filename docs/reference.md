@@ -150,7 +150,9 @@ repository per site: one lock, one CI, one read key, one `ion repo update`.
 
 `site.toml` has `slug` (the folder's name, and the Cloudflare Worker's), `formula`, `case`,
 `languages` (the first served at the root, the others under `/<code>/`), `core` (the current core
-version, or an older one that has its git tag) and `studio` (an `https://` address). There is no command that adds a site: the tool
+version, or an older one that has its git tag), `studio` (an `https://` address) and `url` (the
+site's public address, passed to Astro as `site`: canonical links and absolute sharing images come
+from it; a site with no address yet leaves it out). There is no command that adds a site: the tool
 that creates one copies the skeleton and writes its `site.toml`.
 
 Each site is checked: `site.toml`, `astro check`, the build, the weight of each page (what it

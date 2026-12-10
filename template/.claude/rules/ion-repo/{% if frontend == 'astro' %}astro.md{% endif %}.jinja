@@ -15,7 +15,8 @@ first site; another: `pnpm dev <slug>`); check: `ion repo check` (the sites the 
 ## Sites
 
 - **[SITE-TOML]** `site.toml` says who the site is: `slug` (the folder's name), `formula` and
-  `case` (the lists of `core/fleet.toml`), `languages`, `core`, `studio`. A value the fleet
+  `case` (the lists of `core/fleet.toml`), `languages`, `core`, `studio`, `url` (its public
+  address, which canonical links and absolute sharing images come from). A value the fleet
   decides is written in `core/fleet.toml`, never in a script.
 - **[SITE-OWN]** What one site needs lives in its folder; it goes to `core/` only once a second
   site uses it.
