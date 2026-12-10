@@ -205,7 +205,7 @@ frontend:
   default: >-
     {% if project_type == 'app' %}nuxt{% elif project_type == 'site' %}astro{% elif project_type == 'dashboard' %}streamlit{% elif project_type == 'desktop' %}tauri{% else %}none{% endif %}
   validator: >-
-    {% if backend == 'none' and frontend == 'none' and not kept %}A backend or a frontend is needed.{% elif frontend == 'tauri' and backend != 'none' %}A Tauri app carries its own core, in Rust: backend none.{% endif %}
+    {% if frontend == 'tauri' and backend != 'none' %}A Tauri app carries its own core, in Rust: backend none.{% endif %}
 
 # A fleet: one repository holding many small Astro sites, `core/` shared and `sites/<slug>/` for
 # each one, instead of a repository per site. Chosen at creation (`ion repo new --fleet`): the
@@ -231,14 +231,17 @@ podman:
   validator: >-
     {% if podman and backend in ['cli', 'java'] and frontend == 'none' %}{{ 'A Java backend without a framework' if backend == 'java' else 'A command-line tool' }} alone has nothing to put in podman.{% elif podman and frontend == 'tauri' %}A desktop app runs on the user's machine: nothing to put in podman.{% endif %}
 
-# A command-line tool that also ships its own Claude Code plugin: `plugins/<plugin_name>/` (manifest, a
-# first skill), its catalog `.claude-plugin/marketplace.json`, enabled in the repo's own sessions.
-# Later with `ion repo set claude_plugin=true`.
+# The repo's own Claude Code plugin: `plugins/<plugin_name>/` (manifest, a first skill), its catalog
+# `.claude-plugin/marketplace.json`, enabled in the repo's own sessions. Shipped beside a
+# command-line tool, or alone: a repo without code (backend and frontend `none`) is valid only as a
+# plugin. Later with `ion repo set claude_plugin=true`.
 claude_plugin:
   type: bool
-  help: Ship a Claude Code plugin with the command (skills, hooks)? Later with `ion repo set claude_plugin=true`.
+  help: Ship a Claude Code plugin (skills, hooks)? Later with `ion repo set claude_plugin=true`.
   default: false
-  when: "{{ backend == 'cli' }}"
+  when: "{{ backend == 'cli' or (backend == 'none' and frontend == 'none' and not kept) }}"
+  validator: >-
+    {% if backend == 'none' and frontend == 'none' and not kept and not claude_plugin %}A backend or a frontend is needed, unless the repo is a Claude Code plugin alone (claude_plugin=true).{% endif %}
 
 # The plugin's name, what its skills are typed with (`/<plugin_name>:…`): the project's name, without
 # the Ion family's `ion-` prefix. Its catalog keeps the project's name (`host@ion-host`). Later with
