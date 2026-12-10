@@ -9,8 +9,8 @@ import yaml
 from test_template import ANSWERS, TEMPLATE_DIR, generate
 
 from ion_repo import cli, update
-from ion_repo.charter import cli as charter_cli
 from ion_repo.charter.bans import BANS
+from ion_repo.charter.config import load as load_charter
 from ion_repo.charter.repo import Repo
 from ion_repo.shell import KilnError
 from ion_repo.stack import load_stack
@@ -127,19 +127,28 @@ def test_set_refuses_a_repo_left_with_nothing_without_a_traceback(
     assert (root / "backend/demo/cli.py").is_file()
 
 
-def test_new_without_code_asks_for_a_plugin(tmp_path: Path) -> None:
+def test_new_without_code_asks_for_a_plugin_at_the_root(tmp_path: Path) -> None:
     arguments = cli.build_parser().parse_args(
         ["new", str(tmp_path / "demo"), "--backend", "none", "--frontend", "none"]
     )
 
-    assert cli._new_project_request(arguments).answers["claude_plugin"] is True
+    answers = cli._new_project_request(arguments).answers
+
+    assert (answers["claude_plugin"], answers["plugin_root"]) == (True, True)
 
 
 def charter_repo(project_dir: Path) -> Repo:
-    return Repo(project_dir, charter_cli.load(project_dir))
+    return Repo(project_dir, load_charter(project_dir))
 
 
-@pytest.mark.parametrize("answers", [{**NO_CODE, "claude_plugin": True}, {}])
+@pytest.mark.parametrize(
+    "answers",
+    [
+        {**NO_CODE, "claude_plugin": True},
+        {**NO_CODE, "claude_plugin": True, "plugin_root": True},
+        {},
+    ],
+)
 def test_the_pre_commit_config_ends_with_one_newline(
     tmp_path: Path, answers: dict[str, object]
 ) -> None:
