@@ -54,8 +54,13 @@ Read before exploring; update in the commit changing a folder, domain or entry p
   `{{ fp }}tests/`: tests.
 {% endif -%}
 {% if backend == 'none' and frontend == 'none' and claude_plugin | default(false) -%}
+{% if plugin_root | default(false) -%}
+- `skills/<verb>/SKILL.md`: the Claude Code plugin, the repo itself; `.claude-plugin/`: its manifest
+  and the catalog that publishes it.
+{% else -%}
 - `plugins/{{ plugin_name }}/`: the Claude Code plugin (`skills/<verb>/SKILL.md`, its manifest);
   `.claude-plugin/marketplace.json`: the catalog that publishes it.
+{% endif -%}
 {% endif -%}
 {% if deploy == 'vps' -%}
 - `config/vps/`, `scripts/ops/`: deployment and operations; how-to in

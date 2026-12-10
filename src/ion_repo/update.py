@@ -185,6 +185,7 @@ def apply_template(root: Path, answers: Mapping[str, object] | None = None) -> N
                     *kept_of(root),
                     *deleted_skips(root, _template_source(root)),
                     *unread_samples(root),
+                    *root_plugin_files({**previous_answers, **(answers or {})}),
                 ],
                 defaults=True,
                 skip_answered=True,
@@ -238,6 +239,12 @@ def apply_template(root: Path, answers: Mapping[str, object] | None = None) -> N
         ui.note(f"charter.toml: new ratchets start at the debt found ({', '.join(seeded)}).")
     # Shown first, written on a yes; kiln-bot and CI have nobody to ask and write nothing.
     migrate_tickets(root, ask=input if sys.stdin.isatty() and sys.stdout.isatty() else None)
+
+
+def root_plugin_files(answers: Mapping[str, object]) -> list[str]:
+    """What a repo that is its own plugin owns once written: its README presents the craft, and
+    the example skill is for a new repo, never added to one that moved its own to the root."""
+    return ["README.md", "skills/run/SKILL.md"] if answers.get("plugin_root") else []
 
 
 def resolve_kiln_ref_conflicts(root: Path) -> None:

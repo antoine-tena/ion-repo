@@ -1,8 +1,11 @@
 """Reading a project's `ci.yml`: its jobs, and what `ion repo ci` can replay of them.
 
-`ci.yml` remains the only description of the CI. A job calling a reusable workflow of ion-repo is
-replayed with the same parameters (`with:`); a job written in the project is if it only does
-`run:` steps after the checkout. The others are listed as not replayed: the verdict says so.
+`ci.yml` remains the only description of the CI, except for a plugin without code that has none:
+its charter and its secret scan are replayed all the same.
+
+A job calling a reusable workflow of ion-repo is replayed with the same parameters (`with:`); a job
+written in the project is if it only does `run:` steps after the checkout. The others are listed
+as not replayed: the verdict says so.
 """
 
 import re
@@ -13,6 +16,7 @@ from pathlib import Path
 import yaml
 
 from ion_repo.shell import KilnError
+from ion_repo.stack import is_plugin_alone
 
 CI_WORKFLOW = Path(".github/workflows/ci.yml")
 ION_REPO_WORKFLOW = re.compile(
@@ -60,10 +64,16 @@ class Job:
         return not self.reason
 
 
+# The jobs the template's `ci.yml` gives a plugin without code, under the same names.
+PLUGIN_ALONE_JOBS = (Job("charter", "charter"), Job("secrets-scan", "secrets"))
+
+
 def load_jobs(root: Path) -> list[Job]:
     """The jobs of the project's `ci.yml`, in file order."""
     workflow_path = root / CI_WORKFLOW
     if not workflow_path.exists():
+        if is_plugin_alone(root):
+            return list(PLUGIN_ALONE_JOBS)
         raise KilnError(f"no {CI_WORKFLOW}: nothing to replay")
     workflow = yaml.safe_load(workflow_path.read_text())
     jobs = workflow.get("jobs") if isinstance(workflow, dict) else None

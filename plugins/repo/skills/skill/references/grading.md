@@ -4,7 +4,8 @@ Adapted from Anthropic's skill-creator (Apache-2.0, `../LICENSE.txt`): its grade
 agents, done by Claude itself from the report rather than by subagents.
 
 `claude plugin eval` writes `aggregate-result.json` and an HTML report in
-`plugins/<tool>/evals/results/<timestamp>/` (ignored by git). Read the JSON; point the user to
+`plugins/<tool>/evals/results/<timestamp>/` (`evals/results/` in a repo that is its own plugin;
+ignored by git). Read the JSON; point the user to
 the HTML for the transcripts.
 
 ## Each failed grader

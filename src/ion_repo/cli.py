@@ -603,6 +603,7 @@ def _new_project_request(arguments: argparse.Namespace) -> new.NewProjectRequest
     if arguments.backend == arguments.frontend == "none":
         # A repo without code is a Claude Code plugin: the only way the template takes it.
         answers["claude_plugin"] = True
+        answers.setdefault("plugin_root", True)
     if arguments.podman:
         answers["podman"] = True
     if arguments.fleet:

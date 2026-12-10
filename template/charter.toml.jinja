@@ -11,7 +11,9 @@
 
 size = "{{ size }}"
 exclude = ["/migrations/", "/notebooks/"]
+{%- if not (backend == 'none' and frontend == 'none' and claude_plugin | default(false)) %}
 unverified_rules = "scripts/ci/unverified-rules.txt"
+{%- endif %}
 {%- if python_files %}
 
 [bans.logging]
@@ -41,23 +43,16 @@ branch = "develop"
 id = "STYLE-1"
 {%- endif %}
 
+{%- if not (backend == 'none' and frontend == 'none' and claude_plugin | default(false)) %}
+
 [bans.forbidden-tools]
 id = "UV-PODMAN"
-{%- if backend == 'none' and frontend == 'none' and claude_plugin | default(false) %}
 
-# The plugin Claude Code installs from this repo: its catalog, manifests and skills load. With a
-# command-line tool, `tests/test_plugin.py` holds this instead.
-[bans.claude-plugin]
-id = "PLUGIN-LOADS"
-{%- endif %}
-
-{% if not (backend == 'none' and frontend == 'none' and claude_plugin | default(false)) -%}
 # One version per component of the stack (Python, Node.js, PostgreSQL, Redis), the same in
 # Containerfiles, compose files, CI, `.nvmrc`, `.python-version`, `engines` and docs/versions.md.
 [bans.stack-versions]
 id = "VERSIONS"
 doc = "docs/versions.md"
-{% endif -%}
 
 # References to an audit report ("audit H36", "(CART-06)") rot with it. Add to `prefixes` the
 # prefixes of the project's audit findings as they come.
@@ -71,6 +66,13 @@ id = "FILE-SIZE"
 files = {{ (python_files + java_files + front_files) | tojson }}
 suffixes = [".py", {{ '".java", ' if java_files }}".ts", ".tsx", ".vue", ".astro", ".css", ".mjs"]
 budget = 0
+{%- else %}
+
+# The plugin Claude Code installs from this repo: its catalog, manifests and skills load. With a
+# command-line tool, `tests/test_plugin.py` holds this instead.
+[bans.claude-plugin]
+id = "PLUGIN-LOADS"
+{%- endif %}
 {%- if python_files or front_files %}
 
 # Names of module constants: no bare word, durations with their unit, no two shared homonyms.

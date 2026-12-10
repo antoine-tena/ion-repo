@@ -7,7 +7,7 @@
   "plugins": [
     {
       "name": "{{ plugin_name }}",
-      "source": "./plugins/{{ plugin_name }}",
+      "source": "{{ './' if plugin_root | default(false) else './plugins/' ~ plugin_name }}",
       "description": {{ description | tojson }}
     }
   ]

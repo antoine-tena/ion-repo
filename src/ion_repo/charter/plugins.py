@@ -15,7 +15,14 @@ from ion_repo.charter.repo import Params, Repo, failure
 CATALOG_PATH = ".claude-plugin/marketplace.json"
 MANIFEST_PATH = ".claude-plugin/plugin.json"
 SKILL_FILE = "SKILL.md"
-PLUGIN_FILE_PATTERNS = (CATALOG_PATH, f"plugins/*/{MANIFEST_PATH}", f"plugins/*/{SKILL_FILE}")
+PLUGIN_FILE_PATTERNS = (
+    CATALOG_PATH,
+    f"plugins/*/{MANIFEST_PATH}",
+    f"plugins/*/{SKILL_FILE}",
+    # A repo that is its own plugin holds them at its root.
+    MANIFEST_PATH,
+    f"skills/*/{SKILL_FILE}",
+)
 FRONT_MATTER_PATTERN = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 # A key and its value, on its line or on the indented lines below (YAML's block scalars).
 FIELD_PATTERN = re.compile(r"^([\w-]+):(.*(?:\n[ \t]+.*)*)", re.MULTILINE)
