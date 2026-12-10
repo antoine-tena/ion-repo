@@ -63,13 +63,13 @@ anglais. Il manque quelque chose, ou vous le voulez plus tôt ?
 | Release | What it brings | Why together | Planned work |
 |---|---|---|---|
 | v0.5.0 | Public launch: the proof and the page | Milestone decided by antoine (16 October 2026), its content defined on 17 October: the version the launch waits for (ion-repo#T-03). The proof (kiln's own repos at 100) and the page that shows it, the potential line as its demo. No study and no new demo: the recorded demos stay (antoine, 30 October 2026). | 10 tickets |
-| v0.5.1 | Before the launch: the rehearsal, and the bugs already known | Fixes only from here to the launch. | 9 tickets |
+| v0.5.1 | Before the launch: the rehearsal, and the bugs already known | Fixes only from here to the launch. | 11 tickets |
 | v0.5.2 | Before the launch: what the rehearsal found | The fixes of ion-repo#T-142, nothing else. | fixes as they come |
 | v0.5.3 | Launch day | Promoted two days before the launch by the next candidate: the version strangers install. Gate checked that evening at 20:00; nothing is promoted on launch day. | 1 ticket |
 | v0.5.4 | The first week with strangers | Promoted after the launch. What the launch brings in (issues, reports, the first gap reports of ion-repo#T-38) comes first; these give way to it. From here each milestone is announced (ion-repo#T-118). | 11 tickets |
 | v0.5.5 | A score you can trust: the false alarms of real repos, gone | Strangers' repos hold fixtures, vendored and generated code, templates, READMEs in other languages: each class of false alarm is handled once, in the engine, and stays fixed by a test; the reference repo's score in every note says when the grid moved. | 2 tickets |
 | v0.5.6 | Show your score | The image that travels by itself, and anyone's repo scored from its URL: the launch's visitors become its messengers. | 4 tickets |
-| v0.5.7 | Claude pays less per session | Context length is the cost (measured on 22 October): skills that run one kiln command, a ladder before writing code, context files kept under a budget, the score shown without Claude asking for it. | 5 tickets |
+| v0.5.7 | Claude pays less per session | Context length is the cost (measured on 22 October): skills that run one kiln command, a ladder before writing code, context files kept under a budget, the score shown without Claude asking for it. | 7 tickets |
 | v0.5.8 | kiln never makes you wait | The same features, sooner: what was measured slow on 24 October (the suite every release waits for, the session start, `kiln status`, each Bash call, the install), and the score's own start, benchmarked in CI. | 10 tickets |
 | v0.5.9 | Updates you take without reading them | Asked at your pace, applied in one step, proven on real upgrade paths, the score before and after shown, Claude told what changed in its rules. | 6 tickets |
 | v0.5.10 | `kiln fix`: more gaps closed, faster, from scripts | The code's own rules get converters, the checks run once with a bisection on red, the options kiln-bot and the skills need; a fresh `kiln new` repo leaves `kiln fix` nothing to do. | 4 tickets |
@@ -123,7 +123,7 @@ anglais. Il manque quelque chose, ou vous le voulez plus tôt ?
 | v0.6.35 | Background tasks and concurrency | Tasks that retry, time out, take IDs and run outside the request; increments and locks that survive two requests at once; Celery's settings made exact. | 3 tickets |
 | v0.6.36 | Fast back ends: caches and queries | Real cache backends with timeouts and invalidation, N+1 queries and missing indexes found, latency budgets kept in the repo. | 2 tickets |
 | v0.6.37 | Errors and logs you can follow | Structured logs to stdout, no secret in them and no stack trace shown, errors tracked with their release, a request ID and traces from the front to the back. | 2 tickets |
-| v0.6.38 | An accessible front, in every language | Labels, alt texts, focus, contrast and motion checked in templates and by axe; the European Accessibility Act's profile; every locale complete. | 2 tickets |
+| v0.6.38 | An accessible front, in every language | Labels, alt texts, focus, contrast and motion checked in templates and by axe; the European Accessibility Act's profile; every locale complete. | 3 tickets |
 | v0.6.39 | A fast, SSR-safe front | Hydration and SSR safety, keys and loading states handled, bundle and image budgets, scripts and fonts that don't block, SEO basics. | 2 tickets |
 | v0.6.40 | Deploys you can undo | Services and hosts read from every deploy config; health probes that exist, config that fails fast, OIDC instead of keys, rollbacks, certificates renewed. | 2 tickets |
 | v0.6.41 | Production watched, backups restored | A runbook whose commands exist, backups with a restore job, uptime and cron checks, alerts on symptoms, metrics kept private. | 2 tickets |
