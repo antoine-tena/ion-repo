@@ -9,6 +9,10 @@ ion-repo 0.4.15, `rtk.desactive true` before kiln 0.4).
 
 In a worktree of `.claude/worktrees/`, git commands stay as typed: Claude Code's worktree
 isolation refuses any git it cannot read as targeting the worktree, and `rtk git …` is one.
+
+In auto mode, and in plan mode which can use its classifier, commands stay as typed too: the
+server-side classifier reviews a call before the hooks run, so a rewritten input gets no
+verdict and nothing runs, along with the other calls of the same answer.
 """
 
 import json
@@ -19,9 +23,10 @@ import sys
 from pathlib import Path
 
 raw = sys.stdin.read()
-cwd = json.loads(raw).get("cwd") or "."
+payload = json.loads(raw)
+cwd = payload.get("cwd") or "."
 
-if not shutil.which("rtk"):
+if payload.get("permission_mode") in ("auto", "plan") or not shutil.which("rtk"):
     sys.exit(0)
 
 
