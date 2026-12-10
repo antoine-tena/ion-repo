@@ -641,6 +641,21 @@ def test_the_compose_step_runs_setup_and_exports_the_variables(tmp_path: Path) -
     assert (tmp_path / "made").exists()
 
 
+def test_the_compose_step_never_replays_a_sudo_preparation(tmp_path: Path) -> None:
+    job = parse_job("c", {"uses": "antoine-tena/ion-repo/.github/workflows/infra.yml@v1",
+                          "with": {"compose": "compose.yaml",
+                                   "preparation": "sudo mkdir /opt/app"}})  # fmt: skip
+    command = plan_job(job).steps[-1].command
+    stub = tmp_path / "bin"
+    stub.mkdir()
+    for name, script in (("uvx", "exit 0"), ("sudo", "exit 1")):
+        (stub / name).write_text(f"#!/bin/sh\n{script}\n")
+        (stub / name).chmod(0o755)
+    env = {**os.environ, "PATH": f"{stub}:{os.environ['PATH']}"}
+    done = subprocess.run(["bash", "-e", "-c", command], cwd=tmp_path, env=env, check=False)
+    assert done.returncode == 0
+
+
 def test_the_job_gets_its_image_prefix(tmp_path: Path) -> None:
     job = Job(
         "demo",
