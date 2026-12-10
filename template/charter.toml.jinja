@@ -43,6 +43,13 @@ id = "STYLE-1"
 
 [bans.forbidden-tools]
 id = "UV-PODMAN"
+{%- if backend == 'none' and frontend == 'none' and claude_plugin | default(false) %}
+
+# The plugin Claude Code installs from this repo: its catalog, manifests and skills load. With a
+# command-line tool, `tests/test_plugin.py` holds this instead.
+[bans.claude-plugin]
+id = "PLUGIN-LOADS"
+{%- endif %}
 
 # One version per component of the stack (Python, Node.js, PostgreSQL, Redis), the same in
 # Containerfiles, compose files, CI, `.nvmrc`, `.python-version`, `engines` and docs/versions.md.
