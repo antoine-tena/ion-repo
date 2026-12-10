@@ -29,9 +29,14 @@ def _image_tag(name: str) -> str:
 def _compose_command(inputs: Mapping[str, str]) -> str:
     setup = inputs["preparation"] or inputs["setup"]
     variables = "\n".join(line for line in inputs["env"].splitlines() if line.strip())
+    # A preparation with sudo is written for a disposable runner: never replayed on this machine.
     return (
         f"SETUP={shlex.quote(setup)}\n"
-        '[ -z "$SETUP" ] || bash -c "$SETUP"\n'
+        'case "$SETUP" in\n'
+        '  "") ;;\n'
+        '  *"sudo "*) echo "preparation skipped here: it needs sudo, made for the runner" ;;\n'
+        '  *) bash -c "$SETUP" ;;\n'
+        "esac\n"
         f"set -a\neval {shlex.quote(variables)}\nset +a\n"
         f"uvx podman-compose -f {shlex.quote(inputs['compose'])} config > /dev/null"
     )
