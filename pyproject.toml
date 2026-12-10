@@ -124,3 +124,8 @@ ignore_missing_imports = true
 module = ["yaml"]
 ignore_missing_imports = true
 
+# `charter/migration_sql.py` runs on the Python of the Django project it reads.
+[[tool.mypy.overrides]]
+module = ["django.*", "django", "psycopg"]
+ignore_missing_imports = true
+

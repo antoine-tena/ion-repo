@@ -3,7 +3,7 @@ import hashlib
 import json
 import os
 import shutil
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -63,7 +63,7 @@ def _memoize_jinja_compile() -> None:
     at each render (1,813 compilations for 591 paths on a Django + Nuxt render)."""
     from jinja2 import Environment
 
-    original = Environment.compile
+    original: Callable[..., Any] = Environment.compile  # its overloads reject a plain bool
 
     def compile_cached(
         self: Environment,
@@ -119,12 +119,12 @@ def render_cache(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
     real = copier.run_copy
     repo = Path(__file__).resolve().parent.parent
 
-    def run_copy(  # noqa: ANN202
+    def run_copy(
         src_path: str,
         dst_path: str | Path = ".",
-        *args: object,
+        *args: Any,  # noqa: ANN401
         **options: Any,  # noqa: ANN401
-    ):
+    ) -> Any:  # noqa: ANN401
         destination = Path(dst_path)
         plain = (
             not args
