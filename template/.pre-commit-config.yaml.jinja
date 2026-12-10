@@ -77,9 +77,11 @@ repos:
         name: charter (charter.toml, committed files)
         entry: charter file
         language: system
+{% if not (backend == 'none' and frontend == 'none' and claude_plugin | default(false)) %}
       - id: versions
         name: stack versions (docs/versions.md)
         entry: charter versions
         language: system
         pass_filenames: false
         files: (^docs/versions\.md$|Containerfile|Dockerfile|compose.*\.ya?ml$|^\.github/workflows/|package\.json$|\.nvmrc$|\.python-version$)
+{% endif %}

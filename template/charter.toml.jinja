@@ -51,11 +51,13 @@ id = "UV-PODMAN"
 id = "PLUGIN-LOADS"
 {%- endif %}
 
+{% if not (backend == 'none' and frontend == 'none' and claude_plugin | default(false)) -%}
 # One version per component of the stack (Python, Node.js, PostgreSQL, Redis), the same in
 # Containerfiles, compose files, CI, `.nvmrc`, `.python-version`, `engines` and docs/versions.md.
 [bans.stack-versions]
 id = "VERSIONS"
 doc = "docs/versions.md"
+{% endif -%}
 
 # References to an audit report ("audit H36", "(CART-06)") rot with it. Add to `prefixes` the
 # prefixes of the project's audit findings as they come.
