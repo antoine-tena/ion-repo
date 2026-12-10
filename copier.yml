@@ -8,6 +8,18 @@ _answers_file: .copier-answers.yml
 _min_copier_version: "9.4"
 # Files the project owns: ion-repo writes them once, then never touches them again. The favicons are
 # binary: an update cannot merge the project's own one, it would put ion-repo's back.
+# A Claude Code plugin without code has nothing for these to say: editor settings, dependency
+# updates, versions, production rules, empty folders. An empty pattern excludes nothing.
+_exclude:
+  - "{% if backend == 'none' and frontend == 'none' and claude_plugin | default(false) %}.editorconfig{% endif %}"
+  - "{% if backend == 'none' and frontend == 'none' and claude_plugin | default(false) %}.vscode{% endif %}"
+  - "{% if backend == 'none' and frontend == 'none' and claude_plugin | default(false) %}.github/dependabot.yml{% endif %}"
+  - "{% if backend == 'none' and frontend == 'none' and claude_plugin | default(false) %}.github/pull_request_template.md{% endif %}"
+  - "{% if backend == 'none' and frontend == 'none' and claude_plugin | default(false) %}.claude/hooks{% endif %}"
+  - "{% if backend == 'none' and frontend == 'none' and claude_plugin | default(false) %}.claude/plans{% endif %}"
+  - "{% if backend == 'none' and frontend == 'none' and claude_plugin | default(false) %}.claude/skills{% endif %}"
+  - "{% if backend == 'none' and frontend == 'none' and claude_plugin | default(false) %}.claude/rules/ion-repo/production.md{% endif %}"
+  - "{% if backend == 'none' and frontend == 'none' and claude_plugin | default(false) %}docs/versions.md{% endif %}"
 _skip_if_exists:
   - CLAUDE.md
   - docs/backlog/README.md
