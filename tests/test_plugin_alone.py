@@ -137,3 +137,13 @@ def test_new_without_code_asks_for_a_plugin(tmp_path: Path) -> None:
 
 def charter_repo(project_dir: Path) -> Repo:
     return Repo(project_dir, charter_cli.load(project_dir))
+
+
+@pytest.mark.parametrize("answers", [{**NO_CODE, "claude_plugin": True}, {}])
+def test_the_pre_commit_config_ends_with_one_newline(
+    tmp_path: Path, answers: dict[str, object]
+) -> None:
+    config = (generate(tmp_path / "demo", **answers) / ".pre-commit-config.yaml").read_text()
+
+    assert config.endswith("\n")
+    assert not config.endswith("\n\n")
