@@ -38,6 +38,7 @@ COMMAND_GROUPS = (
         (
             "dev",
             "check",
+            "preview",
             "clones",
             "ci",
             "contract",
@@ -87,6 +88,7 @@ NO_RECAP_COMMANDS = frozenset(
         "eval-skills",
         "bot",
         "clones",
+        "preview",
     }
 )
 HELP_FLAGS: tuple[list[str], ...] = ([], ["-h"], ["--help"])
@@ -203,6 +205,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     check_parser.add_argument(
         "--json", action="store_true", help="with --site: the report alone, as JSON"
+    )
+    preview_parser = commands.add_parser(
+        "preview", help="fleet repo: upload one site as a preview of its Worker"
+    )
+    preview_parser.add_argument("--site", metavar="SLUG", required=True, help="the site")
+    preview_parser.add_argument(
+        "--json", action="store_true", help='the answer alone: {"slug": ..., "address": ...}'
     )
     clones_parser = commands.add_parser(
         "clones", help="the duplicated code the branch brought, beside the original to reuse"
@@ -765,6 +774,10 @@ def _dispatch_in_repo(arguments: argparse.Namespace, root: Path) -> None:
         )
     elif command == "check":
         _dispatch_check(root, arguments)
+    elif command == "preview":
+        from ion_repo import sites
+
+        sites.preview_site(root, arguments.site, as_json=arguments.json)
     elif command == "clones":
         from ion_repo import clones
 
@@ -971,7 +984,8 @@ def main() -> None:
         _recap(arguments, started, succeeded=True)
         if steps:
             ui.panel("Next steps", steps)
-        tool_update.offer(arguments.command)
+        if not _is_report(arguments):
+            tool_update.offer(arguments.command)
     except KilnError as error:
         ui.error(str(error))
         sys.exit(EXIT_FAILURE)
@@ -982,8 +996,12 @@ def main() -> None:
         sys.exit(EXIT_INTERRUPTED)
 
 
+def _is_report(arguments: argparse.Namespace) -> bool:
+    """A JSON answer read by a program: nothing else on standard output."""
+    return arguments.command in ("check", "preview") and arguments.json
+
+
 def _recap(arguments: argparse.Namespace, started: float, *, succeeded: bool) -> None:
     """Recap of the commands with steps; `dev` runs until stopped, `ci` has its verdict."""
-    is_report = arguments.command == "check" and arguments.json
-    if arguments.command not in NO_RECAP_COMMANDS and not is_report:
+    if arguments.command not in NO_RECAP_COMMANDS and not _is_report(arguments):
         ui.recap(arguments.command, started, succeeded=succeeded)

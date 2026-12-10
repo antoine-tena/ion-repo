@@ -7,6 +7,7 @@ releases a project crosses; `kiln version cut` drafts the entry of the release i
 entries before v0.4.0 quote kiln's former French names.
 
 ## Unreleased
+- `ion repo preview --site <slug>` (`--json`) builds one site of a fleet and uploads it as a preview version of its Worker, never to production, with the person's own `wrangler login` or `CLOUDFLARE_API_TOKEN`. Generated fleets pin `wrangler` 4.171.1 (`ion repo update` brings it) and ignore `.wrangler/` (ion-repo#T-471).
 - `ion repo update` starts a ratchet it adds to `charter.toml` at the debt the repo already has, with a comment, instead of the template's `budget = 0`: an older repo that already broke the new rule (the constant-name ratchets) no longer turned red at its first full check.
 - `ion repo update` no longer migrates the sample ticket of the former `backlog.md` template (`Ticket title`) into a real 🔴 ticket when it splits the backlog into one file per ticket.
 - The frontend images (Nuxt, Next, Astro, Vite) build again on Node 25 and later, which no longer ship corepack: it is installed from npm, pinned. A project whose Dependabot moved `node` past 24 could not build its image.
