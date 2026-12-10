@@ -1169,6 +1169,15 @@ def test_a_fleet_is_core_and_sites_at_the_root(tmp_path: Path) -> None:
     assert "[SITE-TOML]" in (project_dir / ".claude/rules/ion-repo/astro.md").read_text()
 
 
+def test_a_fleet_carries_what_a_sites_preview_needs(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo", frontend="astro", backend="none", fleet=True)
+
+    package = json.loads((project_dir / "package.json").read_text())
+    assert package["devDependencies"]["wrangler"]
+    assert "workerd: false" in (project_dir / "pnpm-workspace.yaml").read_text()
+    assert "wrangler.jsonc" in (project_dir / "core/tooling/build.mjs").read_text()
+
+
 def test_a_fleet_keeps_a_site_on_an_older_core_and_lets_it_leave(tmp_path: Path) -> None:
     project_dir = generate(tmp_path / "demo", frontend="astro", backend="none", fleet=True)
 

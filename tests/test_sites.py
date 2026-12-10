@@ -1,9 +1,13 @@
 import json
+import os
+import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
-from ion_repo import check, settings, sites
+from ion_repo import check, cli, settings, sites
 from ion_repo.shell import KilnError
 from ion_repo.stack import Stack, stack_from_answers
 
@@ -140,3 +144,143 @@ def test_a_fleets_stack_does_not_change(tmp_path: Path, monkeypatch: pytest.Monk
 
     with pytest.raises(KilnError, match="a fleet's stack does not change: frontend"):
         settings.apply_settings(tmp_path, ["frontend=nuxt"])
+
+
+# A stand-in for `node core/tooling/build.mjs` and for wrangler: what they were run with is kept,
+# the upload's structured output is written where WRANGLER_OUTPUT_FILE_PATH says.
+FAKE_NODE = """#!/bin/sh
+echo "$@" >> "$FLEET_CALLS"
+echo "build output"
+exit "${BUILD_CODE:-0}"
+"""
+FAKE_WRANGLER = """#!/bin/sh
+echo "wrangler $*" >> "$FLEET_CALLS"
+echo "wrangler output"
+[ -n "$WRANGLER_REPORT" ] && printf '%s\\n' "$WRANGLER_REPORT" >> "$WRANGLER_OUTPUT_FILE_PATH"
+exit "${WRANGLER_CODE:-0}"
+"""
+ADDRESS = "https://alias-bakery.studio.workers.dev"
+
+
+def executable(path: Path, script: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(script)
+    path.chmod(0o755)
+
+
+@pytest.fixture
+def previewed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A fleet on the branch `feat/new-hours`, with fake node and wrangler: no network."""
+    root = fleet(tmp_path / "fleet", "bakery")
+    (root / sites.BUILD_SCRIPT).write_text("")
+    executable(root / sites.WRANGLER, FAKE_WRANGLER)
+    executable(tmp_path / "bin/node", FAKE_NODE)
+    subprocess.run(["git", "init", "-q", "-b", "feat/new-hours"], cwd=root, check=True)
+    monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("FLEET_CALLS", str(tmp_path / "calls"))
+    report = {"type": "version-upload", "preview_alias_url": ADDRESS}
+    monkeypatch.setenv("WRANGLER_REPORT", json.dumps(report))
+    monkeypatch.chdir(root)
+    return tmp_path
+
+
+def ion_repo(monkeypatch: pytest.MonkeyPatch, *arguments: str) -> int:
+    monkeypatch.setattr(sys, "argv", ["ion-repo", *arguments])
+    try:
+        cli.main()
+    except SystemExit as exit_:
+        return int(exit_.code or 0)
+    return 0
+
+
+def test_a_preview_uploads_a_version_and_never_deploys(
+    previewed: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    code = ion_repo(monkeypatch, "preview", "--site", "bakery", "--json")
+
+    out, err = capfd.readouterr()
+    assert code == 0
+    assert json.loads(out) == {"slug": "bakery", "address": ADDRESS}
+    assert "build output" in err and "wrangler output" in err
+    alias = sites.preview_alias("feat/new-hours", "bakery")
+    calls = (previewed / "calls").read_text().splitlines()
+    assert calls == [
+        "core/tooling/build.mjs bakery",
+        "wrangler versions upload --config sites/bakery/wrangler.jsonc --name bakery"
+        f" --preview-alias {alias}",
+    ]
+    assert not any("deploy" in call for call in calls)
+
+
+def test_an_unknown_site_exits_2_and_builds_nothing(
+    previewed: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    code = ion_repo(monkeypatch, "preview", "--site", "nope", "--json")
+
+    out, err = capfd.readouterr()
+    assert (code, out) == (2, "")
+    assert "no site nope" in err.splitlines()[-1]
+    assert not (previewed / "calls").exists()
+
+
+@pytest.mark.parametrize(
+    ("variable", "value", "last_line"),
+    [
+        ("BUILD_CODE", "1", "the build of bakery failed"),
+        ("WRANGLER_CODE", "1", "wrangler versions upload failed"),
+        ("WRANGLER_REPORT", "", "enable Preview URLs"),
+        ("WRANGLER_REPORT", '{"type": "version-upload"}', "enable Preview URLs"),
+    ],
+)
+def test_a_failed_preview_exits_1_with_one_clear_last_line(
+    previewed: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+    variable: str,
+    value: str,
+    last_line: str,
+) -> None:
+    monkeypatch.setenv(variable, value)
+
+    code = ion_repo(monkeypatch, "preview", "--site", "bakery", "--json")
+
+    out, err = capfd.readouterr()
+    assert (code, out) == (1, "")
+    assert last_line in err.splitlines()[-1]
+
+
+def test_a_fleet_without_wrangler_says_to_update(
+    previewed: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    (previewed / "fleet" / sites.WRANGLER).unlink()
+
+    assert ion_repo(monkeypatch, "preview", "--site", "bakery") == 1
+    assert "ion repo update" in capfd.readouterr().err.splitlines()[-1]
+
+
+@pytest.mark.parametrize(
+    ("branch", "start"),
+    [
+        ("feat/New_Hours", "feat-new-hours-"),
+        ("2027/prices", "b-2027-prices-"),
+        ("é", "b-"),
+        ("feat/" + "long-" * 30, "feat-long-"),
+    ],
+)
+def test_a_preview_alias_is_valid_and_stable_for_a_branch(branch: str, start: str) -> None:
+    alias = sites.preview_alias(branch, "bakery")
+
+    assert alias == sites.preview_alias(branch, "bakery")
+    assert alias.startswith(start)
+    assert re.fullmatch(r"[a-z](?:[a-z0-9-]*[a-z0-9])?", alias)
+    assert "--" not in alias
+    assert len(f"{alias}-bakery") <= 63
+
+
+def test_two_branches_that_spell_alike_have_their_own_alias() -> None:
+    assert sites.preview_alias("feat/a", "bakery") != sites.preview_alias("feat-a", "bakery")
+
+
+def test_a_site_name_too_long_leaves_no_alias() -> None:
+    with pytest.raises(KilnError, match="no room"):
+        sites.preview_alias("main", "a" * 60)
