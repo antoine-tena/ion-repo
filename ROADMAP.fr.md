@@ -63,7 +63,7 @@ anglais. Il manque quelque chose, ou vous le voulez plus tôt ?
 | Release | What it brings | Why together | Planned work |
 |---|---|---|---|
 | v0.5.0 | Public launch: the proof and the page | Milestone decided by antoine (16 October 2026), its content defined on 17 October: the version the launch waits for (ion-repo#T-03). The proof (kiln's own repos at 100) and the page that shows it, the potential line as its demo. No study and no new demo: the recorded demos stay (antoine, 30 October 2026). | 10 tickets |
-| v0.5.1 | Before the launch: the rehearsal, and the bugs already known | Fixes only from here to the launch. | 11 tickets |
+| v0.5.1 | Before the launch: the rehearsal, and the bugs already known | Fixes only from here to the launch. | 10 tickets |
 | v0.5.2 | Before the launch: what the rehearsal found | The fixes of ion-repo#T-142, nothing else. | fixes as they come |
 | v0.5.3 | Launch day | Promoted two days before the launch by the next candidate: the version strangers install. Gate checked that evening at 20:00; nothing is promoted on launch day. | 1 ticket |
 | v0.5.4 | The first week with strangers | Promoted after the launch. What the launch brings in (issues, reports, the first gap reports of ion-repo#T-38) comes first; these give way to it. From here each milestone is announced (ion-repo#T-118). | 11 tickets |
