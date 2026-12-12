@@ -18,6 +18,7 @@ from packaging.utils import canonicalize_name
 from packaging.version import Version
 
 from ion_repo.dev.processes import node_manager
+from ion_repo.node_holds import held_latest, major_of
 from ion_repo.shell import KilnError, run, step
 from ion_repo.stack import PNPM_LENIENT_BUILDS, Stack
 
@@ -139,10 +140,6 @@ def raise_python_bounds(project_dir: Path) -> None:
     pyproject_path.write_text(text)
 
 
-def _major(version: str) -> int:
-    return int(version.split(".")[0])
-
-
 def _ignored_pnpm_dependencies(project_dir: Path) -> set[str]:
     workspace_path = project_dir / PNPM_WORKSPACE
     try:
@@ -157,7 +154,8 @@ def _ignored_pnpm_dependencies(project_dir: Path) -> set[str]:
 
 def update_node(project_dir: Path, *, allow_major: bool) -> None:
     """Versions bumped by the manager of the folder's lock (`pnpm add`, or `npm install` in an
-    adopted npm repo: pnpm would stop on ERR_PNPM_NO_LOCKFILE), majors only with `allow_major`.
+    adopted npm repo: pnpm would stop on ERR_PNPM_NO_LOCKFILE), majors only with `allow_major`,
+    never past a held one (`node_holds`).
     Installed first: without `node_modules` (a fresh worktree), `outdated` gives no `current`.
     The lock is brought to `package.json` before that frozen install, which refuses a lock the
     template's new versions left behind."""
@@ -179,10 +177,14 @@ def update_node(project_dir: Path, *, allow_major: bool) -> None:
     for name, info in outdated.items():
         if name in ignored:
             continue
-        if allow_major or _major(info["latest"]) == _major(info["current"]):
-            upgrades[info.get(type_key) == DEV_DEPENDENCY_TYPE].append(f"{name}@{info['latest']}")
+        current = info["current"]
+        latest = held_latest(project_dir, manager, name, current, info["latest"])
+        if latest == current:
+            continue
+        if allow_major or major_of(latest) == major_of(current):
+            upgrades[info.get(type_key) == DEV_DEPENDENCY_TYPE].append(f"{name}@{latest}")
         else:
-            held_back.append(f"{name} {info['current']} → {info['latest']}")
+            held_back.append(f"{name} {current} → {latest}")
     for is_dev, packages in upgrades.items():
         if packages:
             run([*bump, *(["--save-dev"] if is_dev else []), *packages], project_dir)
