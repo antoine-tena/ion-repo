@@ -30,6 +30,8 @@ in the language the maintainer uses (look at their last merged PRs and commits).
 
 ## 3. The text
 
+The model: `references/example.md`, read before writing; copy its shape, not its words.
+
 Title: the ticket's title, without its ID, as `type(scope): summary`, imperative, readable
 alone; `!` after the type if an interface breaks.
 
