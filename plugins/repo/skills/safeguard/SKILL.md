@@ -13,10 +13,10 @@ test is never edited, a bug met on the way is pinned as it behaves and noted for
 
 - The working tree is clean. Branch `refactor/safeguard-<scope>` the way the project's rules say
   (`/repo:worktree`, or a plain branch where they forbid worktrees).
-- Run the project's tests, type check, lint and build, and keep the results. Red already: stop
+- Run the project's tests, type check, lint and build (`ion repo check --all --tests`; the build only when the project has one), and keep the results. Red already: stop
   and say so, a net cannot be laid on code that fails.
-- Measure what the tests already run (the project's coverage command, else none): the gaps are
-  where the work is.
+- Measure what the tests already run (the project's coverage command, else the coverage plugin
+  its test runner has configured, else none): the gaps are where the work is.
 
 ## 2. Inventory, the main journeys
 
@@ -32,11 +32,12 @@ dead-looking code.
 One line per journey: what it does, the kind of test that pins it (API call, command, component
 or page test on its text and state, never a screenshot), what stays unpinned and why (a journey
 needing a service nobody can run here). The user must understand it without knowing the code.
-Stop for the user's yes.
+Stop for the user's yes (a subagent that cannot ask writes the plan in its report and stops, unless its orchestrator approved it).
 
 ## 4. Pin
 
-One journey at a time, one commit each (`test: …`). The test asserts what the code returns,
+One journey at a time, one commit each (`test: …`), made only once the test is proven (below) and
+lint and type check are green on it. The test asserts what the code returns,
 stores or shows today, strange or wrong included: it is a photograph, not a judgment. A date, a
 random value or an order that changes is frozen or left out of the assertion, never a reason for
 a flaky test. Use the project's own test tools and fixtures. Code that cannot be tested without
@@ -44,6 +45,8 @@ changing it is reported in the plan's follow-up, not changed here.
 
 Prove each test once: break the behavior in the working tree (a line changed, never committed),
 see the test go red, restore the file with `git checkout`. A test that stays green proves nothing.
+Never break what isolates the test from the real world (a fake machine, a test database, a stubbed
+payment): code that kills processes, pays or deletes must not run for real under a mutation.
 
 ## 5. Done when
 

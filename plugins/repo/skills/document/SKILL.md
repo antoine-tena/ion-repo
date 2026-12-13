@@ -7,18 +7,22 @@ argument-hint: "[back|front|all]"
 Scope asked for: `$ARGUMENTS`; otherwise ask: back, front or all. Talk to the user in their
 language. Last pass of the refactor order (safeguard, prune, dedupe, split, tidy, tighten,
 document): the code has stopped moving, so the docs are written once. Documents and comments
-only: no line of code changes.
+only: no line of code changes, and a docstring read at run time (the `--help` text) counts as
+code: report it, do not edit it. The scope limits the comments and docstrings; the README and the
+repo map are whole-repo whatever it is. Files ion-repo generated (`.claude/rules/ion-repo/`, a
+README left as the template wrote it) are not edited: an error in them goes to `/repo:report`.
 
 ## 1. Ready
 
 - The working tree is clean. Branch `refactor/document-<scope>` the way the project's rules say
   (`/repo:worktree`, or a plain branch where they forbid worktrees).
-- Run the project's tests, type check, lint and build, and keep the results.
+- Run the project's tests, type check, lint and build (`ion repo check --all --tests`; the build only when the project has one), and keep the results.
 
 ## 2. Install from scratch, to see what is wrong
 
-Clone the repo into a new empty folder under `~/.cache` (never `/tmp`, in RAM) and follow the
-README to the letter, step by step, as someone who has seen nothing: prerequisites, install,
+Clone the repo (`git clone --branch <branch> <path>`: the local branch, else you test the old
+README) into a new empty folder under `~/.cache` (never `/tmp`, in RAM), with `HOME` and
+`UV_TOOL_DIR` pointed inside it so that a global install touches nothing, and follow the README to the letter, step by step, as someone who has seen nothing: prerequisites, install,
 configuration, run, test. Note each step that fails, is missing, asks for something unsaid or
 needs a file the clone lacks. This is the list of what the README gets wrong.
 
@@ -38,7 +42,7 @@ needs a file the clone lacks. This is the list of what the README gets wrong.
 
 The user must understand it without knowing the code: the sections of the README to rewrite, the
 repo map lines to fix, the comments to delete or rewrite (counted by file, a few quoted), what is
-left. Stop for the user's yes.
+left. Stop for the user's yes (a subagent that cannot ask writes the plan in its report and stops, unless its orchestrator approved it).
 
 ## 5. Write
 
