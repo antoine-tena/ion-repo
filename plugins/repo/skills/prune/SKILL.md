@@ -13,18 +13,23 @@ on the way is noted for the end.
 
 - The working tree is clean. Branch `refactor/prune-<scope>` the way the project's rules say
   (`/repo:worktree`, or a plain branch where they forbid worktrees).
-- Run the project's tests, type check, lint and build, and keep the results. Red: stop and say so,
+- Run the project's tests, type check, lint and build (`ion repo check --all --tests`; the build only when the project has one), and keep the results. Red: stop and say so,
   nothing could prove a removal afterwards. A main journey with no test: suggest `/repo:safeguard`
-  first.
+  first; without it, remove only what a test executes and list the rest in the plan.
 - Record the public surface, to compare at the end:
-  `python3 -I ${CLAUDE_PLUGIN_ROOT}/skills/tidy/scripts/surface.py > <scratch>/surface.before`
+  `python3 -I ${CLAUDE_PLUGIN_ROOT}/skills/tidy/scripts/surface.py > "$(git rev-parse --git-dir)/surface.before"`
+  An empty result proves nothing (a CLI or a library shows its surface elsewhere): then also
+  record each command's `--help` and one real output, before and after, and compare those.
 
 ## 2. The scripts first, no token spent
 
 `ion repo fix --rule DEAD-CODE --dry-run` then `--rule UNUSED-DEPENDENCIES --dry-run`: the plan of
 each (vulture, knip, deptry), nothing written. Both rules are on trial: each removal is proven by
 types and tests before it is kept. Show the plan to the user, then run each without `--dry-run`:
-one commit per rule. A removal a script undid because a check failed is left to step 3.
+one commit per rule, which `fix` makes on its own branch (`ion-repo/fix-<date>`): merge that
+branch into this one. An empty plan runs nothing. A removal a script undid because a check failed
+is left to step 3. If `fix` itself fails ("unknown detector kind"), report the error as a defect
+of the tool and go on with step 3.
 
 ## 3. What the scripts cannot see
 
@@ -37,6 +42,8 @@ Read the repo map, then look for what is unused in a way no static tool follows:
   partner, a webhook, a cron) leave no trace here: a route is removed only when the user says
   nobody outside uses it.
 - **Dependencies** only a script or a test uses, moved to the dev group rather than removed.
+- Parameters, options and fields no caller ever sets (judgment: a point kept so a test can inject
+  something stays).
 - Commented-out code, unused settings and environment names, feature flags nobody reads, stale
   fixtures.
 
@@ -47,12 +54,12 @@ here; a Nuxt file in `pages/` is a URL.
 
 One line per group: what goes, how it was found, what stays visible for whoever uses the app
 (nothing, ideally: any route or command that goes is named). What looks unused but is kept (a
-public API, a hook the framework calls by name) and why. Stop for the user's yes.
+public API, a hook the framework calls by name) and why. Stop for the user's yes (a subagent that cannot ask writes the plan in its report and stops, unless its orchestrator approved it).
 
 ## 5. Remove
 
 One group at a time, one commit each (`refactor: …`). After each group, `git grep` the names
-(nothing left but history and archives), then the tests and type check. A removal that makes a
+(nothing left but history and archives), then the tests, type check and lint. A removal that makes a
 check fail is dropped and reported: it was not dead.
 
 ## 6. Done when

@@ -15,13 +15,15 @@ mistake by definition.
   (`/repo:worktree`, or a plain branch where they forbid worktrees).
 - `git branch -a --no-merged <integration>`: list these branches to the user. Moves conflict with
   them; better merged first, or their authors warned.
-- Run the project's tests, type check, lint and build, and keep the results. Red: stop and say so,
+- Run the project's tests, type check, lint and build (`ion repo check --all --tests`; the build only when the project has one), and keep the results. Red: stop and say so,
   since nothing could prove the moves afterwards. A check the project lacks is said in the plan.
 - Record the public surface, to compare at the end:
-  `python3 -I ${CLAUDE_PLUGIN_ROOT}/skills/tidy/scripts/surface.py > <scratch>/surface.before`
-  (pages, routes, migrations, commands, environment names, package scripts). It reads file names
-  and plain `path("…")` calls: routes declared another way (a DRF router) need the project's own
-  listing too, such as its API schema.
+  `python3 -I ${CLAUDE_PLUGIN_ROOT}/skills/tidy/scripts/surface.py > "$(git rev-parse --git-dir)/surface.before"`
+  (pages, routes, migrations, commands, environment names, package scripts, `[project.scripts]`,
+  argparse options and subcommands). It reads file names and plain `path("…")` calls: routes
+  declared another way (a DRF router) need the project's own listing too, such as its API schema.
+  An empty result proves nothing (a CLI or a library shows its surface elsewhere): then also
+  record each command's `--help` and one real output, before and after, and compare those.
 
 ## 2. Inventory
 
@@ -62,7 +64,7 @@ The user must understand it without knowing the code. In this order:
    variable or a stored name. Left as it is unless the user accepts each.
 4. What is deliberately not touched.
 
-The old → new table of every file is given only when asked. Stop for the user's yes.
+The old → new table of every file is given only when asked. Stop for the user's yes (a subagent that cannot ask writes the plan in its report and stops, unless its orchestrator approved it).
 
 ## 4. Move
 
@@ -72,7 +74,7 @@ type check. A move that needs a change of logic to pass is dropped and reported.
 
 ## 5. Done when
 
-- Tests, type check, lint and build give what they gave in step 1, with the same number of tests.
+- Tests, type check, lint and build give what they gave in step 1, with at least as many tests, each added one named (`test:` commits).
 - The same script, run again and compared by `diff` with `surface.before`, shows no difference
   apart from what the user accepted.
 - `git diff -M --stat <integration>` reads as renames and reference updates.
