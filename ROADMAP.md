@@ -4,7 +4,7 @@
 
 Where ion-repo is going, and in what order. This page is drawn from
 [the backlog](docs/backlog/backlog.md#-releases), where every open ticket has its release (the 1,070
-[ion repo score ideas](docs/backlog/backlog.md#-ion-repo-score-the-thesis) included, made tickets),
+[ion repo score ideas](docs/backlog/backlog.md#-ion-repo-score-the-thesis) included, made tickets; those of the grid moved to ion-score on 13 December 2026),
 and it is redrawn whenever the plan changes. Numbers are planned, not promised: a release is
 fixed once its candidate is tagged. What already shipped is in the [changelog](CHANGELOG.md).
 
@@ -14,8 +14,8 @@ fixed once its candidate is tagged. What already shipped is in the [changelog](C
   it brings something new, 2 hours when it only fixes, and none at all for a security fix.
 - In `0.x`, every release bumps the patch, breaking changes included: they open the release note,
   and `ion repo update` converts them in your repo. The minor moves only at a milestone, in the release
-  that reaches it: the work leading there ships under the minor before, so the stacks of v0.8.0
-  come as v0.7.x. Strict semver starts at 1.0.
+  that reaches it: the work leading there ships under the minor before, so the organisation view of v0.7.0
+  comes as v0.6.x. Strict semver starts at 1.0.
 - One maintainer writes ion-repo with Claude Code, about 25 hours of session a week. The plan carries
   no dates for now: the public launch has none yet.
 
@@ -23,15 +23,12 @@ fixed once its candidate is tagged. What already shipped is in the [changelog](C
 
 | Milestone | What it means for you | Expected |
 |---|---|---|
-| v0.5.0 | Any Django or Nuxt repo, made by ion-repo or not, scored against the grid in seconds, then brought up to it by script wherever a script can. The public launch, once v0.5.0 holds its bar. | not dated |
+| v0.5.0 | Any Django or Nuxt repo, made by ion-repo or not, scored in seconds against the grid (ion-score's, which ion-repo runs), then brought up to it by script wherever a script can. The public launch, once v0.5.0 holds its bar. | not dated |
 | v0.6.0 | Claude Code closes on its own the gaps a script leaves, each one proven by the score. | not dated |
 | v0.7.0 | Every repo of an organisation (a university, an association network, a 50-person company) scored without cloning, its gaps ranked across the repos. | not dated |
-| v0.8.0 | Every common stack scored and fixed by script: Java and Kotlin, C# and .NET, PHP, C and C++, Go, Rust, Ruby, mobile apps, games, R and Elixir, each with its most used frameworks. | not dated |
-| v0.9.0 | Any CI, any machine, any size: the other CI systems, ARM, air-gapped networks, monorepos and a million files. | not dated |
-| v1.0.0 | The stability promise. The rule format freezes once it has held on the stacks that make about 95% of repos, and anyone can publish rule packs for the rest. Strict semver from then on. | not dated |
+| v1.0.0 | The stability promise for ion-repo itself: commands, options, generated tree, skill names and settings stop breaking. The grid's rule format freezes in ion-score, on its own road. Strict semver from then on. | not dated |
 
-Every stack comes before 1.0 on purpose: a format proven on two frameworks would break at the
-first stack that differs, and 1.0 promises it will not.
+The grid's stacks and CI systems now follow ion-score's own roadmap: ion-repo's 1.0 does not wait for them.
 
 ## Release by release
 
@@ -118,7 +115,7 @@ the backlog it takes (its tickets). Something missing, or wanted sooner?
 
 | Release | What it brings | Why together | Planned work |
 |---|---|---|---|
-| v1.0.0 | The grid others build on | Milestone decided by antoine (16 October 2026), its bar set on 25 October 2026: the public stability promise, once the rule format has held without breaking on the stacks that make about 95% of the corpus's repos (B01), on GitHub's, GitLab's and one more CI, on Linux, macOS and WSL, and on monorepos, each scored and fixed by script as Django is at v0.5.0; the long tail comes as community packs (ion-score#T-07). From here, strict semver: breaking → major, `feat` → minor. | 1 ticket |
+| v1.0.0 | The grid others build on | Milestone decided by antoine (16 October 2026), its bar set on 25 October 2026: the public stability promise for ion-repo itself: commands, options, generated tree, skill names and settings stop breaking. The grid's rule format freezes in ion-score, on its own road (ion-score#T-07 and its milestones). From here, strict semver: breaking → major, `feat` → minor. | 1 ticket |
 
 </details>
 
