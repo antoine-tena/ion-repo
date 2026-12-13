@@ -73,7 +73,8 @@ overwriting a file (39), `ion repo fix` closes what a script can, one commit per
 `ion repo score --roadmap` hands the rest to Claude Code. `/repo:modernize` pins what the code does
 today with tests first, then closes each gap in its own commit, proven by `ion repo score --rule`:
 100/100. The demo repo's README gives the commands to replay it. To reorganize a tree and rename
-files without changing behavior, `/repo:tidy` moves them on a plan you approve.
+files without changing behavior, `/repo:tidy` moves them on a plan you approve; `/repo:dedupe` merges
+duplicates and `/repo:split` cuts files over the size limits, the same way.
 
 ## Install
 
