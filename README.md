@@ -74,7 +74,9 @@ overwriting a file (39), `ion repo fix` closes what a script can, one commit per
 today with tests first, then closes each gap in its own commit, proven by `ion repo score --rule`:
 100/100. The demo repo's README gives the commands to replay it. To reorganize a tree and rename
 files without changing behavior, `/repo:tidy` moves them on a plan you approve; `/repo:dedupe` merges
-duplicates and `/repo:split` cuts files over the size limits, the same way.
+duplicates and `/repo:split` cuts files over the size limits, the same way. The whole refactor runs in
+seven passes, none changing behavior: `/repo:safeguard` (tests), `/repo:prune` (dead code), dedupe, split,
+tidy, `/repo:tighten` (lint, types, errors, constants) and `/repo:document` (README, repo map, comments).
 
 ## Install
 

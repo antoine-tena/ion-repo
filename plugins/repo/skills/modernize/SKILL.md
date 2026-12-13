@@ -1,11 +1,12 @@
 ---
 name: modernize
-description: Close the grid gaps that need judgment (type strictly, write tests, fix what a script cannot) one by one from `ion repo score --roadmap`: tests first, proof by `--rule ID`, one commit per gap. Use when the user asks to modernize a repo, raise its score or work the roadmap.
+description: Close the grid's gaps that need judgment (type, test, fix) one by one from `ion repo score --roadmap`, proof by `--rule ID`, a commit per gap. Only the grid's: strictness beyond it is /repo:tighten. Use to modernize, raise the score or work the roadmap.
 argument-hint: "[RULE-ID]"
 ---
 
 Gap asked for: `$ARGUMENTS`; otherwise the first item of the roadmap. Talk to the user in their
-language. Scripts close what they can first: if `ion repo score` lists gaps fixed by `ion repo fix`,
+language. The grid's gaps only: lint, typing, error handling and constants beyond what it lists are
+`/repo:tighten`'s whole-repo pass. Scripts close what they can first: if `ion repo score` lists gaps fixed by `ion repo fix`,
 offer to run it before anything else (no token spent).
 
 1. A branch in its worktree (`/repo:worktree`, `chore/modernize-<rule-id>` in lowercase), then

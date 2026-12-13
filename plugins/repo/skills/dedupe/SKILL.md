@@ -16,8 +16,6 @@ the end, so that the diff stays reviewable.
   edit the code about to be merged.
 - Run the project's tests, type check, lint and build, and keep the results. Red: stop and say so,
   since nothing could prove the merges afterwards.
-- Front in scope and the app runs: screenshot the pages (`/nuxt:preview`, or the project's own
-  way) to compare at the end.
 
 ## 2. Inventory, three kinds
 
@@ -32,8 +30,8 @@ copies should move to.
   (date and money formatting, fetching with loading and error states, pagination, validation,
   permissions, retries).
 - **Look** (the same element drawn twice): list the components by role (button, card, modal, table,
-  empty state, form field) and the repeated blocks of markup and styles, then check them on the
-  screenshots.
+  empty state, form field) and the repeated blocks of markup and styles, read in the code.
+  No screenshot comparison: it costs too many tokens; offered only if the user asks for it.
 
 ## 3. Plan, approved before any change
 
@@ -55,7 +53,6 @@ that needs more flags than the code it saves is dropped and reported.
 ## 5. Done when
 
 - Tests, type check, lint and build give what they gave in step 1.
-- The screenshots differ only by what the user accepted.
 - `ion repo clones --all` lists only what the plan said would stay.
 
 Then `/repo:merge`, with the figures (groups merged, lines removed), what stays duplicated and what
