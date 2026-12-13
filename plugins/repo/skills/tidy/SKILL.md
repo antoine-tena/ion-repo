@@ -17,8 +17,11 @@ mistake by definition.
   them; better merged first, or their authors warned.
 - Run the project's tests, type check, lint and build, and keep the results. Red: stop and say so,
   since nothing could prove the moves afterwards. A check the project lacks is said in the plan.
-- Record the public surface, to compare at the end: page routes, API routes or schema, database
-  migrations state, command names.
+- Record the public surface, to compare at the end:
+  `python3 -I ${CLAUDE_PLUGIN_ROOT}/skills/tidy/scripts/surface.py > <scratch>/surface.before`
+  (pages, routes, migrations, commands, environment names, package scripts). It reads file names
+  and plain `path("…")` calls: routes declared another way (a DRF router) need the project's own
+  listing too, such as its API schema.
 
 ## 2. Inventory
 
@@ -43,10 +46,15 @@ The framework's own layout wins over taste. Its traps:
 
 ## 3. Plan, approved before any move
 
-One table per group: old → new, why in a few words. Apart, under **visible from outside**: what
-changes a URL, an API field, a command, an environment variable or a stored name. Those are left
-as they are unless the user accepts each. Say which files are deliberately not touched, and stop
-for the user's yes.
+The user must understand it without knowing the code. In this order:
+
+1. A few plain sentences: what gets tidier, what stays the same for whoever uses the app.
+2. The tree before and after, folders only, with a count or a few names in each.
+3. **Visible from outside**: what would change a URL, an API field, a command, an environment
+   variable or a stored name. Left as it is unless the user accepts each.
+4. What is deliberately not touched.
+
+The old → new table of every file is given only when asked. Stop for the user's yes.
 
 ## 4. Move
 
@@ -57,7 +65,8 @@ type check. A move that needs a change of logic to pass is dropped and reported.
 ## 5. Done when
 
 - Tests, type check, lint and build give what they gave in step 1, with the same number of tests.
-- The public surface is what was recorded, apart from what the user accepted.
+- The same script, run again and compared by `diff` with `surface.before`, shows no difference
+  apart from what the user accepted.
 - `git diff -M --stat <integration>` reads as renames and reference updates.
 - Repo map and docs name the new places.
 
