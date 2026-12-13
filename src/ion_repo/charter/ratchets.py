@@ -34,6 +34,18 @@ def file_size(repo: Repo, params: Params) -> tuple[int, list[str]]:
     return len(culprits), sorted(culprits, reverse=True)
 
 
+def instructions_size(repo: Repo, params: Params) -> tuple[int, list[str]]:
+    """At most `max_bytes` (10000) per instruction file (`CLAUDE.md`), loaded whole into every
+    session. Bytes, not lines: a single line can hold thousands of characters."""
+    ceiling = params.get("max_bytes", 10_000)
+    culprits = []
+    for path in repo.tracked(params["files"]):
+        size = len(path.read_bytes())
+        if size > ceiling:
+            culprits.append(f"{size:6d}  {repo.rel(path)}")
+    return len(culprits), sorted(culprits, reverse=True)
+
+
 def long_routes(repo: Repo, params: Params) -> tuple[int, list[str]]:
     """Views longer than `max_lines` (15) lines, found by their decorator (`decorator`, a regex;
     django-ninja's by default)."""
@@ -115,6 +127,7 @@ def test_density(repo: Repo, params: Params) -> tuple[int, list[str]]:
 
 COUNTERS: dict[str, Counter] = {
     "file-size": file_size,
+    "instructions-size": instructions_size,
     "long-routes": long_routes,
     "django-locks": django_locks,
     "occurrences": occurrences,
