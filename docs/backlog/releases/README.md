@@ -3,8 +3,8 @@
 A candidate every two days, about 4 of its 7 session-hours planned, the rest margin. The launch of
 11 November 2026 is cancelled and has no new date (antoine, 30 October 2026: a few more months of
 work on his machine first), so no release below carries a date. Every open ticket has its release and is listed under it, the
-1,070 [kiln score ideas](../kiln-score-the-thesis.md) included: each became a box of a ticket (ion-repo#T-186 to
-ion-repo#T-319, or the existing ticket it extended) in the release it was planned in (antoine, 25 October
+1,070 [kiln score ideas](../kiln-score-the-thesis.md) included: each became a box of a ticket (a ticket of its own, or the existing ticket
+it extended; those of the grid moved to ion-score on 13 December 2026, [moved.md](../moved.md)) in the release it was planned in (antoine, 25 October
 2026: everything a ticket, in one format, in its place). A milestone takes its minor in the release
 that reaches it, so the work leading to it carries the minor before: every common stack is v0.7.x,
 and v0.8.0 is the release where the last one is scored. Each stack gets two releases, about what
