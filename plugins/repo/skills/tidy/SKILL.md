@@ -26,16 +26,22 @@ mistake by definition.
 ## 2. Inventory
 
 Read the repo map and the conventions, then the tracked files of the scope. Open a file before
-judging its name: a name is wrong only against what the file does. Look for:
+judging its name: a name is wrong only against what the file does. These are habits to check, not
+rules: the framework's layout or the repo's own settled habit can outweigh them. Look for:
 
 - the same thing arranged two ways (a `views/` folder here, `views_x.py` files there);
 - loose files at the root of a package that form a group, and folders where one has to search
   because several subjects are mixed (the number of files alone says nothing);
 - tests that do not follow the code: they mirror its apps or folders;
-- a file away from what it belongs to;
+- files sorted by kind where sorting by subject would keep together what changes together;
+- a file away from what it belongs to: used in one place, it lives next to it; shared, in a
+  shared place;
+- one concept under two words, between modules or between back and front;
+- a file named otherwise than what it holds (the class, the component);
+- catch-all names (`utils`, `helpers`, `misc`, `common`) gathering unrelated things;
 - names that do not say the content, name a person, a ticket or a moment (`new`, `old`, `2`), use
   a suffix its neighbours do not, or mix languages;
-- stray files (no extension, spaces in the name, leftover copies).
+- stray files (no extension, spaces in the name, leftover copies, backups, generated files).
 
 The framework's own layout wins over taste. Its traps:
 
