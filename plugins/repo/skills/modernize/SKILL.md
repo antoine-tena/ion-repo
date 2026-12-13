@@ -1,6 +1,6 @@
 ---
 name: modernize
-description: Close the grid gaps that need judgment (split a big file, name with meaning, type strictly, write tests) one by one from `ion repo score --roadmap`: tests first, proof by `--rule ID`, one commit per gap. Use when the user asks to modernize a repo, raise its score or work the roadmap.
+description: Close the grid gaps that need judgment (type strictly, write tests, fix what a script cannot) one by one from `ion repo score --roadmap`: tests first, proof by `--rule ID`, one commit per gap. Use when the user asks to modernize a repo, raise its score or work the roadmap.
 argument-hint: "[RULE-ID]"
 ---
 

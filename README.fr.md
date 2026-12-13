@@ -77,7 +77,8 @@ aucune IA et ne demande aucune clé d'API.
 `ion repo score` lui donne 23/100. `ion repo adopt` pose les règles, les contrôles et les consignes de
 ion-repo sans écraser un fichier (39), `ion repo fix` comble ce qu'un script peut combler, un commit par
 règle (65), et `ion repo score --roadmap` confie le reste à Claude Code. `/repo:tidy` range l'arborescence et les noms sur un plan approuvé par toi, sans changer le
-comportement. `/repo:modernize` fige
+comportement ; `/repo:dedupe` fusionne les doublons et `/repo:split` découpe les fichiers trop longs,
+de la même façon. `/repo:modernize` fige
 d'abord par des tests ce que fait le code aujourd'hui, puis comble chaque écart dans son propre
 commit, prouvé par `ion repo score --rule` : 100/100. Le README du repo de démo donne les commandes
 pour la rejouer.
