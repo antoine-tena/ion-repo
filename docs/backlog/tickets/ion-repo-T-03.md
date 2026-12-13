@@ -31,7 +31,7 @@ opened at once and used for real, never about kiln (`urgent.md`).
   doesn't score yet: a launch's visitors run it on their own repos, not on Django ones. Measured on
   26 October 2026: 8 false alarms in 6 of 10 such repos (no tests found in a Rust and a Ruby repo,
   no linter in CI where clippy, golangci-lint and RuboCop ran), fixed the same day; one class left,
-  a linter run by `npm test`'s script, for ion-repo#T-190.
+  a linter run by `npm test`'s script, for ion-score#T-14.
 - [ ] The README's first screen and the docs done, with the demos already recorded (ion-repo#T-30, ion-repo#T-33).
 - [ ] kiln passes its own grid, its CI green on `main` (ion-repo#T-90).
 - [ ] No open 🔴 ticket.

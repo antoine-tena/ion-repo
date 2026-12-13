@@ -5,7 +5,7 @@
 - **Opened**: 2026-10-26
 - **Effort**: M · **Owner**: — · **Due**: —
 - **Origin**: antoine, 26 October 2026 ("a technology watch, so that as soon as a tool comes out
-  kiln knows"): ion-repo#T-140 watches the tools the grid already names; this finds the ones it doesn't
+  kiln knows"): ion-score#T-10 watches the tools the grid already names; this finds the ones it doesn't
 
 - [ ] Collection by script, no tokens, once a week: the lines added to the stacks' `awesome-*`
   lists (a diff of their README: curated already), the newsletters' feeds (PyCoder's Weekly,
@@ -22,5 +22,5 @@
   skill of its own): replaces a tool of the grid, completes one, or nothing; a yes becomes a
   ticket or a pull request that adds the rule at `assess`, its sources attached.
 - [ ] Known the week it comes out, recommended only on evidence: a new tool enters at `assess`
-  and moves to `trial` then `adopt` through ion-repo#T-140's doctrine (maturity, sources, G12's
+  and moves to `trial` then `adopt` through ion-score#T-10's doctrine (maturity, sources, G12's
   `level_history`), never because it is new.

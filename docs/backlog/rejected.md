@@ -37,10 +37,10 @@ frameworks build features; kiln keeps the repo they live in at the level of the 
 - ion-repo#T-62 · `kiln add <feature>`: features on an existing repo, updated like the rest
 - ion-repo#T-63, ion-repo#T-64, ion-repo#T-65, ion-repo#T-67, ion-repo#T-68, ion-repo#T-109, ion-repo#T-110, ion-repo#T-111 · Add-ons `auth`, `email`, `payments`,
   `observability`, `i18n`, `storage`, `realtime`, `search` (observability comes back as rules,
-  ion-repo#T-141)
+  ion-score#T-11)
 - ion-repo#T-66 · Project type `saas`: accounts, billing, mail and admin, ready on day one
 - ion-repo#T-112 · GDPR kit: consent, data export and deletion, privacy page (personal data comes back as
-  rules, ion-repo#T-141)
+  rules, ion-score#T-11)
 - ion-repo#T-88 · A preview environment for each pull request
 - ion-repo#T-89 · `kiln secrets`: one place for secrets, synced where they are needed
 - ion-repo#T-97 · `kiln dev --share`: a public URL to show the app running on your machine

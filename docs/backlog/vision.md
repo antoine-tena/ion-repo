@@ -6,7 +6,7 @@ university repo; the details stay private, see "Repos d'entraînement" in `CLAUD
 research; moved here and condensed on 24 October 2026. What the vision planned became tickets
 (the grid as data ion-repo#T-123, `kiln score` ion-repo#T-46, `kiln fix` ion-repo#T-126 to ion-repo#T-128, the roadmap ion-repo#T-129, gap
 reports ion-repo#T-38, profiles ion-repo#T-39, the A/B test ion-repo#T-53, tests at the lowest cost ion-repo#T-135
-and ion-repo#T-136, the compressor ion-repo#T-138 and ion-repo#T-139, the benchmark ion-repo#T-145); its ideas in reserve and the
+and ion-repo#T-136, the compressor ion-score#T-08 and ion-score#T-09, the benchmark ion-repo#T-145); its ideas in reserve and the
 paths it dropped are in [rejected.md](rejected.md).
 
 ## In one sentence
@@ -52,7 +52,7 @@ sourced.
    tools that read function by function (Serena, LSP). The small-files hypothesis is not proven
    yet (ion-repo#T-53).
 4. **Slim down** (a lead): remove unused dependencies and code with a proof that behaviour does
-   not change (ion-repo#T-138, ion-repo#T-139). Writing code costs almost nothing now; its mass is the problem.
+   not change (ion-score#T-08, ion-score#T-09). Writing code costs almost nothing now; its mass is the problem.
    The true measure is the surface to review, not the line count; typing helps (the cheapest
    proof, and it removes defensive code): type first, compress after.
 5. **Versions**: delegated to Dependabot or Renovate; kiln checks they are set, with a cooldown.
@@ -114,14 +114,14 @@ frozen then abandoned in 2025, shows what happens when the one way stops moving.
     is past its end (`SUPPORTED-FRAMEWORKS`), its maintainers deprecated it and name a successor
     (the `hold` rules), or it is abandoned with open advisories (`ABANDONED-DEPENDENCIES`). kiln
     then names the successor its maintainers name, never one of its own taste, and splits the
-    move into steps the score proves, never a rewrite in one go (ion-repo#T-225; antoine's question of
+    move into steps the score proves, never a rewrite in one go (ion-score#T-35; antoine's question of
     26 October 2026).
 13. **Breadth costs data, not weight.** `kiln new` keeps few complete stacks (decision 1); the
     grid reads every stack, and a stack is mostly facts for the rules that span stacks (about
     four planned rules in five on 26 October 2026; 5 of the grid's 138 rules belong to a
     framework), its own rules a thin layer, its mature tools (Brakeman, Sobelow, SpotBugs…) run
     rather than rewritten. A repo loads only its stacks' rules (ion-repo#T-214), and a rule nobody re-read
-    for a year leaves the score (ion-repo#T-140): a pack nobody keeps goes quiet rather than wrong.
+    for a year leaves the score (ion-score#T-10): a pack nobody keeps goes quiet rather than wrong.
 14. **No tool invented.** As many tools as possible that spend no tokens, the fastest, and
     existing ones: where a maintained open-source tool does the job, kiln runs it; kiln's own
     code is the glue, the standard and what nobody else does (antoine, 26 October 2026: "invent no
@@ -249,7 +249,7 @@ reason. ion-repo#T-342 to ion-repo#T-358 come from here; "Q" numbers are the fil
    the three).
 6. The score: a number out of 100 in Lighthouse's bands (0-49 red, 50-89 orange, 90-100 green;
    the cap at 49 lands in red by construction), no letter; colourful in the terminal, a Markdown
-   page of Mermaid charts on request (ion-repo#T-352).
+   page of Mermaid charts on request (ion-score#T-142).
 7. English only for kiln's own docs: ion-repo#T-177 stands (Q27, "do as you like").
 8. A sourced why for the README: output per developer doubled while reviewers grew 1.5× (CMU and
    Stanford, in the sources below); "right first costs fewer tokens than refactoring later" only
@@ -336,7 +336,7 @@ reason. ion-repo#T-342 to ion-repo#T-358 come from here; "Q" numbers are the fil
 32. Estimates are ceilings: antoine always goes faster (Q84).
 33. CI only at the release stays (nothing slipped through, Q86), as complete and fast as possible
     (Q85, ion-repo#T-354).
-34. annway stays off limits, its copy `annway-copie` may serve kiln (the Java pack, ion-repo#T-310); kiln
+34. annway stays off limits, its copy `annway-copie` may serve kiln (the Java pack, ion-score#T-110); kiln
     trains on sweep and polytech-vision up to 100, in their own sessions (Q91, Q92).
 35. Two habits of antoine's global instructions go to every repo (ion-repo#T-343). The repo's update is
     offered outside Claude Code too (ion-repo#T-355); strangers may follow the candidates (ion-repo#T-356). A

@@ -10,7 +10,7 @@
 
 **1,070 ideas**: 433 on the engine and the product (sections A to V), and 637 on rules (31 themes
 and packs): 520 new rules, 98 drafts or trials given a detector, 19 scored rules made sharper. They
-are tickets now, in the sections above: ion-repo#T-186 to ion-repo#T-319, plus boxes added to the existing tickets
+are tickets now, in the sections above: some in ion-repo, those of the grid since moved to ion-score ([moved.md](moved.md)), plus boxes added to the existing tickets
 they extended (under "From the kiln score ideas of 24 October 2026"). Each box keeps its ID
 (`- [ ] **A30** …`), so a search for `**A30**` finds it; what stays here is the thesis that
 orders them and the reference tables to build from.
@@ -151,7 +151,7 @@ with its reason; the ideas below follow them.
 3. **Three new themes, three folded.** `licensing` (a legal concern no theme holds, Scorecard's
    License check), `infrastructure` (Terraform and Kubernetes, apart from containers) and
    `data-science` (the first outside issues were data repos, and `MODEL-TRACED` sits badly in
-   data-migrations) join `THEMES`, each with its first rule, in ion-repo#T-141. Developer experience goes
+   data-migrations) join `THEMES`, each with its first rule, in ion-score#T-11. Developer experience goes
    to `structure` and `docs-tracking`, packaging to `supply-chain` and `ci-cd`, community to
    `docs-tracking`: a dozen presence checks each don't earn a line in `kiln grid`.
 4. **The charter and the grid become one engine by v1.0.0, without breaking.** First one
@@ -191,7 +191,7 @@ Every idea is a box of a ticket listed under its release in [🚀 Releases](#-re
 | v0.7.4 to v0.8.0 | the other ecosystems, two releases a stack (B, SP), the long tail as data packs, the gate measured on the corpus | the format has to hold on every common stack before it freezes, in the order the corpus measures |
 | v0.8.1 to v0.9.0 | every CI and machine (C, K), monorepos and huge trees (J), the bar's matrix run | and on every CI, machine and size |
 | v0.9.1 | the score itself measured on every stack (T) | the last proof before the promise |
-| v1.0.0 | packs (R, ion-repo#T-69), the published JSON schema, every executable thing pinned | the format is the public API; the long tail comes as packs |
+| v1.0.0 | packs (R, ion-score#T-07), the published JSON schema, every executable thing pinned | the format is the public API; the long tail comes as packs |
 
 Among the ecosystems, generic Python and JS/TS come first (v0.6.55 to v0.6.57); the order of the
 others is a guess until the corpus measures it (B01).
