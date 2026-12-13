@@ -10,6 +10,7 @@ ESLint's `max-lines-per-function` lists them.
 import argparse
 import ast
 import subprocess
+import sys
 from pathlib import Path
 
 SUFFIXES = {".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".vue", ".astro", ".svelte"}
@@ -23,6 +24,8 @@ def tracked(folders: list[str]) -> list[Path]:
         ["git", "ls-files", "-z", "--", *folders], capture_output=True, text=True, check=True
     )
     names = [name for name in listed.stdout.split("\0") if name]
+    if not names:
+        sys.exit(f"sizes.py: no tracked file under {' '.join(folders)} (a folder of the scope?)")
     generated = marked_generated(names)
     return [
         Path(name)
