@@ -10,7 +10,7 @@
 Before writing, Claude climbs a ladder and stops at the first rung that works: does this code
 need to exist, does the repo already have it, the standard library, an installed dependency, a
 few lines; never cut: validation at the boundaries, security, data loss, accessibility, a test
-for each risky logic. Same pillar as ion-repo#T-138 and ion-repo#T-139, which remove code that exists; this one
+for each risky logic. Same pillar as ion-score#T-08 and ion-score#T-09, which remove code that exists; this one
 keeps it from being written.
 - [ ] A few lines in `template/.claude/rules/kiln/` (they are read at every message).
 - [ ] Measured before it stays, with ion-repo#T-53's method: the same tasks with and without, tokens,

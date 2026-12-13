@@ -14,7 +14,7 @@
 - [ ] `.secrets/` in the template's `.gitignore`: one tracked line protects every service,
   present and future, in every clone (today a forgotten exclude line and `git add .` commit a
   token); a matching `Read(.secrets/**)` deny in `.claude/settings.json` keeps it from agents
-  (ion-repo#T-200).
+  (ion-score#T-19).
 - [ ] `kiln update` offers to move the existing `.<service>/` folders (untracked: moved on the
   machine, never committed), and says which files still quote the old paths.
 - [ ] `files.exclude` in `template/.vscode/settings.json.jinja`: `__pycache__`, `.mypy_cache`,
