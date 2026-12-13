@@ -216,8 +216,12 @@ def build_parser() -> argparse.ArgumentParser:
     clones_parser = commands.add_parser(
         "clones", help="the duplicated code the branch brought, beside the original to reuse"
     )
-    clones_parser.add_argument(
+    clones_scope = clones_parser.add_mutually_exclusive_group()
+    clones_scope.add_argument(
         "--base", help="compare with this ref (default: where the branch left develop)"
+    )
+    clones_scope.add_argument(
+        "--all", action="store_true", help="every duplicate of the repo, not only the branch's"
     )
     _add_ci_command(commands)
     commands.add_parser("contract", help="regenerate openapi.json and the frontend types")
@@ -785,7 +789,7 @@ def _dispatch_in_repo(arguments: argparse.Namespace, root: Path) -> None:
     elif command == "clones":
         from ion_repo import clones
 
-        clones.clones(root, arguments.base)
+        clones.clones(root, arguments.base, whole_repo=arguments.all)
     elif command == "ci":
         _dispatch_ci(root, arguments)
     elif command == "contract":

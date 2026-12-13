@@ -1,4 +1,5 @@
-"""`ion repo clones`: the duplicated code the branch brought, each beside the original to reuse.
+"""`ion repo clones`: the duplicated code the branch brought, each beside the original to reuse;
+`--all`: every clone of the repo.
 
 jscpd (MIT, Rust engine, run by uvx) scans the whole repo in a second or two and compares it
 with the commit where the branch left the integration branch: only the clones absent there are
@@ -61,14 +62,21 @@ class Clone:
         return f"{self.copy} ← {self.original}{mark}"
 
 
-def clones(root: Path, base: str | None = None) -> None:
-    """Shows the branch's new clones, one line each: the copy, then the original."""
-    found = new_clones(root, base)
+def clones(root: Path, base: str | None = None, *, whole_repo: bool = False) -> None:
+    """Shows the branch's new clones, or every clone of the repo, one line each: the copy,
+    then the original."""
+    if whole_repo:
+        found = all_clones(root)
+        kind, since = "", " in this repo"
+    else:
+        found = new_clones(root, base)
+        kind, since = "new ", " since the integration branch"
     if not found:
-        ui.success("No new duplicated code since the integration branch.")
+        ui.success(f"No {kind}duplicated code{since}.")
         return
     blocks = "block" if len(found) == 1 else "blocks"
-    ui.note(f"{len(found)} new duplicated {blocks}: reuse the original, adapt it, or keep the copy")
+    advice = "reuse the original, adapt it, or keep the copy"
+    ui.note(f"{len(found)} {kind}duplicated {blocks}: {advice}")
     for clone in found:
         print(clone.line())
 
@@ -78,6 +86,18 @@ def new_clones(root: Path, base: str | None = None) -> list[Clone]:
     the side the branch changed first."""
     require_tools("uv")
     base = base or branch_base(root)
+    duplicates = _scan(root, "--baseline-from-ref", base)
+    changed = set(changed_files(root))
+    return [_oriented(duplicate, changed) for duplicate in duplicates if duplicate["isNew"]]
+
+
+def all_clones(root: Path) -> list[Clone]:
+    """Every clone of the repo, for a pass over the whole of it (`/repo:dedupe`)."""
+    require_tools("uv")
+    return [_oriented(duplicate, set()) for duplicate in _scan(root)]
+
+
+def _scan(root: Path, *options: str) -> list[dict[str, Any]]:
     with tempfile.TemporaryDirectory(prefix="ion-repo-clones-") as output:
         command = [
             "uvx",
@@ -85,8 +105,7 @@ def new_clones(root: Path, base: str | None = None) -> list[Clone]:
             JSCPD,
             "jscpd",
             ".",
-            "--baseline-from-ref",
-            base,
+            *options,
             "--ignore-identifiers",
             "--similarity",
             "--min-nodes",
@@ -103,9 +122,7 @@ def new_clones(root: Path, base: str | None = None) -> list[Clone]:
         report = Path(output) / REPORT
         if completed.returncode != 0 or not report.is_file():
             raise KilnError(f"jscpd failed: {completed.stderr.strip() or completed.stdout.strip()}")
-        duplicates = json.loads(report.read_text(encoding="utf-8"))["duplicates"]
-    changed = set(changed_files(root))
-    return [_oriented(duplicate, changed) for duplicate in duplicates if duplicate["isNew"]]
+        return json.loads(report.read_text(encoding="utf-8"))["duplicates"]
 
 
 def ignored(root: Path) -> list[str]:

@@ -97,3 +97,17 @@ def test_no_new_clone_says_so(
     clones.clones(tmp_path, base="abc123")
     printed = capsys.readouterr()
     assert "No new duplicated code" in printed.out + printed.err
+
+
+def test_the_whole_repo_shows_every_clone_without_a_baseline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[list[str]] = []
+    _fake_jscpd(monkeypatch, REPORT, calls)
+    found = clones.all_clones(tmp_path)
+    assert [clone.line() for clone in found] == [
+        "app/Access.vue:2-25 ← app/Demo.vue:2-25 (renamed)",
+        "app/refund.py:63-84 ← app/Demo.vue:171-190 (similar)",
+        "app/old.py:1-9 ← app/older.py:3-11",
+    ]
+    assert "--baseline-from-ref" not in calls[0]
