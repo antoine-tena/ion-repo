@@ -14,6 +14,12 @@ exclude = ["/migrations/", "/notebooks/"]
 {%- if not (backend == 'none' and frontend == 'none' and claude_plugin | default(false)) %}
 unverified_rules = "scripts/ci/unverified-rules.txt"
 {%- endif %}
+
+# `CLAUDE.md` is loaded whole into every session.
+[ratchets.instructions-size]
+id = "CONTEXT-SIZE"
+files = ["CLAUDE.md", "**/CLAUDE.md"]
+budget = 0
 {%- if python_files %}
 
 [bans.logging]

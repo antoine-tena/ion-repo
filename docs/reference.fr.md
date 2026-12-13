@@ -451,7 +451,7 @@ uv run ruff check . && uv run mypy src tests
 (Python, Node.js, PostgreSQL, Redis), la même dans les Containerfiles, compose, CI, `.nvmrc`,
 `.python-version`, `engines` et le tableau de `docs/versions.md`, rejoué avant chaque commit par
 `charter versions`), cliquets et planchers
-(`[ratchets]`, `[floors]` : `file-size`, `long-routes`, `django-locks`, `occurrences`,
+(`[ratchets]`, `[floors]` : `file-size`, `instructions-size` [CONTEXT-SIZE] : un `CLAUDE.md` de 10 000 octets au plus, `long-routes`, `django-locks`, `occurrences`,
 `test-density`, `constant-names`, `constant-units`, `constant-homonyms`), `[types]` (mypy en
 cliquet) et `[coverage]` (planchers de pytest-cov) ;
 paramètres dans la docstring de chaque règle. Règle propre à un repo : un module listé dans
