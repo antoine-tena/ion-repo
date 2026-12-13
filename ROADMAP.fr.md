@@ -30,8 +30,8 @@ arrêtée dès que sa candidate est taguée. Ce qui est déjà sorti est dans le
 | v0.7.0 | Tous les repos d'une organisation (une université, un réseau d'associations, une entreprise de 50 personnes) notés sans les cloner, leurs écarts classés d'un repo à l'autre. | pas de date |
 | v1.0.0 | La promesse de stabilité d'ion-repo lui-même : commandes, options, arborescence générée, noms des skills et réglages cessent de casser. Le format des règles de la grille se fige dans ion-score, sur sa propre route. Semver strict à partir de là. | pas de date |
 
-Toutes les stacks viennent avant la 1.0, exprès : un format éprouvé sur deux frameworks casserait
-à la première stack qui diffère, et la 1.0 promet qu'il ne cassera pas.
+Les stacks et les CI de la grille suivent désormais la feuille de route d'ion-score : la 1.0 d'ion-repo
+ne les attend pas.
 
 ## Version par version
 
