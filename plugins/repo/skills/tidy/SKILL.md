@@ -29,7 +29,9 @@ Read the repo map and the conventions, then the tracked files of the scope. Open
 judging its name: a name is wrong only against what the file does. Look for:
 
 - the same thing arranged two ways (a `views/` folder here, `views_x.py` files there);
-- loose files at the root of a package that form a group, and flat folders past about 15 files;
+- loose files at the root of a package that form a group, and folders where one has to search
+  because several subjects are mixed (the number of files alone says nothing);
+- tests that do not follow the code: they mirror its apps or folders;
 - a file away from what it belongs to;
 - names that do not say the content, name a person, a ticket or a moment (`new`, `old`, `2`), use
   a suffix its neighbours do not, or mix languages;
