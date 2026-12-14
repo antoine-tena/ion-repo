@@ -175,7 +175,7 @@ def ruleset_names(root: Path, repository: str) -> set[str] | None:
     if listed.returncode == 0:
         return set(listed.stdout.splitlines())
     if any(sign in listed.stdout + listed.stderr for sign in PLAN_REFUSAL):
-        raise RulesetsNotOfferedError(f"{repository}: GitHub does not offer rulesets on this plan")
+        raise RulesetsNotOfferedError(f"{repository}: GitHub refuses to list the rulesets")
     return None
 
 
