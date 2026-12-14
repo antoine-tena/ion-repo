@@ -1228,6 +1228,10 @@ def test_a_site_alone_has_no_fleet_files(tmp_path: Path) -> None:
     assert (project_dir / "frontend/package.json").is_file()
     for path in ("core", "sites", "package.json", "eslint.config.mjs"):
         assert not (project_dir / path).exists()
+    workflow = yaml.safe_load((project_dir / ".github/workflows/ci.yml").read_text())
+    assert workflow["jobs"]["frontend"]["with"]["scripts"] == (
+        "lint\ntypecheck\n--if-present test\nbuild\n"
+    )
 
 
 def test_a_released_fleet_scores_100_on_the_grid(

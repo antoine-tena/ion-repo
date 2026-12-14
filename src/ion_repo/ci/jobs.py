@@ -336,7 +336,8 @@ def _charter(job: Job, inputs: Mapping[str, str]) -> Plan:
 
 def _is_pure(script: str) -> bool:
     """Lint, typecheck and unit tests only read the sources; build and Lighthouse write."""
-    return re.split(r"[:\s]", script, maxsplit=1)[0] in PURE_SCRIPTS
+    name = script.removeprefix("--if-present").strip()
+    return re.split(r"[:\s]", name, maxsplit=1)[0] in PURE_SCRIPTS
 
 
 def _pnpm(job: Job, inputs: Mapping[str, str]) -> Plan:
