@@ -1,7 +1,7 @@
 # ion-repo#T-479 · `ion repo doctor` warns when the main and develop rulesets are missing
 - **Type**: improvement
 - **Priority**: 🟠 important
-- **Status**: todo
+- **Status**: to verify — branch fix/t479-doctor-rulesets; plan-without-rulesets case (403 "Upgrade to GitHub") written from memory, never seen on a real free private repo
 - **Opened**: 2026-12-14
 - **Effort**: S · **Owner**: — · **Due**: —
 - **Session**: claude sonnet medium · agy gemini-4-hydrogen medium
