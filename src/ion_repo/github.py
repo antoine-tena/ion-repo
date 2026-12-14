@@ -17,9 +17,9 @@ LOGIN_TIMEOUT = 5
 INSTALL_GH = "https://cli.github.com"
 # `owner/name` of a GitHub remote, ssh or https, with or without `.git`.
 GITHUB_REPOSITORY = re.compile(r"github\.com[:/](?P<repository>[^/]+/[^/]+?)(?:\.git)?/?$")
-# What GitHub answers on a private repo whose plan does not offer rulesets (to be confirmed on a
-# real free private repo, ion-repo#T-479).
-PLAN_REFUSAL = "Upgrade to GitHub"
+# A private repo whose plan has no rulesets gets a 403 on the listing (message "Upgrade to GitHub
+# Pro…", not seen on a real free account: the status is what is relied on, ion-repo#T-479).
+PLAN_REFUSAL = ("HTTP 403", "Upgrade to GitHub")
 MAIN_RULESET_NAME = "Protection main"
 DEVELOP_RULESET_NAME = "Protection develop"
 REPOSITORY_ADMIN_ROLE_ID = 5
@@ -174,7 +174,7 @@ def ruleset_names(root: Path, repository: str) -> set[str] | None:
     )
     if listed.returncode == 0:
         return set(listed.stdout.splitlines())
-    if PLAN_REFUSAL in listed.stdout + listed.stderr:
+    if any(sign in listed.stdout + listed.stderr for sign in PLAN_REFUSAL):
         raise RulesetsNotOfferedError(f"{repository}: GitHub does not offer rulesets on this plan")
     return None
 
