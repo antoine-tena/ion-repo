@@ -248,9 +248,14 @@ def rulesets_findings(root: Path) -> list[Finding]:
     try:
         missing = github.missing_rulesets(root, repository)
     except github.RulesetsNotOfferedError:
-        detail = "GitHub does not offer rulesets on this plan: main and develop are unprotected"
+        detail = "GitHub refuses to list rulesets (plan without them, or no right to read them)"
         return [
-            Finding(Level.WARN, "rulesets", detail, "make the repo public, or upgrade the plan")
+            Finding(
+                Level.WARN,
+                "rulesets",
+                detail,
+                "if private on a free plan: make the repo public or upgrade",
+            )
         ]
     if missing is None:
         return []

@@ -84,7 +84,7 @@ def test_a_plan_without_rulesets_warns_it_does_not_protect(tmp_path: Path, fake_
     [finding] = _rulesets(_repo_on_github(tmp_path))
 
     assert finding.level is Level.WARN
-    assert "does not offer rulesets" in finding.detail
+    assert "refuses to list rulesets" in finding.detail
 
 
 def test_a_403_on_the_listing_is_read_as_a_plan_without_rulesets(
@@ -95,7 +95,7 @@ def test_a_403_on_the_listing_is_read_as_a_plan_without_rulesets(
     [finding] = _rulesets(_repo_on_github(tmp_path))
 
     assert finding.level is Level.WARN
-    assert "does not offer rulesets" in finding.detail
+    assert "refuses to list rulesets" in finding.detail
 
 
 def test_an_unanswered_api_says_nothing(tmp_path: Path, fake_gh: FakeGh) -> None:
