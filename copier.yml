@@ -404,6 +404,16 @@ deploy_branch:
   default: develop
   when: "{{ deploy == 'vps' }}"
 
+# A mockup or a documentation repo ships nothing: `main` stays the initial commit, all the work is
+# on `develop`, there is no `/repo:release` and nobody (the admin neither) can move `main`.
+# Later with `ion repo set production=false`.
+production:
+  type: bool
+  help: Does this repo ship to production? No - main stays the initial commit, all work on develop. Later with `ion repo set production=false`.
+  default: true
+  validator: >-
+    {% if not production and deploy == 'vps' %}A VPS deployment is a production: production=false needs deploy=none.{% endif %}
+
 # Nuxt front on Vercel: `vercel` adds scripts/ops/deploy-frontend.sh, which only deploys a pushed
 # commit whose CI is green. Later with `ion repo set frontend_deploy=vercel`.
 frontend_deploy:

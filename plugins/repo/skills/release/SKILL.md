@@ -6,7 +6,7 @@ argument-hint: "[vX.Y.Z] [develop commit]"
 
 Only a release reaches production: `develop` integrates without full CI (`/repo:merge`), the release runs every check. Git Flow: `release/vX.Y.Z` from `develop` takes only fixes, merges into `main` (tag `vX.Y.Z`) and back into `develop`. Urgent production fix: same path from `main`'s latest tag, on `hotfix/vX.Y.Z`.
 
-Read first the project's `CLAUDE.md` (`[RELEASES]` or "Releases"): announcement (what's-new, email), deployment commands, extra checks. Stop if no production `main`. Talk in the user's language. Never switch the main tree's branch: each in `.claude/worktrees/<name>` (`release-vX.Y.Z`, `main`).
+Read first the project's `CLAUDE.md` (`[RELEASES]` or "Releases"): announcement (what's-new, email), deployment commands, extra checks. Stop if `production: false` in `.copier-answers.yml` (no production: `main` stays the initial commit, the work stays on `develop`; `ion repo set production=true` to ship) or if there is no production `main`. Talk in the user's language. Never switch the main tree's branch: each in `.claude/worktrees/<name>` (`release-vX.Y.Z`, `main`).
 
 ## ion-repo's own repo
 No production: the tag publishes. These replace the steps below.

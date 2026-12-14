@@ -879,6 +879,26 @@ def test_vercel_is_refused_for_a_python_front(tmp_path: Path, frontend: str) -> 
         generate(tmp_path / "demo", backend="data", frontend=frontend, frontend_deploy="vercel")
 
 
+def test_production_false_is_refused_with_a_vps(tmp_path: Path) -> None:
+    """ion-repo#T-480: a VPS deployment is a production."""
+    with pytest.raises(ValueError, match="production=false needs deploy=none"):
+        generate(tmp_path / "demo", backend="django", podman=True, deploy="vps", production=False)
+
+
+def test_the_rules_say_there_is_no_release_only_without_production(tmp_path: Path) -> None:
+    """ion-repo#T-480: the answer is `true` unless set; the rule follows it."""
+    ships = generate(tmp_path / "ships")
+    assert "production: true" in (ships / ".copier-answers.yml").read_text()
+    ships_rules = (ships / ".claude/rules/ion-repo/project.md").read_text()
+    assert "`main` only via `/repo:release`" in ships_rules
+
+    mockup = generate(tmp_path / "mockup", production=False)
+    assert "production: false" in (mockup / ".copier-answers.yml").read_text()
+    mockup_rules = (mockup / ".claude/rules/ion-repo/project.md").read_text()
+    assert "no production, no release" in mockup_rules
+    assert "only via `/repo:release`" not in mockup_rules
+
+
 def test_no_deployment_cites_no_deploy_workflow(tmp_path: Path) -> None:
     project_dir = generate(tmp_path / "demo", backend="data", frontend="streamlit")
 
