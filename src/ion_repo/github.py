@@ -1,6 +1,7 @@
 """Creation of the GitHub repo, protection of main and develop, invitations of the team."""
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -14,6 +15,11 @@ from ion_repo.shell import KilnError, run, step
 LOGIN_URL = "https://github.com/login/device"
 LOGIN_TIMEOUT = 5
 INSTALL_GH = "https://cli.github.com"
+# `owner/name` of a GitHub remote, ssh or https, with or without `.git`.
+GITHUB_REPOSITORY = re.compile(r"github\.com[:/](?P<repository>[^/]+/[^/]+?)(?:\.git)?/?$")
+# What GitHub answers on a private repo whose plan does not offer rulesets (to be confirmed on a
+# real free private repo, ion-repo#T-479).
+PLAN_REFUSAL = "Upgrade to GitHub"
 MAIN_RULESET_NAME = "Protection main"
 DEVELOP_RULESET_NAME = "Protection develop"
 REPOSITORY_ADMIN_ROLE_ID = 5
@@ -132,7 +138,7 @@ def protect_existing(root: Path, repository: str) -> None:
     run(["git", "push", "-q", "-u", "origin", "develop"], root)
     run(["gh", "repo", "edit", repository, "--default-branch", "develop"], root)
     step("GitHub: protection of main and develop")
-    present = _ruleset_names(root, repository)
+    present = ruleset_names(root, repository) or set()
     for ruleset in (MAIN_RULESET, DEVELOP_RULESET):
         if ruleset["name"] not in present:
             _post_ruleset(root, repository, ruleset)
@@ -140,7 +146,25 @@ def protect_existing(root: Path, repository: str) -> None:
     _enable_security_updates(root, repository)
 
 
-def _ruleset_names(root: Path, repository: str) -> set[str]:
+class RulesetsNotOfferedError(KilnError):
+    """The repo's GitHub plan does not offer rulesets: they would not protect anything."""
+
+
+def origin_repository(root: Path) -> str | None:
+    """`owner/name` of origin when it is on GitHub, else None."""
+    remote = subprocess.run(
+        ["git", "remote", "get-url", "origin"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    found = GITHUB_REPOSITORY.search(remote.stdout.strip()) if remote.returncode == 0 else None
+    return found["repository"] if found else None
+
+
+def ruleset_names(root: Path, repository: str) -> set[str] | None:
+    """Names of the repo's rulesets; None when GitHub could not say (gh, network, rights)."""
     listed = subprocess.run(
         ["gh", "api", f"repos/{repository}/rulesets", "--jq", ".[].name"],
         cwd=root,
@@ -148,7 +172,20 @@ def _ruleset_names(root: Path, repository: str) -> set[str]:
         text=True,
         check=False,
     )
-    return set(listed.stdout.splitlines()) if listed.returncode == 0 else set()
+    if listed.returncode == 0:
+        return set(listed.stdout.splitlines())
+    if PLAN_REFUSAL in listed.stdout + listed.stderr:
+        raise RulesetsNotOfferedError(f"{repository}: GitHub does not offer rulesets on this plan")
+    return None
+
+
+def missing_rulesets(root: Path, repository: str) -> list[str] | None:
+    """The protection rulesets `ion repo publish` creates that the repo lacks; None = unknown."""
+    present = ruleset_names(root, repository)
+    if present is None:
+        return None
+    names = (MAIN_RULESET_NAME, DEVELOP_RULESET_NAME)
+    return [name for name in names if name not in present]
 
 
 def _gh_put(root: Path, endpoint: str, *fields: str) -> None:

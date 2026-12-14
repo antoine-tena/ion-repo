@@ -29,6 +29,7 @@ from ion_repo.ci.services import remove_orphan_containers, running_services
 from ion_repo.ci.workflow import CI_WORKFLOW, load_jobs
 from ion_repo.dev.backing import start_backing_services
 from ion_repo.dev.processes import PACKAGE_FILE, package_scripts, through_lock_manager
+from ion_repo.doctor import Level, rulesets_findings
 from ion_repo.install import (
     ensure_env_file,
     moved_from,
@@ -275,6 +276,13 @@ def _is_release_branch(root: Path) -> bool:
     return completed.stdout.startswith(RELEASE_BRANCH_PREFIXES)
 
 
+def _relay_rulesets(root: Path) -> None:
+    """A release names a repo without its branch rulesets once; never a failure."""
+    for finding in rulesets_findings(root):
+        if finding.level is Level.WARN:
+            ui.note(f"{finding.label}: {finding.detail} ({finding.fix})")
+
+
 def check_project(root: Path, with_tests: bool = False, is_all: bool = False) -> None:
     """Runs each check, then fails listing those that failed; the tests get their databases.
     Only what the branch changed, unless `is_all` or on a release branch."""
@@ -292,6 +300,8 @@ def check_project(root: Path, with_tests: bool = False, is_all: bool = False) ->
         for line in expired:
             ui.note(line)
         failed_checks.append("quarantine")
+    if is_all or _is_release_branch(root):
+        _relay_rulesets(root)
     if failed_checks:
         raise KilnError(f"failed checks: {', '.join(failed_checks)}")
     ui.success("All checks pass.")

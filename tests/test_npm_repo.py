@@ -98,7 +98,7 @@ def test_publish_on_a_repo_already_on_github_makes_develop_and_protects_it(
     "url", ["git@github.com:someone/cinematch.git", "https://github.com/someone/cinematch"]
 )
 def test_a_github_origin_names_its_repository(url: str) -> None:
-    found = new.GITHUB_REPOSITORY.search(url)
+    found = github.GITHUB_REPOSITORY.search(url)
     assert found is not None
     assert found["repository"] == "someone/cinematch"
 

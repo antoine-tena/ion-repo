@@ -15,6 +15,7 @@ from pathlib import Path
 
 from ion_score import ui
 
+from ion_repo import github
 from ion_repo.charter.config import charter_path
 from ion_repo.config import (
     DEFAULT_STATUSLINE,
@@ -219,7 +220,7 @@ def _statusline(config: UserConfig) -> Finding:
 
 
 def repo_findings(root: Path, stack: Stack | None) -> list[Finding]:
-    findings = [_template(root)]
+    findings = [_template(root), *rulesets_findings(root)]
     if stack is None:
         return findings
     findings.append(_hook(root))
@@ -235,6 +236,29 @@ def repo_findings(root: Path, stack: Stack | None) -> list[Finding]:
             else Finding(Level.FAIL, "backend/.env", "missing", "ion repo install")
         )
     return findings
+
+
+def rulesets_findings(root: Path) -> list[Finding]:
+    """The rulesets `ion repo publish` creates (main and develop): a WARN when one is missing.
+    Nothing without gh, a login, a GitHub origin or an answer from GitHub (the `gh` finding and
+    the network already say what they can)."""
+    repository = github.origin_repository(root) if github.login() else None
+    if repository is None:
+        return []
+    try:
+        missing = github.missing_rulesets(root, repository)
+    except github.RulesetsNotOfferedError:
+        detail = "GitHub does not offer rulesets on this plan: main and develop are unprotected"
+        return [
+            Finding(Level.WARN, "rulesets", detail, "make the repo public, or upgrade the plan")
+        ]
+    if missing is None:
+        return []
+    if missing:
+        return [
+            Finding(Level.WARN, "rulesets", f"missing: {', '.join(missing)}", "ion repo publish")
+        ]
+    return [Finding(Level.OK, "rulesets", "main and develop protected")]
 
 
 def _template(root: Path) -> Finding:
