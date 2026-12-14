@@ -15,10 +15,12 @@ FakeGh = Callable[..., Path]
 REPOSITORY = "someone/cinematch"
 
 
-def _repo_on_github(tmp_path: Path) -> Path:
+def _repo_on_github(tmp_path: Path, *, production: bool = True) -> Path:
     subprocess.run(["git", "init", "-q", "-b", "main", str(tmp_path)], check=True)
     url = f"https://github.com/{REPOSITORY}.git"
     subprocess.run(["git", "remote", "add", "origin", url], cwd=tmp_path, check=True)
+    if not production:
+        (tmp_path / ".copier-answers.yml").write_text("production: false\n")
     return tmp_path
 
 
@@ -31,12 +33,23 @@ def fake_gh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeGh:
     monkeypatch.setenv("CALLS", str(calls))
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
 
-    def install(*names: str, stderr: str = "", code: int = 0) -> Path:
-        listing = "\\n".join(names)
+    def install(
+        *rulesets: str | tuple[str, str],
+        stderr: str = "",
+        code: int = 0,
+        bypass: int = 1,
+        commits: int = 1,
+    ) -> Path:
+        """A ruleset is its name, or `(name, enforcement)`; `bypass` = actors of `Protection
+        main`, `commits` = what GitHub's page of two returns for `main`."""
+        rows = [(r, "active") if isinstance(r, str) else r for r in rulesets]
+        listing = "\\n".join(f"{n}\\t{name}\\t{mode}" for n, (name, mode) in enumerate(rows, 1))
         script = (
             '#!/bin/sh\necho "$*" >> "$CALLS"\n'
             'case "$*" in\n'
             '  "api user"*) echo someone ;;\n'
+            f"  *commits*) echo {commits} ;;\n"
+            f"  *rulesets/*) echo {bypass} ;;\n"
             f'  *rulesets*) printf "{listing}\\n"; echo "{stderr}" >&2; exit {code} ;;\n'
             "esac\n"
         )
@@ -149,3 +162,70 @@ def test_a_plain_check_never_calls_gh(
     check.check_project(root)
 
     assert calls.read_text() == ""
+
+
+def test_a_disabled_ruleset_warns_it_protects_nothing(tmp_path: Path, fake_gh: FakeGh) -> None:
+    fake_gh("Protection main", ("Protection develop", "disabled"))
+
+    [finding] = _rulesets(_repo_on_github(tmp_path))
+
+    assert finding.level is Level.WARN
+    assert finding.detail == "not enforced: Protection develop"
+    assert finding.fix == "ion repo publish"
+
+
+def test_an_evaluate_ruleset_warns_too(tmp_path: Path, fake_gh: FakeGh) -> None:
+    fake_gh(("Protection main", "evaluate"), "Protection develop")
+
+    [finding] = _rulesets(_repo_on_github(tmp_path))
+
+    assert finding.level is Level.WARN
+    assert finding.detail == "not enforced: Protection main"
+
+
+def test_doctor_unchanged_when_production(tmp_path: Path, fake_gh: FakeGh) -> None:
+    """A repo that ships: one OK finding, the bypass and the commits of main never asked."""
+    calls = fake_gh("Protection main", "Protection develop", commits=2)
+
+    findings = [f for f in repo_findings(_repo_on_github(tmp_path), None) if f.label != "template"]
+
+    assert [(f.label, f.level) for f in findings] == [("rulesets", Level.OK)]
+    assert "commits" not in calls.read_text()
+
+
+def test_doctor_warns_bypass_left_on_main_ruleset(tmp_path: Path, fake_gh: FakeGh) -> None:
+    fake_gh("Protection main", "Protection develop", bypass=1)
+
+    [finding] = _rulesets(_repo_on_github(tmp_path, production=False))
+
+    assert finding.level is Level.WARN
+    assert "no production" in finding.detail
+    assert finding.fix == "ion repo publish"
+
+
+def test_no_production_without_bypass_is_ok(tmp_path: Path, fake_gh: FakeGh) -> None:
+    fake_gh("Protection main", "Protection develop", bypass=0)
+
+    [finding] = _rulesets(_repo_on_github(tmp_path, production=False))
+
+    assert finding.level is Level.OK
+
+
+def test_doctor_warns_main_ahead_of_initial_commit(tmp_path: Path, fake_gh: FakeGh) -> None:
+    fake_gh("Protection main", "Protection develop", bypass=0, commits=2)
+
+    findings = repo_findings(_repo_on_github(tmp_path, production=False), None)
+    [main] = [f for f in findings if f.label == "main"]
+
+    assert main.level is Level.WARN
+    assert "develop" in main.detail
+
+
+def test_main_at_its_initial_commit_is_fine_without_production(
+    tmp_path: Path, fake_gh: FakeGh
+) -> None:
+    fake_gh("Protection main", "Protection develop", bypass=0, commits=1)
+
+    findings = repo_findings(_repo_on_github(tmp_path, production=False), None)
+
+    assert [f for f in findings if f.label == "main"] == []

@@ -255,6 +255,14 @@ def read_answers(root: Path) -> dict[str, object]:
     return renames.answers(loaded) if isinstance(loaded, dict) else {}
 
 
+def is_production(root: Path) -> bool:
+    """Does the repo ship? `production: false` (ion-repo#T-480) keeps `main` at its initial
+    commit; every repo without the answer ships, as before the setting existed."""
+    if not (root / ANSWERS_FILE).exists():
+        return True
+    return read_answers(root).get("production") is not False
+
+
 def is_plugin_alone(root: Path) -> bool:
     """A repo without code, a Claude Code plugin alone (backend and frontend `none`)."""
     if not (root / ANSWERS_FILE).exists():

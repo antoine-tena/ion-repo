@@ -67,6 +67,7 @@ SETTABLE_KEYS = (
     "vps_db_port",
     "site_url",
     "deploy_branch",
+    "production",
     "frontend_deploy",
     "north_star",
     "statusline_ci",

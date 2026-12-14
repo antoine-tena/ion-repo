@@ -6,11 +6,13 @@ import shutil
 import subprocess
 import sys
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 
 from ion_score import ui
 
 from ion_repo.shell import KilnError, run, step
+from ion_repo.stack import is_production
 
 LOGIN_URL = "https://github.com/login/device"
 LOGIN_TIMEOUT = 5
@@ -24,8 +26,7 @@ MAIN_RULESET_NAME = "Protection main"
 DEVELOP_RULESET_NAME = "Protection develop"
 REPOSITORY_ADMIN_ROLE_ID = 5
 
-# main keeps the single initial commit: locked, nobody pushes to it, except the admin who may
-# rewrite it. develop, the work and integration branch, can be neither deleted nor rewritten.
+# develop, the work and integration branch, can be neither deleted nor rewritten.
 DEVELOP_RULESET = {
     "name": DEVELOP_RULESET_NAME,
     "target": "branch",
@@ -33,22 +34,31 @@ DEVELOP_RULESET = {
     "conditions": {"ref_name": {"include": ["refs/heads/develop"], "exclude": []}},
     "rules": [{"type": "deletion"}, {"type": "non_fast_forward"}],
 }
-MAIN_RULESET = {
-    "name": MAIN_RULESET_NAME,
-    "target": "branch",
-    "enforcement": "active",
-    "conditions": {
-        "ref_name": {"include": ["refs/heads/main"], "exclude": []},
-    },
-    "bypass_actors": [
-        {
-            "actor_id": REPOSITORY_ADMIN_ROLE_ID,
-            "actor_type": "RepositoryRole",
-            "bypass_mode": "always",
-        },
-    ],
-    "rules": [{"type": "deletion"}, {"type": "update"}],
-}
+
+
+def main_ruleset(*, production: bool) -> dict[str, object]:
+    """`Protection main`: nobody pushes to it. A repo that ships lets the admin move `main` (the
+    release's merge); one with no production (ion-repo#T-480) lets nobody: no bypass, no force
+    push."""
+    rules: list[dict[str, str]] = [{"type": "deletion"}, {"type": "update"}]
+    ruleset: dict[str, object] = {
+        "name": MAIN_RULESET_NAME,
+        "target": "branch",
+        "enforcement": "active",
+        "conditions": {"ref_name": {"include": ["refs/heads/main"], "exclude": []}},
+    }
+    if production:
+        ruleset["bypass_actors"] = [
+            {
+                "actor_id": REPOSITORY_ADMIN_ROLE_ID,
+                "actor_type": "RepositoryRole",
+                "bypass_mode": "always",
+            },
+        ]
+    else:
+        rules.append({"type": "non_fast_forward"})
+    ruleset["rules"] = rules
+    return ruleset
 
 
 def login() -> str | None:
@@ -112,7 +122,7 @@ def publish(root: Path, repository: str, team_logins: list[str]) -> None:
     run(["git", "push", "-q", "-u", "origin", "main", "develop"], root)
     run(["gh", "repo", "edit", repository, "--default-branch", "develop"], root)
     step("GitHub: protection of main and develop")
-    _post_ruleset(root, repository, MAIN_RULESET)
+    _post_ruleset(root, repository, main_ruleset(production=is_production(root)))
     _post_ruleset(root, repository, DEVELOP_RULESET)
     step("GitHub: security alerts and fixes (Dependabot)")
     _enable_security_updates(root, repository)
@@ -137,13 +147,23 @@ def protect_existing(root: Path, repository: str) -> None:
         run(["git", "branch", "develop", "main"], root)
     run(["git", "push", "-q", "-u", "origin", "develop"], root)
     run(["gh", "repo", "edit", repository, "--default-branch", "develop"], root)
-    step("GitHub: protection of main and develop")
-    present = ruleset_names(root, repository) or set()
-    for ruleset in (MAIN_RULESET, DEVELOP_RULESET):
-        if ruleset["name"] not in present:
-            _post_ruleset(root, repository, ruleset)
+    protect_branches(root, repository)
     step("GitHub: security alerts and fixes (Dependabot)")
     _enable_security_updates(root, repository)
+
+
+def protect_branches(root: Path, repository: str) -> None:
+    """The rulesets of main and develop: the missing ones made, a drifted one put back in place."""
+    step("GitHub: protection of main and develop")
+    present = {found.name: found for found in list_rulesets(root, repository) or []}
+    production = is_production(root)
+    for ruleset in (main_ruleset(production=production), DEVELOP_RULESET):
+        found = present.get(str(ruleset["name"]))
+        if found is None:
+            _post_ruleset(root, repository, ruleset)
+        elif main_drifted(root, repository, found, production=production):
+            step(f"GitHub: {found.name} brought back to what it should be")
+            _put_ruleset(root, repository, found.id, ruleset)
 
 
 class RulesetsNotOfferedError(KilnError):
@@ -163,29 +183,113 @@ def origin_repository(root: Path) -> str | None:
     return found["repository"] if found else None
 
 
-def ruleset_names(root: Path, repository: str) -> set[str] | None:
-    """Names of the repo's rulesets; None when GitHub could not say (gh, network, rights)."""
+@dataclass(frozen=True)
+class Ruleset:
+    id: int
+    name: str
+    enforcement: str
+
+
+def list_rulesets(root: Path, repository: str) -> list[Ruleset] | None:
+    """The repo's rulesets; None when GitHub could not say (gh, network, rights)."""
     listed = subprocess.run(
-        ["gh", "api", f"repos/{repository}/rulesets", "--jq", ".[].name"],
+        [
+            "gh",
+            "api",
+            f"repos/{repository}/rulesets",
+            "--jq",
+            ".[] | [.id, .name, .enforcement] | @tsv",
+        ],
         cwd=root,
         capture_output=True,
         text=True,
         check=False,
     )
     if listed.returncode == 0:
-        return set(listed.stdout.splitlines())
+        rows = (line.split("\t") for line in listed.stdout.splitlines() if line)
+        return [Ruleset(int(row[0]), row[1], row[2]) for row in rows]
     if any(sign in listed.stdout + listed.stderr for sign in PLAN_REFUSAL):
         raise RulesetsNotOfferedError(f"{repository}: GitHub does not offer rulesets on this plan")
     return None
 
 
-def missing_rulesets(root: Path, repository: str) -> list[str] | None:
-    """The protection rulesets `ion repo publish` creates that the repo lacks; None = unknown."""
-    present = ruleset_names(root, repository)
-    if present is None:
-        return None
-    names = (MAIN_RULESET_NAME, DEVELOP_RULESET_NAME)
-    return [name for name in names if name not in present]
+def missing_rulesets(rulesets: list[Ruleset]) -> list[str]:
+    """The protection rulesets `ion repo publish` creates that the repo lacks."""
+    present = {found.name for found in rulesets}
+    return [name for name in (MAIN_RULESET_NAME, DEVELOP_RULESET_NAME) if name not in present]
+
+
+def inactive_rulesets(rulesets: list[Ruleset]) -> list[str]:
+    """Ours that exist but protect nothing (`disabled`, or `evaluate`: logged, not enforced)."""
+    ours = (MAIN_RULESET_NAME, DEVELOP_RULESET_NAME)
+    return [
+        found.name for found in rulesets if found.name in ours and found.enforcement != "active"
+    ]
+
+
+def main_has_bypass(root: Path, repository: str, ruleset: Ruleset) -> bool | None:
+    """Can someone push to `main` past its ruleset? None when GitHub could not say."""
+    detail = subprocess.run(
+        [
+            "gh",
+            "api",
+            f"repos/{repository}/rulesets/{ruleset.id}",
+            "--jq",
+            ".bypass_actors | length",
+        ],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return int(detail.stdout.strip() or 0) > 0 if detail.returncode == 0 else None
+
+
+def main_drifted(root: Path, repository: str, found: Ruleset, *, production: bool) -> bool:
+    """A ruleset that exists but is not what `ion repo publish` would make: not active, or (main)
+    a bypass that does not match `production`."""
+    if found.enforcement != "active":
+        return True
+    if found.name != MAIN_RULESET_NAME:
+        return False
+    has_bypass = main_has_bypass(root, repository, found)
+    return has_bypass is not None and has_bypass != production
+
+
+def _put_ruleset(
+    root: Path, repository: str, ruleset_id: int, ruleset: Mapping[str, object]
+) -> None:
+    completed = subprocess.run(
+        [
+            "gh",
+            "api",
+            "-X",
+            "PUT",
+            f"repos/{repository}/rulesets/{ruleset_id}",
+            "--input",
+            "-",
+            "--silent",
+        ],
+        cwd=root,
+        input=json.dumps(ruleset),
+        text=True,
+        check=False,
+    )
+    if completed.returncode != 0:
+        raise KilnError("GitHub refused to update the ruleset")
+
+
+def main_commit_count(root: Path, repository: str) -> int | None:
+    """1 or 2: whether `main` holds one commit or more (GitHub's page of 2 is enough to tell);
+    None when GitHub could not say."""
+    page = subprocess.run(
+        ["gh", "api", f"repos/{repository}/commits?sha=main&per_page=2", "--jq", "length"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return int(page.stdout.strip() or 0) if page.returncode == 0 else None
 
 
 def _gh_put(root: Path, endpoint: str, *fields: str) -> None:

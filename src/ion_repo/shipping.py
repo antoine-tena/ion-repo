@@ -40,6 +40,7 @@ from ion_repo.release import (
     read_tags,
 )
 from ion_repo.shell import KilnError, capture, run, run_status
+from ion_repo.stack import is_production
 
 CHANGELOG = "CHANGELOG.md"
 DRAFT_MARKER = "<!-- draft: rewrite for users, breaking changes first, then delete this line -->"
@@ -67,7 +68,16 @@ def release_worktree(root: Path, version: str) -> Path:
     return main_tree(root) / ".claude" / "worktrees" / f"release-v{version}"
 
 
+def _require_production(root: Path) -> None:
+    if not is_production(root):
+        raise KilnError(
+            "no production: this repo has no release, its work stays on develop "
+            "(ion repo set production=true to ship)"
+        )
+
+
 def _require_kiln_repo(root: Path) -> None:
+    _require_production(root)
     if not (root / VERSION_MODULE).is_file():
         raise KilnError("ion repo version runs in the ion-repo repo")
     capture(["git", "fetch", "-q", "--tags", "origin"], root)
