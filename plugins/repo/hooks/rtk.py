@@ -13,6 +13,10 @@ The hook says nothing there, nor in agy.
 
 In a worktree of `.claude/worktrees/`, git commands stay as typed: Claude Code's worktree
 isolation refuses any git it cannot read as targeting the worktree, and `rtk git …` is one.
+
+In auto mode, and in plan mode which can use its classifier, commands stay as typed too: the
+server-side classifier reviews a call before the hooks run, so a rewritten input gets no
+verdict and nothing runs, along with the other calls of the same answer.
 """
 
 import json
@@ -28,7 +32,11 @@ raw = sys.stdin.read()
 payload = json.loads(raw)
 cwd = payload.get("cwd") or "."
 
-if agent_io.agent_of(payload) != agent_io.CLAUDE or not shutil.which("rtk"):
+if (
+    agent_io.agent_of(payload) != agent_io.CLAUDE
+    or payload.get("permission_mode") in ("auto", "plan")
+    or not shutil.which("rtk")
+):
     sys.exit(0)
 
 
