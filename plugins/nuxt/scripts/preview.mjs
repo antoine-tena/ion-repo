@@ -4,7 +4,7 @@
 // a dialog the way users do.
 //
 // Usage, from the frontend directory:
-//   node <this script> <path or URL> [--account member] [--wait-for '[role=dialog]']
+//   node <this script> <path or URL>... [--sweep] [--account member] [--wait-for '[role=dialog]']
 //                      [--output directory] [--name prefix] [--full-page]
 // (The French options of kiln 0.3 are still accepted: --compte, --attendre, --sortie, --nom,
 // --pleine-page.)
@@ -27,11 +27,22 @@ import { join, resolve } from 'node:path'
 // Chosen devices: the best-selling ranges worldwide and the most common screen widths. Presets
 // come from Playwright; all run in Chromium (WebKit is not installed): the layout is checked,
 // not Safari's engine.
-const DEVICES = [
+const PHONES = [
   { name: 'iphone-16', preset: 'iPhone 16' },                 // 393 px, iPhone range
   { name: 'galaxy-a55', preset: 'Galaxy A55' },               // Samsung A series
-  { name: 'galaxy-s24', preset: 'Galaxy S24' },               // 360 px, most common mobile width
+  { name: 'galaxy-s24', preset: 'Galaxy S24' }                // 360 px, most common mobile width
+]
+const DEVICES = [
+  ...PHONES,
   { name: 'desktop', viewport: { width: 1920, height: 1080 } } // most common desktop resolution
+]
+const SWEEP_DEVICES = [
+  ...PHONES,
+  { name: '820x1180', viewport: { width: 820, height: 1180 } },
+  { name: '1440x900', viewport: { width: 1440, height: 900 } },
+  { name: '1920x1080', viewport: { width: 1920, height: 1080 } },
+  { name: '2560x1440', viewport: { width: 2560, height: 1440 } },
+  { name: '3840x2160', viewport: { width: 3840, height: 2160 } }
 ]
 const RENDER_DELAY_MS = 1500
 const WAIT_TIMEOUT_MS = 15000
@@ -51,7 +62,15 @@ const CONFIG_ALIASES = {
 }
 
 function readArguments(argv) {
-  const options = { target: null, account: null, waitFor: null, output: null, name: 'preview', fullPage: false }
+  const options = {
+    targets: [],
+    account: null,
+    waitFor: null,
+    output: null,
+    name: 'preview',
+    fullPage: false,
+    sweep: false
+  }
   for (let index = 0; index < argv.length; index += 1) {
     const argument = OPTION_ALIASES[argv[index]] ?? argv[index]
     if (argument === '--account') options.account = argv[++index]
@@ -59,9 +78,10 @@ function readArguments(argv) {
     else if (argument === '--output') options.output = argv[++index]
     else if (argument === '--name') options.name = argv[++index]
     else if (argument === '--full-page') options.fullPage = true
-    else options.target = argument
+    else if (argument === '--sweep') options.sweep = true
+    else options.targets.push(argument)
   }
-  if (!options.target) throw new Error('Missing path or URL of the page.')
+  if (options.targets.length === 0) throw new Error('Missing path or URL of the page.')
   return options
 }
 
@@ -139,13 +159,100 @@ async function emulate(session, devices, device, defaultAgent) {
   await session.send('Emulation.setUserAgentOverride', { userAgent: profile.userAgent ?? defaultAgent })
 }
 
-async function capture(page, session, devices, device, options, output, defaultAgent) {
+function routeSlug(target) {
+  let pathname = target
+  try {
+    if (target.includes('://')) pathname = new URL(target).pathname
+  } catch { /* keep raw target */ }
+  const clean = pathname
+    .split('?')[0]
+    .split('#')[0]
+    .replace(/^\/+|\/+$/g, '')
+    .replace(/[^a-zA-Z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+  return clean || 'home'
+}
+
+function screenshotPath(output, options, target, device) {
+  const prefix = options.targets.length > 1 ? `${options.name}-${routeSlug(target)}` : options.name
+  return join(output, `${prefix}-${device.name}.png`)
+}
+
+function measureLayout() {
+  const vw = window.innerWidth
+  const overflowPx = Math.max(0, Math.round(document.documentElement.scrollWidth - vw))
+  const overflow = overflowPx > 0
+
+  const isHidden = (el) => {
+    const style = window.getComputedStyle(el)
+    if (style.display === 'none' || style.visibility === 'hidden') return true
+    const rect = el.getBoundingClientRect()
+    return rect.width === 0 && rect.height === 0
+  }
+
+  const isClippedByAncestor = (el) => {
+    let parent = el.parentElement
+    while (parent && parent !== document.documentElement) {
+      const ox = window.getComputedStyle(parent).overflowX
+      if (ox === 'hidden' || ox === 'clip' || ox === 'auto' || ox === 'scroll') {
+        const prect = parent.getBoundingClientRect()
+        if (prect.right <= vw + 0.5 && prect.left >= -0.5) return true
+      }
+      parent = parent.parentElement
+    }
+    return false
+  }
+
+  const describe = (el, rect) => {
+    let label = el.tagName.toLowerCase()
+    if (el.id) label += `#${el.id}`
+    const classes = typeof el.className === 'string'
+      ? el.className.trim().split(/\s+/).filter(Boolean).slice(0, 3)
+      : []
+    if (classes.length > 0) label += `.${classes.join('.')}`
+    const delta = Math.max(Math.round(rect.right - vw), Math.round(-rect.left))
+    return delta > 0 ? `${label} (+${delta}px)` : label
+  }
+
+  const raw = []
+  if (document.body) {
+    for (const el of document.body.querySelectorAll('*')) {
+      if (isHidden(el) || isClippedByAncestor(el)) continue
+      const rect = el.getBoundingClientRect()
+      if (rect.right > vw + 0.5 || rect.left < -0.5) raw.push({ el, rect })
+    }
+  }
+
+  // Keep the deepest offending elements so a stretched parent does not hide the culprit.
+  const elements = []
+  for (const item of raw) {
+    const hasOffendingChild = raw.some((other) => other.el !== item.el && item.el.contains(other.el))
+    if (!hasOffendingChild) {
+      elements.push(describe(item.el, item.rect))
+      if (elements.length >= 5) break
+    }
+  }
+
+  return { overflow, overflowPx, elements }
+}
+
+async function capture(page, session, devices, device, options, target, output, defaultAgent, consoleErrors) {
   await emulate(session, devices, device, defaultAgent)
   await page.waitForTimeout(RENDER_DELAY_MS)
-  const file = join(output, `${options.name}-${device.name}.png`)
+  const layout = await page.evaluate(measureLayout)
+  const file = screenshotPath(output, options, target, device)
   await page.screenshot({ path: file, fullPage: options.fullPage })
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
-  return { file, overflow }
+  const errors = [...new Set(consoleErrors)]
+  consoleErrors.length = 0
+  return { file, ...layout, consoleErrors: errors }
+}
+
+function formatDetails(result) {
+  const parts = []
+  if (result.overflow) parts.push(`HORIZONTAL OVERFLOW (+${result.overflowPx}px)`)
+  if (result.elements.length > 0) parts.push(`elements: ${result.elements.join(', ')}`)
+  if (result.consoleErrors.length > 0) parts.push(`console: ${result.consoleErrors.join(' | ')}`)
+  return parts.join(' ; ')
 }
 
 // The Chromium expected by the project's Playwright version installs on first run (a few
@@ -177,24 +284,48 @@ async function main() {
   const config = readConfig(root)
   const { chromium, devices } = loadPlaywright()
   const base = config.url ?? 'http://localhost:3000'
-  const url = new URL(options.target, base).href
   const output = resolve(options.output ?? join(root, '.playwright', 'captures', 'preview'))
   mkdirSync(output, { recursive: true })
+  const devicesList = options.sweep ? SWEEP_DEVICES : DEVICES
+  const filterFaults = options.sweep || options.targets.length > 1
+  let faultCount = 0
   const browser = await launchChromium(chromium)
   try {
     // No size imposed by Playwright: the emulation of each device gives it.
     const context = await browser.newContext({ locale: config.locale ?? Intl.DateTimeFormat().resolvedOptions().locale, viewport: null })
     const page = await context.newPage()
     const session = await context.newCDPSession(page)
-    const target = new URL(url)
-    if (options.account !== null) await logIn(page, config, root, options.account, target)
-    else await page.goto(url, { waitUntil: 'load', timeout: WAIT_TIMEOUT_MS * 2 })
-    await waitUntilReady(page, config)
-    if (options.waitFor) await page.locator(options.waitFor).first().waitFor({ timeout: WAIT_TIMEOUT_MS })
-    const defaultAgent = await page.evaluate(() => navigator.userAgent)
-    for (const device of DEVICES) {
-      const { file, overflow } = await capture(page, session, devices, device, options, output, defaultAgent)
-      console.log(`${device.name}\t${file}${overflow ? '\tHORIZONTAL OVERFLOW' : ''}`)
+    const consoleErrors = []
+    page.on('console', (message) => {
+      if (message.type() === 'error') consoleErrors.push(message.text())
+    })
+    page.on('pageerror', (error) => {
+      consoleErrors.push(error.message)
+    })
+
+    for (let index = 0; index < options.targets.length; index += 1) {
+      const route = options.targets[index]
+      const url = new URL(route, base).href
+      const target = new URL(url)
+      consoleErrors.length = 0
+      if (index === 0 && options.account !== null) await logIn(page, config, root, options.account, target)
+      else await page.goto(url, { waitUntil: 'load', timeout: WAIT_TIMEOUT_MS * 2 })
+      await waitUntilReady(page, config)
+      if (options.waitFor) await page.locator(options.waitFor).first().waitFor({ timeout: WAIT_TIMEOUT_MS })
+      const defaultAgent = await page.evaluate(() => navigator.userAgent)
+      for (const device of devicesList) {
+        const result = await capture(page, session, devices, device, options, route, output, defaultAgent, consoleErrors)
+        const details = formatDetails(result)
+        if (details) faultCount += 1
+        if (filterFaults) {
+          if (details) console.log(`${route}\t${device.name}\t${result.file}\t${details}`)
+        } else {
+          console.log(`${device.name}\t${result.file}${details ? `\t${details}` : ''}`)
+        }
+      }
+    }
+    if (filterFaults && faultCount === 0) {
+      console.log(`OK: 0 faults (${options.targets.length} route(s) × ${devicesList.length} sizes, screenshots in ${output})`)
     }
   } finally {
     await browser.close()
