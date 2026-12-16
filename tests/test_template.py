@@ -241,6 +241,22 @@ def test_a_nuxt_front_ships_its_security_headers(tmp_path: Path, backend: str) -
     assert "'nonce-${nonce}'" in plugin
 
 
+def test_a_nuxt_front_groups_chunks_and_guards_image_sizes(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo", backend="none", frontend="nuxt")
+
+    config = (project_dir / "frontend/nuxt.config.ts").read_text()
+    assert "MIN_CHUNK_BYTES" in config
+    assert "experimentalMinChunkSize" in config
+
+    eslint = (project_dir / "frontend/eslint.config.mjs").read_text()
+    assert "vue/no-restricted-static-attribute" in eslint
+    assert "100vw" in eslint
+
+    rules = (project_dir / ".claude/rules/ion-repo/nuxt.md").read_text()
+    for term in ("NUXT-IMAGE-SIZES", "cdnURL", "CSP", "CORS"):
+        assert term in rules
+
+
 def test_default_stack_is_django_and_nuxt(tmp_path: Path) -> None:
     project_dir = generate(tmp_path / "demo")
 

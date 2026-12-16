@@ -34,6 +34,9 @@ Run: `ion repo dev`; check: `ion repo check` (ESLint, `nuxt typecheck`).
   every informative image an `alt`. Everything works with the keyboard and focus stays visible.
 - **[TEST-DENSITY]** The front's test density (lines of tests per thousand lines of code) never
   drops: its floor in `charter.toml` is raised as it goes up (floor).
+- **[NUXT-IMAGE-SIZES]** Never pass a bare `sizes="100vw"` to `<NuxtImg>` or `<NuxtPicture>`:
+  `@nuxt/image` reads it as its smallest breakpoint (320 px), blurring photos on desktop. Always
+  list breakpoints (e.g. `sizes="100vw sm:640px md:1024px lg:1280px"`) (ESLint rule).
 
 ## Styling
 
@@ -61,6 +64,18 @@ Run: `ion repo dev`; check: `ion repo check` (ESLint, `nuxt typecheck`).
   a class of the matching isolate; `@apply` to rebuild a component (that is a Vue component's
   job), except a `@utility` of `main.css` naming a token the whole product shares; `!important`,
   except to override a third-party library that forces it.
+
+## Build and assets
+
+`nuxt.config.ts` groups tiny Rollup chunks (`experimentalMinChunkSize`) so a cold visit does not
+fire hundreds of small requests. When a serverless host's free request quota is tight, serve
+`/_nuxt/` static bundles from object storage (R2, Scaleway, S3):
+
+- Set `app.cdnURL` in `nuxt.config.ts` (for example via `NUXT_APP_CDN_URL`).
+- **CSP**: add the bucket origin explicitly to `script-src`, `style-src`, `img-src`, and
+  `font-src` in `server/plugins/csp-nonce.ts` (justified per `[CSP-NONCE]`).
+- **CORS**: allow `GET` and `HEAD` from the site's origin(s) on the bucket (required for ES
+  modules `<script type="module">` and cross-origin fonts).
 {%- if level >= 2 %}
 
 ## Performance and quality
