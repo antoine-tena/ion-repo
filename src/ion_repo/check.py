@@ -15,6 +15,7 @@ session shares. Without such a job, they get the databases of the compose file.
 import configparser
 import datetime
 import os
+import shutil
 import subprocess
 import time
 import tomllib
@@ -30,7 +31,7 @@ from ion_repo.ci.execution import base_env
 from ion_repo.ci.jobs import RELAYS, Plan, plan_job
 from ion_repo.ci.services import remove_orphan_containers, running_services
 from ion_repo.ci.workflow import CI_WORKFLOW, load_jobs
-from ion_repo.dev.backing import start_backing_services
+from ion_repo.dev.backing import backing_services, compose_file, start_backing_services
 from ion_repo.dev.processes import (
     PACKAGE_FILE,
     package_scripts,
@@ -61,6 +62,8 @@ def run_checks(root: Path, with_tests: bool = False, changed: list[str] | None =
     # A worktree has no backend/.env (ignored by git): without it, Django does not start.
     if stack.has_api and not (root / stack.backend_dir / ".env").exists():
         ensure_env_file(root / stack.backend_dir)
+        if (root / stack.backend_dir / ".env").exists():
+            _say_how_to_start_databases(root, with_tests)
     # Nor node_modules, or older ones than the lockfile (uv run syncs Python by itself).
     is_pnpm_checked = stack.pnpm_dir is not None and _touches(changed, stack.pnpm_dir)
     if is_pnpm_checked and stack.pnpm_dir is not None and pnpm_behind(root / stack.pnpm_dir):
@@ -88,6 +91,18 @@ def run_checks(root: Path, with_tests: bool = False, changed: list[str] | None =
     if with_tests and changed is None:
         _write_ledger(root, run_log)
     return failed_checks
+
+
+def _say_how_to_start_databases(root: Path, with_tests: bool) -> None:
+    """The `.env` just written may name a database of the compose file, which only a check
+    running the tests on it starts."""
+    compose = compose_file(root)
+    if compose is None or not (services := backing_services(compose)):
+        return
+    if with_tests and shutil.which("podman") and _needs_compose_databases(root):
+        return
+    command = f"podman-compose -f {compose.name} up -d {' '.join(services)}"
+    ui.note(f"its databases are not started: {command} (or ion repo dev)")
 
 
 def _print_stage_times(run_log: Run) -> None:

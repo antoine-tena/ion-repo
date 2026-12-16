@@ -14,4 +14,9 @@ PostgreSQL (port 54461), which was not started: pytest then failed on every test
 database until `podman-compose up -d db`.
 - [ ] Find why pytest was skipped (missing database? missing `.env`?) and make it run, or fail
   saying why; never "All checks pass" without the tests.
-- [ ] A `.env` that `ion repo check` writes comes with the database it names started, or says how.
+- [x] A `.env` that `ion repo check` writes comes with the database it names started, or says how.
+
+Found on 16 December 2026: pytest was not skipped by a missing database or `.env`. Since 21 October
+(0f11f79), `ion repo check` runs the test suites only with `--tests`; the run above had no
+`--tests`, and still ends on "All checks pass.". First box open: what the bare command should say
+or do is a decision for antoine.
