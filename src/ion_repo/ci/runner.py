@@ -7,6 +7,7 @@ where the deployment script reads it. The worktree of a killed `ion repo ci` (SI
 window) keeps its launcher's PID file, and the next run removes it.
 """
 
+import json
 import os
 import re
 import shlex
@@ -18,9 +19,18 @@ from datetime import datetime
 from pathlib import Path
 
 from ion_repo.ci import cache
-from ion_repo.ci.execution import Workspace, base_env, run_lanes, run_step, say
+from ion_repo.ci.execution import Workspace, base_env, group_lanes, run_lanes, run_step, say
 from ion_repo.ci.jobs import Plan, Step, plan_job
-from ion_repo.ci.progress import Progress
+from ion_repo.ci.progress import (
+    HEARTBEAT_SECONDS,
+    PREPARATION_JOB,
+    Estimator,
+    Progress,
+    durations_file,
+    load_durations,
+    read_progress_line,
+    save_durations,
+)
 from ion_repo.ci.services import is_alive, remove_orphan_containers
 from ion_repo.ci.verdict import (
     LEGACY_SUCCESS_LINE,
@@ -69,8 +79,25 @@ def run_local_ci(
         )
         preparation = _preparation_steps(workspace.root, plans)
         total = len(preparation) + sum(len(plan.steps) for plan in plans)
-        workspace = replace(workspace, progress=Progress(progress_file(root, sha), sha, total))
+        lanes_map = {
+            lane: [plan.job.name for plan in lane_plans]
+            for lane, lane_plans in group_lanes(plans).items()
+        }
+        durations_path = durations_file(CACHE_DIR, _repo_name(root))
+        estimator = Estimator(
+            lanes_map, load_durations(durations_path), has_setup=bool(preparation)
+        )
+        progress = Progress(
+            progress_file(root, sha),
+            sha,
+            total,
+            estimator=estimator,
+            on_report=say,
+            heartbeat_seconds=HEARTBEAT_SECONDS,
+        )
+        workspace = replace(workspace, progress=progress)
         outcomes = _prepare(plans, preparation, workspace) or run_lanes(plans, workspace)
+        save_durations(durations_path, estimator.recorded_durations)
     finally:
         if workspace.progress:
             workspace.progress.close()
@@ -94,6 +121,33 @@ def _own_gaps(jobs: list[Job], skipped_jobs: frozenset[str]) -> tuple[str, ...]:
         and not job.is_replayable
         and job.name not in skipped_jobs
     )
+
+
+def show_running_status(root: Path) -> bool:
+    """Prints the progress line of the `ion repo ci` running in this repo; False if none."""
+    wanted = re.compile(re.escape(_repo_name(root)) + r"-[0-9a-f]{12}\.pid")
+    for cache_dir in (CACHE_DIR, LEGACY_CACHE_DIR):
+        if not cache_dir.is_dir():
+            continue
+        for owner in sorted(cache_dir.iterdir()):
+            if not wanted.fullmatch(owner.name):
+                continue
+            pid_text = owner.read_text().strip()
+            if not (pid_text.isdigit() and is_alive(int(pid_text))):
+                continue
+            progress_path = owner.with_suffix(".progress")
+            if progress_path.is_file():
+                try:
+                    data = json.loads(progress_path.read_text())
+                    if isinstance(data, dict):
+                        print(read_progress_line(data))
+                        return True
+                except (OSError, ValueError):
+                    pass
+            print("0 % · starting")
+            return True
+    print("no ion repo ci running")
+    return False
 
 
 def show_verdict(root: Path, revision: str) -> bool:
@@ -203,10 +257,16 @@ def _prepare(plans: list[Plan], steps: list[Step], workspace: Workspace) -> list
     """Runs the preparation steps; a failed outcome, otherwise nothing."""
     env = base_env({})
     log_path = workspace.log_dir / f"{PREPARATION}.log"
+    if steps and workspace.progress:
+        workspace.progress.start_job(PREPARATION_JOB)
     for step in steps:
         if not run_step(step, workspace.root, env, log_path, PREPARATION):
+            if workspace.progress:
+                workspace.progress.finish_job(PREPARATION_JOB, is_success=False)
             return [JobOutcome(PREPARATION, is_success=False, failed_step=step.label)]
         workspace.advance()
+    if steps and workspace.progress:
+        workspace.progress.finish_job(PREPARATION_JOB, is_success=True)
     if workspace.cache_dir is not None:
         front_dirs = sorted({directory for plan in plans for directory in plan.pnpm_dirs})
         cache.restore_node_caches(workspace.cache_dir, workspace.root, front_dirs)
