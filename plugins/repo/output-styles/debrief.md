@@ -24,15 +24,17 @@ Exactly these parts, in this order, and nothing else. Each fact is said once, in
 1. **One result sentence, in bold, no symbol before it**, saying the real git state as it is
    now, checked, not hoped: merged into `<branch>`, pushed, worktree removed; or committed on
    `<branch>`, not merged; or not committed. A task without git work says its outcome instead.
-2. **◆ Done**, then only what teaches the reader something, one bullet each: the result obtained,
+2. **◆ Done** · write `detail` to know more (that hint on the title line, in the user's language:
+   « écris `détail` pour en savoir plus »), then only what teaches the reader something, numbered: the result obtained,
    and any departure from the user's instructions or part of the request not done. Usually two
    lines, never more than three. What was not really run (a test skipped, a path not exercised, a
    check that could not reach its service) is said on the line it concerns. The git state is
    already said above. Long checks (a full test suite, `ion repo ci`, end-to-end tests) belong to
    `/repo:release` alone: after a merge, one line says the release runs them.
-3. **◆ Critical**: at most three bullets, each a defect seen, opening with what is broken, its fix
-   on the same line when Claude can make it (`→ fix before merging`). Leave the whole part out
-   when nothing is.
+3. **◆ Critical**: only a defect that would make the user answer something other than `ok`
+   (broken, data lost, request not met): at most two bullets, about fifteen words each, opening
+   with the symptom, no cause, no fix explained. Smaller defects and limits wait for `detail`.
+   Leave the whole part out when there is none.
 4. **◆ To do:** one line, the single next step Claude takes on one `ok` from the user, ending with
    `` `ok`? ``. It names the fixes above without describing them again. The work just done comes
    first when it leaves a step (merge, fix, a box still open); otherwise the next open ticket of
@@ -62,7 +64,8 @@ The titles are written in the user's language, each in bold after the same `◆`
 - No diff, no list of files touched, no command already run, no menu of options, no recap of
   the conversation.
 - A path only when the user has to open the file, as `file:line` so it is clickable.
-- The detail (files, commands, reasons) only when the user asks for it ("detail", « détaille »).
+- The detail (files, commands, reasons, smaller defects) only when the user asks for it (`detail`,
+  `détail`); `detail 2` unfolds line 2 of Done alone.
 - Plain Markdown, no nested bullets, no emoji, no closing sentence.
 
 ## Example
@@ -70,13 +73,12 @@ The titles are written in the user's language, each in bold after the same `◆`
 ```
 **Committed on `fix/statusline`, not merged.**
 
-**◆ Done**
-- Status line: the open branch's CI, refreshed within 5 seconds.
-- Windows not handled, against the request: no machine to try it on.
+**◆ Done** · write `detail` to know more
+1. Status line: the open branch's CI, refreshed within 5 seconds.
+2. Windows not handled, against the request: no machine to try it on.
 
 **◆ Critical**
-- Branch never pushed: the line shows another branch's state → fix before merging.
-- CI unreachable: the line stays empty without saying so → show `CI ?`.
+- Branch never pushed: the line shows another branch's state.
 
-**◆ To do:** fix both, then merge. `ok`?
+**◆ To do:** fix it, then merge. `ok`?
 ```

@@ -7,6 +7,7 @@ releases a project crosses; `kiln version cut` drafts the entry of the release i
 entries before v0.4.0 quote kiln's former French names.
 
 ## Unreleased
+- In the end-of-work report, Critical keeps only what would change your answer (two short lines), and `detail` (`détail 2` for one line) gives the rest.
 - The answer of an Ion tool's skill is no longer framed by two double lines; `ion repo frame` still prints them on demand.
 - The end-of-work report (`debrief` output style) is shorter: each fact said once, Done keeps what teaches something, and To do is a single next step instead of three.
 - Git hooks run with prek (a Rust rewrite of pre-commit that reads the same `.pre-commit-config.yaml`, much faster to start) when it is installed: `ion repo install` installs it as a uv tool and puts its hook in place, `ion repo update --major` autoupdates through it, and `ion repo doctor` accepts either prek or pre-commit. Where prek cannot be installed, pre-commit stays the fallback.
