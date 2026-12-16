@@ -25,6 +25,7 @@ Trains on the association's repo (Django+Nuxt reference, grid ground; path in gl
 ## In every change
 
 - A name changes through `ion repo set` or a conversion in `ion repo update`, never find-and-replace in a generated repo (conflicts at next update).
+- After any bulk replacement, add a test for the half-renamed forms the replacement must never produce.
 - **Breaking** = public API: CLI commands/options, `copier.yml` questions, generated tree, workflow/action inputs, skill and hook names, charter rule IDs. Mark `feat!:`/`BREAKING CHANGE`, ship its conversion in `ion repo update`; opens the `CHANGELOG.md` note.
 - User-only post-update step: commit body line `After updating: …`; `version cut` copies it to the note, `ion repo update` makes a 🔴 "Finish the ion-repo update to vX.Y.Z" ticket in `docs/backlog/tickets/` (not `urgent.md`), worked by `/repo:update` right after merge.
 - Docs update in the same branch: every command, option, setting, plugin, skill, hook, workflow in both references; READMEs follow. `test_docs.py` runs at release only, a forgotten doc blocks the candidate (`.claude/rules/docs.md`).
