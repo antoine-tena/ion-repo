@@ -1,7 +1,7 @@
 # ion-repo#T-421 · `/repo:release` proves the deployment started, not only the merge into `main`
 - **Type**: bug
 - **Priority**: 🟠 important
-- **Status**: todo
+- **Status**: in progress — branch fix/t421-release-proves-deployment, since 2026-12-16
 - **Opened**: 2026-11-02
 - **Effort**: S · **Owner**: — · **Due**: —
 - **Release**: v0.4.13
