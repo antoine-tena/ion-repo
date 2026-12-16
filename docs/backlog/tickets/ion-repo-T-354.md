@@ -14,3 +14,8 @@
   verdict.
 - [ ] What `kiln ci` does not replay yet, said on 26 October: the end-to-end job (its own
   services), the `infra` and `sbom` workflows.
+
+Measured on 7 December 2026 on a generated project (141 tests, SQLite, loaded machine): 1.4 to
+2.7 s in one process, 5.7 to 8.5 s with `-n 4`. Starting workers costs more than a new project's
+suite: xdist (with `--dist worksteal`) is turned on only for a suite long enough to gain, never by
+default. The other test settings are in ion-repo#T-462.

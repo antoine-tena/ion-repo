@@ -18,4 +18,5 @@ RUN uv sync --locked --no-dev \
 ENV PATH="/srv/backend/.venv/bin:$PATH"
 USER app
 EXPOSE 8000
-CMD ["gunicorn", "config.wsgi", "--bind", "0.0.0.0:8000", "--workers", "3", "--access-logfile", "-"]
+# No control socket: gunicorn would create it in the home of a read-only file system.
+CMD ["gunicorn", "config.wsgi", "--bind", "0.0.0.0:8000", "--workers", "3", "--access-logfile", "-", "--no-control-socket"]

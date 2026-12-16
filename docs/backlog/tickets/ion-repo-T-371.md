@@ -27,3 +27,6 @@ success, `✗` EMBER for failure, bold titles, dim notes; bare text outside a te
   machine, stored in `.<service>/`, pushed with `--to`, never shown to Claude. Seen 2026-11-02 on a
   site: a code made by hand with `openssl` + `wrangler secret put`, the user lost, then asking
   "can't you store the code as a token like `.cloudflare`?" (`/learn:distill` of that day).
+- [ ] Refuses a paste that is a command (`read -rs`, `secrets push`…): a block of two lines pasted
+  at once once stored the second command as the secret (`/learn:distill` of 2026-12-10,
+  `93913f1c` 14:03). The skill's side is ion-repo#T-475.

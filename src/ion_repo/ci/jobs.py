@@ -6,8 +6,10 @@ changes here in the same commit. The names of before kiln 0.4.0 (`charte`, `secu
 `contrat-api`, French inputs) are still replayed: a project not yet updated cites them.
 """
 
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from ion_repo.ci.workflow import INLINE_KIND, Job
 
@@ -52,6 +54,7 @@ DEFAULTS: Mapping[str, Mapping[str, str]] = {
         "pnpm": "",
         "manager": "pnpm",
         "scripts": "lint\ntypecheck\ntest\nbuild\n",
+        "fetch_tags": "false",
         "reports": "",
         "rapports": "",
     },
@@ -64,6 +67,16 @@ DEFAULTS: Mapping[str, Mapping[str, str]] = {
         "audit-level": "high",
     },
     "secrets": {},
+    "infra": {
+        "image": "",
+        "containerfiles": "",
+        "shellcheck": "",
+        "caddyfile": "",
+        "compose": "",
+        "setup": "",
+        "preparation": "",
+        "env": "",
+    },
     # Relays of before kiln 0.4.0, with their inputs of that time.
     "charte": {},
     "contrat-api": {
@@ -121,6 +134,11 @@ if ! command -v osv-scanner >/dev/null; then
   exit 1
 fi
 osv-scanner $(printf -- '--lockfile=%s ' $lockfiles)"""
+# Scripts of a `pnpm` job that write nothing shared (the part before a `:`).
+PURE_SCRIPTS = ("lint", "typecheck", "test")
+# Playwright's browsers, downloaded once per machine: `playwright install` is skipped when present.
+PLAYWRIGHT_BROWSERS = Path.home() / ".cache" / "ms-playwright"
+PLAYWRIGHT_INSTALL = "playwright install"
 BACK_LANE = "back"
 FRONT_LANE = "front"
 
@@ -133,6 +151,7 @@ class Step:
     command: str
     directory: str = "."
     should_always_run: bool = False
+    is_parallel: bool = False  # writes nothing the neighbouring steps read: may run beside them
 
 
 @dataclass(frozen=True)
@@ -153,16 +172,49 @@ class Plan:
     services: Services | None = None
     python_dirs: tuple[str, ...] = ()
     pnpm_dirs: tuple[str, ...] = ()
+    url_names: Mapping[str, str] = field(default_factory=dict)  # DATABASE_URL → the job's name
+    is_after_build: bool = False  # runs after the other jobs of its lane (shared build folder)
 
 
 def plan_job(job: Job) -> Plan:
     if job.kind == INLINE_KIND:
-        steps = tuple(Step(f"step {index}", command) for index, command in enumerate(job.commands))
-        return Plan(job, steps)
+        return _inline(job)
     kind = RELAYS.get(job.kind, job.kind)
     given = {LEGACY_INPUTS.get(name, name): value for name, value in job.inputs.items()}
     inputs = {**DEFAULTS[kind], **given}
     return PLANNERS[kind](job, inputs)
+
+
+def _inline(job: Job) -> Plan:
+    commands = [_playwright_install(command) for command in job.commands]
+    steps = tuple(
+        Step(f"step {index}", command)
+        for index, command in enumerate(commands)
+        if command is not None
+    )
+    if not job.service_images:
+        return Plan(job, steps)
+    services = Services(
+        job.database, job.service_images.get("postgres", ""), job.service_images.get("redis", "")
+    )
+    return Plan(
+        job,
+        steps,
+        env=dict(job.env),
+        services=services,
+        url_names=job.url_names,
+        is_after_build=True,
+    )
+
+
+def _playwright_install(command: str) -> str | None:
+    """The command, or None if it only installs a browser the machine already has; without
+    `--with-deps`, which asks root for system packages."""
+    if PLAYWRIGHT_INSTALL not in command:
+        return command
+    if any(PLAYWRIGHT_BROWSERS.glob("chromium-*")):
+        return None
+    return command.replace(" --with-deps", "")
 
 
 def parse_env(lines: str) -> dict[str, str]:
@@ -181,6 +233,7 @@ def _django(job: Job, inputs: Mapping[str, str]) -> Plan:
             "uv run python manage.py makemigrations --check --dry-run",
             directory,
         ),
+        Step("migrate the empty database", "uv run python manage.py migrate --noinput", directory),
         Step(
             "pytest",
             "uv run pytest --cov --cov-branch --cov-report=xml --cov-report=term:skip-covered",
@@ -281,11 +334,20 @@ def _charter(job: Job, inputs: Mapping[str, str]) -> Plan:
     return Plan(job, (Step("charter", "charter"),))
 
 
+def _is_pure(script: str) -> bool:
+    """Lint, typecheck and unit tests only read the sources; build and Lighthouse write."""
+    name = script.removeprefix("--if-present").strip()
+    return re.split(r"[:\s]", name, maxsplit=1)[0] in PURE_SCRIPTS
+
+
 def _pnpm(job: Job, inputs: Mapping[str, str]) -> Plan:
     directory = inputs["directory"]
     scripts = [line.strip() for line in inputs["scripts"].splitlines() if line.strip()]
     run = "npm run" if inputs["manager"] == "npm" else "pnpm"
-    steps = tuple(Step(f"{run} {script}", f"{run} {script}", directory) for script in scripts)
+    steps = tuple(
+        Step(f"{run} {script}", f"{run} {script}", directory, is_parallel=_is_pure(script))
+        for script in scripts
+    )
     return Plan(job, steps, pnpm_dirs=(directory,))
 
 
@@ -312,6 +374,12 @@ def _secrets(job: Job, inputs: Mapping[str, str]) -> Plan:
     return Plan(job, (Step("gitleaks (whole history)", GITLEAKS_SCAN),))
 
 
+def _infra(job: Job, inputs: Mapping[str, str]) -> Plan:
+    from ion_repo.ci.infra import plan_infra  # infra.py builds on Step and Plan, defined here
+
+    return plan_infra(job, inputs)
+
+
 PLANNERS: Mapping[str, Callable[[Job, Mapping[str, str]], Plan]] = {
     "django": _django,
     "python": _python,
@@ -320,4 +388,5 @@ PLANNERS: Mapping[str, Callable[[Job, Mapping[str, str]], Plan]] = {
     "pnpm": _pnpm,
     "security": _security,
     "secrets": _secrets,
+    "infra": _infra,
 }

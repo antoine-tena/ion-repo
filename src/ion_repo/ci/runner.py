@@ -15,6 +15,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from ion_repo.ci import cache
 from ion_repo.ci.execution import Workspace, base_env, run_lanes, run_step, say
 from ion_repo.ci.jobs import Plan, Step, plan_job
 from ion_repo.ci.services import is_alive, remove_orphan_containers
@@ -26,7 +27,7 @@ from ion_repo.ci.verdict import (
     read_verdict,
     record_verdict,
 )
-from ion_repo.ci.workflow import Job, load_jobs
+from ion_repo.ci.workflow import INFORMATIVE_WORKFLOWS, Job, load_jobs
 from ion_repo.dev.processes import pnpm_install_command
 from ion_repo.shell import KilnError, capture, require_tools
 
@@ -37,7 +38,12 @@ PREPARATION = "setup"
 
 
 def run_local_ci(
-    root: Path, revision: str, skipped_jobs: frozenset[str], should_push: bool, should_keep: bool
+    root: Path,
+    revision: str,
+    skipped_jobs: frozenset[str],
+    should_push: bool,
+    should_keep: bool,
+    is_cold: bool = False,
 ) -> Verdict:
     require_tools("git", "uv", "podman")
     if orphan_count := remove_orphan_containers():
@@ -46,7 +52,7 @@ def run_local_ci(
         say(f"{orphan_count} worktrees of an interrupted ion repo ci removed")
     sha = capture(["git", "rev-parse", "--verify", f"{revision}^{{commit}}"], root)
     started_at, started = datetime.now().astimezone(), time.monotonic()
-    workspace = _create_workspace(root, sha)
+    workspace = _create_workspace(root, sha, is_cold)
     try:
         jobs = load_jobs(workspace.root)
         replayed = [job for job in jobs if job.is_replayable and job.name not in skipped_jobs]
@@ -70,11 +76,15 @@ def run_local_ci(
 
 
 def _own_gaps(jobs: list[Job], skipped_jobs: frozenset[str]) -> tuple[str, ...]:
-    """Jobs of ion-repo's own workflows left unplayed: only a third-party one may stay so."""
+    """Checks of ion-repo's own workflows left unplayed: only a third-party workflow, or one
+    that can never fail, may stay so."""
     return tuple(
         job.name
         for job in jobs
-        if job.kind and not job.is_replayable and job.name not in skipped_jobs
+        if job.kind
+        and job.kind not in INFORMATIVE_WORKFLOWS
+        and not job.is_replayable
+        and job.name not in skipped_jobs
     )
 
 
@@ -89,7 +99,7 @@ def show_verdict(root: Path, revision: str) -> bool:
     return note.startswith((SUCCESS_LINE, LEGACY_SUCCESS_LINE))
 
 
-def _create_workspace(root: Path, sha: str) -> Workspace:
+def _create_workspace(root: Path, sha: str, is_cold: bool = False) -> Workspace:
     name = f"{_repo_name(root)}-{sha[:SHORT_SHA]}"
     worktree, log_dir = CACHE_DIR / name, CACHE_DIR / "logs" / name
     _remove_workspace(root, worktree)
@@ -97,7 +107,8 @@ def _create_workspace(root: Path, sha: str) -> Workspace:
     log_dir.mkdir(parents=True)
     capture(["git", "worktree", "add", "--detach", str(worktree), sha], root)
     _owner_file(worktree).write_text(str(os.getpid()))
-    return Workspace(worktree, log_dir, f"ion-repo-ci-{name}")
+    store = None if is_cold else CACHE_DIR / "cache" / _repo_name(root)
+    return Workspace(worktree, log_dir, f"ion-repo-ci-{name}", store)
 
 
 def _repo_name(root: Path) -> str:
@@ -151,6 +162,8 @@ def _prepare(plans: list[Plan], workspace: Workspace) -> list[JobOutcome]:
     for step in steps:
         if not run_step(step, workspace.root, env, log_path, PREPARATION):
             return [JobOutcome(PREPARATION, is_success=False, failed_step=step.label)]
+    if workspace.cache_dir is not None:
+        cache.restore_node_caches(workspace.cache_dir, workspace.root, pnpm_dirs)
     return []
 
 

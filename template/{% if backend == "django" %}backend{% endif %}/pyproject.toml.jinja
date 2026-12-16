@@ -6,12 +6,20 @@ license = "{{ license }}"
 {%- endif %}
 requires-python = ">=3.14"
 dependencies = [
+{%- if (worker | default('none')) == 'none' %}
+    "apscheduler>=3.11.2,<4.0.0",
+{%- endif %}
     "dj-database-url>=3.1.2,<4.0.0",
     "django>=6.1.2,<7.0.0",
+{%- if (worker | default('none')) == 'none' %}
+    "django-apscheduler>=0.7.0,<0.8.0",
+{%- endif %}
     "django-ninja>=1.7.1,<2.0.0",
     "gunicorn>=26.2.0,<27.0.0",
+    "nh3>=0.3.8,<0.4.0",
     "psycopg[binary]>=3.3.6,<4.0.0",
     "python-decouple>=3.8,<4.0",
+    "sentry-sdk[django]>=2.20,<3.0.0",
     "structlog>=26.1.0,<27.0.0",
     "whitenoise>=6.12.0,<7.0.0",
 ]
@@ -23,6 +31,9 @@ dev = [
     "pytest>=9.1.1,<10.0.0",
     "pytest-cov>=7.1.0,<8.0.0",
     "pytest-django>=4.14.0,<5.0.0",
+    "pytest-randomly>=5.1.0,<6.0.0",
+    "pytest-rerunfailures>=16.7,<17.0",
+    "pytest-timeout>=2.4.0,<3.0.0",
     "ruff>=0.17.2,<0.18.0",
 ]
 
@@ -47,11 +58,33 @@ django_settings_module = "config.settings"
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.settings"
 python_files = ["test_*.py"]
+# --nomigrations: the test database is built from the models, not by replaying the migrations
+# (CI runs `manage.py migrate` on its own); a test of a migration runs with `--migrations`.
+# -rR: the tests that were rerun are listed at the end.
+addopts = "--strict-markers --nomigrations -rR"
+# A test stuck for a minute is a failure, whatever it waits for.
+timeout = 60
+timeout_method = "thread"
+markers = [
+    "quarantine: known flaky test, rerun twice (conftest.py); until=\"YYYY-MM-DD\", at most a fortnight away, then `ion repo check` fails",
+    "money: test of an amount of money; never rerun, even when quarantined",
+]
 
 # python-decouple ne publie pas de types.
 [[tool.mypy.overrides]]
 module = ["decouple"]
 ignore_missing_imports = true
+{%- if (worker | default('none')) == 'none' %}
+
+# APScheduler and its Django store publish no types; `jobs.jobstore` subclasses the store.
+[[tool.mypy.overrides]]
+module = ["apscheduler", "apscheduler.*", "django_apscheduler", "django_apscheduler.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["jobs.jobstore"]
+disallow_subclassing_any = false
+{%- endif %}
 
 [tool.coverage.run]
 source = ["."]

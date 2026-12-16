@@ -19,8 +19,10 @@ loop of Claude sessions on the user's quota, run only when the user asks ("check
    it from there: the tools used, the order, the corrections the user made. Ask only what
    nothing gives: what Claude should do, which sentences start it, what it hands back.
 2. **Place.** A skill holds a craft's know-how: it goes in the plugin of that craft's tool
-   (`plugins/<tool>/skills/<name>/SKILL.md` in `ion-<tool>`), never in a client project. Read
-   the plugin's other skills first: one that already covers the need is sharpened, not doubled.
+   (`plugins/<tool>/skills/<name>/SKILL.md` in `ion-<tool>`), never in a client project. A repo
+   that is its own plugin (`.claude-plugin/plugin.json` at its root) keeps `skills/` and
+   `evals/` at the root: wherever this skill and its references say `plugins/<tool>/`, that is
+   the root. Read the plugin's other skills first: one that already covers the need is sharpened, not doubled.
    Name: a plain English word, the folder's name (`/<tool>:<name>`). Work on a branch
    (`/repo:worktree`).
 3. **Write it**, following `references/writing.md`: a description of at most 300 characters

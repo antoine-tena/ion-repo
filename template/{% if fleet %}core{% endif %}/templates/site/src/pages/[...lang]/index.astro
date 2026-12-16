@@ -1,0 +1,24 @@
+---
+import BaseLayout from '@core/components/BaseLayout.astro';
+
+export function getStaticPaths() {
+  const [defaultLanguage, ...others] = import.meta.env.FLEET_LANGUAGES;
+  return [
+    { params: { lang: undefined }, props: { language: defaultLanguage ?? 'en' } },
+    ...others.map((language) => ({ params: { lang: language }, props: { language } })),
+  ];
+}
+
+interface Props {
+  language: string;
+}
+
+const { language } = Astro.props;
+const title = import.meta.env.FLEET_SLUG;
+---
+
+<BaseLayout title={title} description={title} lang={language}>
+  <main class="mx-auto max-w-2xl p-8">
+    <h1 class="text-3xl font-bold text-brand">{title}</h1>
+  </main>
+</BaseLayout>

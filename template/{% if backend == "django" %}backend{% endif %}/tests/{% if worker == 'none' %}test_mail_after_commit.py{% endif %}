@@ -1,0 +1,66 @@
+import smtplib
+from collections.abc import Iterator
+
+import pytest
+import structlog
+from django.core.mail import EmailMessage
+from django.db import transaction
+from django.test import override_settings
+
+from mailing.deferred import send_after_commit
+from tests.mail_fakes import FakeRelay, relays
+
+pytestmark = pytest.mark.django_db(transaction=True)
+
+
+@pytest.fixture(autouse=True)
+def _relays(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    FakeRelay.reset()
+    monkeypatch.setattr("mailing.deferred.IN_REQUEST_BACKOFF_SECONDS", 0)
+    with override_settings(MAILERS=relays()):
+        yield
+
+
+def _mail() -> EmailMessage:
+    return EmailMessage(
+        subject="Invitation", body="Join", from_email="a@example.com", to=["b@example.com"]
+    )
+
+
+def test_the_mail_leaves_after_the_commit_and_not_before() -> None:
+    with transaction.atomic():
+        send_after_commit(_mail())
+        assert FakeRelay.sent == []
+
+    assert [message.subject for _, message in FakeRelay.sent] == ["Invitation"]
+
+
+def test_the_mail_is_not_sent_when_the_transaction_rolls_back() -> None:
+    with pytest.raises(RuntimeError), transaction.atomic():
+        send_after_commit(_mail())
+        raise RuntimeError("the account was not created")
+
+    assert FakeRelay.sent == []
+
+
+def test_a_temporary_relay_failure_is_tried_once_more() -> None:
+    # The first try fails on both relays (the fallback takes over when the main one fails).
+    down = smtplib.SMTPServerDisconnected("down")
+    FakeRelay.script = {"primary": [down], "fallback": [down]}
+
+    with transaction.atomic():
+        send_after_commit(_mail())
+
+    assert len(FakeRelay.sent) == 1
+
+
+def test_a_failure_after_the_commit_is_logged_without_the_address_and_never_raised() -> None:
+    down = [OSError("down"), OSError("down")]
+    FakeRelay.script = {"primary": list(down), "fallback": list(down)}
+
+    with structlog.testing.capture_logs() as logs, transaction.atomic():
+        send_after_commit(_mail())
+
+    assert FakeRelay.sent == []
+    errors = [log for log in logs if log["log_level"] == "error"]
+    assert errors == [{"event": "mail.send_failed", "error": "OSError", "log_level": "error"}]

@@ -14,3 +14,6 @@ the plugin's own install (`npx -y`), without touching the project.
 - [ ] The skill says where the Playwright MCP may write: `.playwright/captures/` of the project; it
   refuses `/tmp` ("outside allowed roots"), which sessions tried each time.
 - [ ] Seen again: twelve `Read` calls failed on `.playwright/captures/` because the MCP writes under the main tree while the session sits in a worktree (`a23abff9` 22:06, `8b76df77` 13:23); the skill says which absolute path to read.
+- [ ] Seen again (`/learn:distill` of 2026-12-10): 18 refusals of a script under `/tmp`, and 11
+  failures of `browser_run_code_unsafe` on `require` or a dynamic `import`, which it does not
+  have (`567c4c1c` 21:06-23:02); the skill says both.

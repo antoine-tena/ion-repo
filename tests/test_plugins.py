@@ -125,3 +125,11 @@ def test_kiln_at_kiln_stays_installable() -> None:
     entry = next(plugin for plugin in MARKETPLACE["plugins"] if plugin["name"] == "kiln")
     assert entry["source"] == "./plugins/repo"
     assert "kiln" not in MARKETPLACE["renames"]
+
+
+def test_playwright_mcp_lives_in_its_own_plugin() -> None:
+    entry = next(plugin for plugin in MARKETPLACE["plugins"] if plugin["name"] == "playwright")
+    folder = ROOT / entry["source"]
+    assert (folder / ".mcp.json").is_file()
+    assert (folder / "scripts/playwright-mcp.sh").is_file()
+    assert not (ROOT / "plugins/nuxt/.mcp.json").exists()

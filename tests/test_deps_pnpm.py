@@ -36,3 +36,43 @@ def test_pnpm_update_installs_before_reading_outdated(
     update_node(project_dir, allow_major=False)
 
     assert (project_dir / "added.txt").read_text().split() == ["add", "nuxt@4.7.0"]
+
+
+FAKE_PNPM_NEW_MAJORS = """#!/bin/sh
+case "$1" in
+  outdated)
+    echo '{"typescript": {"current": "5.9.3", "latest": "7.0.2"},
+      "@types/node": {"current": "24.19.1", "latest": "26.6.12"}}' ;;
+  view)
+    case "$2" in
+      typescript) echo '["5.9.3", "6.0.2", "6.0.3", "6.1.0-beta", "7.0.2"]' ;;
+      *) echo '["24.19.1", "24.9.0", "24.19.5", "26.6.12"]' ;;
+    esac ;;
+  add) echo "$@" >> added.txt ;;
+esac
+"""
+
+
+@pytest.mark.parametrize(
+    ("allow_major", "added"),
+    [
+        (True, ["add", "typescript@6.0.3", "@types/node@24.19.5"]),
+        (False, ["add", "@types/node@24.19.5"]),
+    ],
+)
+def test_update_never_passes_a_held_major(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, allow_major: bool, added: list[str]
+) -> None:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    pnpm = bin_dir / "pnpm"
+    pnpm.write_text(FAKE_PNPM_NEW_MAJORS)
+    pnpm.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    project_dir = tmp_path / "frontend"
+    project_dir.mkdir()
+    (project_dir / ".nvmrc").write_text("24\n")
+
+    update_node(project_dir, allow_major=allow_major)
+
+    assert (project_dir / "added.txt").read_text().split() == added

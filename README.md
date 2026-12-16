@@ -17,6 +17,8 @@ Make Claude Code build production-grade repos, bring yours up to that grade, and
 
 [**Reference**](docs/reference.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Français](README.fr.md)
 
+*ion-repo is one of the tools of the Ion family: the tools that walk each project from its birth to its light.*
+
 <img src="docs/assets/kiln-new.gif" alt="ion repo new my-app asks three questions (what you build, how big, the team's language), creates a Django and Nuxt app with its first commit, then ion repo check passes ruff, mypy, pytest, ESLint, the type checks and charter, and ion repo score gives it 100/100" width="820">
 
 <i>A real run, played at 1.5× with the waits cut: <code>ion repo new</code>, then <code>ion repo check</code> and <code>ion repo score</code> in the new repo.</i>
@@ -70,7 +72,11 @@ ion-repo itself calls no AI and needs no API key.
 overwriting a file (39), `ion repo fix` closes what a script can, one commit per rule (65), and
 `ion repo score --roadmap` hands the rest to Claude Code. `/repo:modernize` pins what the code does
 today with tests first, then closes each gap in its own commit, proven by `ion repo score --rule`:
-100/100. The demo repo's README gives the commands to replay it.
+100/100. The demo repo's README gives the commands to replay it. To reorganize a tree and rename
+files without changing behavior, `/repo:tidy` moves them on a plan you approve; `/repo:dedupe` merges
+duplicates and `/repo:split` cuts files over the size limits, the same way. The whole refactor runs in
+seven passes, none changing behavior: `/repo:safeguard` (tests), `/repo:prune` (dead code), dedupe, split,
+tidy, `/repo:tighten` (lint, types, errors, constants) and `/repo:document` (README, repo map, comments).
 
 ## Install
 

@@ -40,6 +40,9 @@ from ion_repo.stack import (
 
 ENV_FILE = ".env"
 DEV_ENV_FILE = ".env.dev"
+# Run by a coding agent, `astro dev` detaches itself and exits, which reads as a server that
+# stopped at start; this variable, Astro's mark of its own background child, keeps it attached.
+STAY_ATTACHED_ENV = {"ASTRO_DEV_BACKGROUND": "1"}
 PROCFILE = "Procfile.dev"
 PROCFILE_DIRS = (BACKEND_DIR, FRONTEND_DIR, ROOT_DIR)
 _PROCFILE_LINE = re.compile(r"^([A-Za-z0-9_-]+):\s*(\S.*)$")
@@ -74,6 +77,9 @@ def dev_processes(root: Path) -> list[Command]:
         command.label: through_lock_manager(root, command) for command in stack.dev_commands()
     }
     served = {command.directory for command in by_label.values()}
+    # The root package runs its workspaces itself (`npm run dev` at the root): never twice.
+    if ROOT_DIR in served or package_script_commands(root, ROOT_DIR):
+        served |= root_workspaces(root)
     directories = list(dict.fromkeys((stack.backend_dir, stack.frontend_dir, *PROCFILE_DIRS)))
     for directory in directories:
         if directory not in served:
@@ -127,6 +133,26 @@ def package_script_commands(root: Path, directory: str) -> list[Command]:
         Command(prefix + name.replace(":", "-"), directory, (manager, "run", name))
         for name in names
     ]
+
+
+def root_workspaces(root: Path) -> set[str]:
+    """The folders the root `package.json` names as its workspaces (npm, yarn, bun form)."""
+    try:
+        package = json.loads((root / PACKAGE_FILE).read_text(encoding="utf-8"))
+    except OSError, json.JSONDecodeError:
+        return set()
+    workspaces = package.get("workspaces") if isinstance(package, dict) else None
+    if isinstance(workspaces, dict):
+        workspaces = workspaces.get("packages")
+    if not isinstance(workspaces, list):
+        return set()
+    return {
+        str(folder.relative_to(root))
+        for pattern in workspaces
+        if isinstance(pattern, str)
+        for folder in root.glob(pattern.rstrip("/"))
+        if folder.is_dir()
+    }
 
 
 def package_scripts(folder: Path) -> dict[str, object]:
@@ -213,7 +239,7 @@ def spawn(
     return subprocess.Popen(
         list(ports.argv(command)),
         cwd=directory,
-        env={**merged, **ports.env(command, merged, directory)},
+        env={**merged, **ports.env(command, merged, directory), **STAY_ATTACHED_ENV},
         stdin=subprocess.DEVNULL,
         stdout=output,
         stderr=subprocess.STDOUT,

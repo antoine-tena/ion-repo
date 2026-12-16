@@ -5,7 +5,8 @@ assertions and trigger queries become the case folders `claude plugin eval` read
 
 Each case is a folder `plugins/<tool>/evals/<case>/` holding `prompt.md` (front matter, then the
 user's sentence) and `graders/*.md` (one file per check). Name the folder after what it tests
-(`prompt`, `prompt-subagent`, `none-rename`), never `eval-0`.
+(`prompt`, `prompt-subagent`, `none-rename`), never `eval-0`. A repo that is its own plugin keeps
+`evals/` and `skills/` at its root, without `plugins/<tool>/`.
 
 ## Trigger case
 

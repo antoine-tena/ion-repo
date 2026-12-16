@@ -72,6 +72,23 @@ def test_a_folder_the_stack_does_not_serve_runs_its_package_dev_scripts(tmp_path
     ]
 
 
+def test_a_workspace_of_the_root_package_is_run_by_the_root_only(tmp_path: Path) -> None:
+    (tmp_path / "package.json").write_text(
+        '{"workspaces": ["backend", "frontend"], "scripts": {"dev": "concurrently ..."}}',
+        encoding="utf-8",
+    )
+    (tmp_path / "package-lock.json").touch()
+    for workspace in ("backend", "frontend"):
+        (tmp_path / workspace).mkdir()
+        (tmp_path / workspace / "package.json").write_text(
+            '{"scripts": {"dev": "node --watch index.ts"}}', encoding="utf-8"
+        )
+
+    assert [(command.label, command.argv) for command in dev_processes(tmp_path)] == [
+        ("dev", ("npm", "run", "dev")),
+    ]
+
+
 def test_start_runs_only_without_a_dev_script_and_a_served_folder_keeps_its_server(
     tmp_path: Path,
 ) -> None:
@@ -197,6 +214,12 @@ def test_the_front_alone_keeps_its_env_and_leaves_the_env_dev(project: Path) -> 
         outputs.append(process.communicate()[0])
     assert outputs == ["https://api.example.org", "http://localhost:8000"]
     assert not runs_beyond_front([nuxt])
+
+
+def test_astro_is_told_to_stay_the_process_ion_repo_started(project: Path) -> None:
+    astro = Command("astro", "backend", ("sh", "-c", 'printf %s "$ASTRO_DEV_BACKGROUND"'))
+    process = spawn(project, astro, {}, subprocess.PIPE, full_stack=False)
+    assert process.communicate()[0] == "1"
 
 
 def test_the_choice_survives_the_start_of_the_processes(project: Path) -> None:

@@ -180,4 +180,4 @@ def _index(root: Path) -> None:
     if cleared == text:
         return
     cleared = re.sub(r"(## Releases\n)\n*", rf"\1\n{RELEASES_POINTER}\n\n", cleared, count=1)
-    path.write_text(re.sub(r"\n{3,}", "\n\n", cleared), encoding="utf-8")
+    path.write_text(re.sub(r"\n{3,}", "\n\n", cleared).rstrip("\n") + "\n", encoding="utf-8")

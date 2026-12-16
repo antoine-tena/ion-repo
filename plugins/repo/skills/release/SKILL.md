@@ -6,7 +6,7 @@ argument-hint: "[vX.Y.Z] [develop commit]"
 
 Only a release reaches production: `develop` integrates without full CI (`/repo:merge`), the release runs every check. Git Flow: `release/vX.Y.Z` from `develop` takes only fixes, merges into `main` (tag `vX.Y.Z`) and back into `develop`. Urgent production fix: same path from `main`'s latest tag, on `hotfix/vX.Y.Z`.
 
-Read first the project's `CLAUDE.md` (`[RELEASES]` or "Releases"): announcement (what's-new, email), deployment commands, extra checks. Stop if no production `main`. Talk in the user's language. Never switch the main tree's branch: each in `.claude/worktrees/<name>` (`release-vX.Y.Z`, `main`).
+Read first the project's `CLAUDE.md` (`[RELEASES]` or "Releases"): announcement (what's-new, email), deployment commands, extra checks. Stop if `production: false` in `.copier-answers.yml` (no production: `main` stays the initial commit, the work stays on `develop`; `ion repo set production=true` to ship) or if there is no production `main`. Talk in the user's language. Never switch the main tree's branch: each in `.claude/worktrees/<name>` (`release-vX.Y.Z`, `main`).
 
 ## ion-repo's own repo
 No production: the tag publishes. These replace the steps below.
@@ -36,7 +36,7 @@ No production: the tag publishes. These replace the steps below.
 Per `CLAUDE.md`, which keeps where it goes and how it is sent. Check it exists for `vX.Y.Z`, describes the risks found, promises neither work left out nor a feature behind a flag staying off. Otherwise write it on the release: through `/words:announce vX.Y.Z` when the `words` plugin is installed (`claude plugin list`), else by hand; either way **have the user approve the text**.
 
 ## 5. Full checks
-`ion repo ci release/vX.Y.Z` (or GitHub CI on the branch): every job. Failure: fix on the release, commit, rerun until green. Report jobs not replayed.
+`ion repo ci release/vX.Y.Z` (or GitHub CI on the branch): every job. Failure: fix on the release, commit, rerun until green. Report jobs not replayed. `ion repo check --all --tests` on the release branch appends the run to the repo's test ledger (`docs/exploitation/test-ledger.md`: stage durations, 30 slowest tests, tests retried); commit that change on the release, read it against the previous run, and name a slower stage or a new flaky test in the report. A flaky test gets `@pytest.mark.quarantine(until="YYYY-MM-DD")` (a fortnight at most), never a permanent skip.
 
 ## 6. Go-ahead
 Show briefly: number, changes, risks, announcement, CI verdict, rollback (previous release). Wait for agreement: this is production.

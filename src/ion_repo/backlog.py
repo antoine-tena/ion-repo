@@ -421,6 +421,12 @@ def _is_priority(title: str) -> bool:
     return first in tracker.PRIORITIES.values() or first.lower() in tracker.PRIORITIES
 
 
+# The sample ticket the former template's `backlog.md` shipped with: never a real ticket.
+SAMPLE_TICKET = re.compile(
+    r"^### \S+#T-\d+ · Ticket title\n.*?What to do, why, where to look\.\s*$", re.S
+)
+
+
 def _collect_tickets(
     body: str,
     priority: str,
@@ -430,7 +436,9 @@ def _collect_tickets(
 ) -> None:
     last = None
     for block in re.split(r"^(?=### )", body, flags=re.M):
-        if heading := tracker.HEADING.match(block):
+        if SAMPLE_TICKET.match(block):
+            last = None
+        elif heading := tracker.HEADING.match(block):
             last = int(heading[2])
             if last in tickets:
                 raise KilnError(f"T-{last}: two tickets under that number, split by hand first.")

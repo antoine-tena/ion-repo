@@ -3,16 +3,12 @@
 A candidate every two days, about 4 of its 7 session-hours planned, the rest margin. The launch of
 11 November 2026 is cancelled and has no new date (antoine, 30 October 2026: a few more months of
 work on his machine first), so no release below carries a date. Every open ticket has its release and is listed under it, the
-1,070 [kiln score ideas](../kiln-score-the-thesis.md) included: each became a box of a ticket (ion-repo#T-186 to
-ion-repo#T-319, or the existing ticket it extended) in the release it was planned in (antoine, 25 October
+1,070 [kiln score ideas](../kiln-score-the-thesis.md) included: each became a box of a ticket (a ticket of its own, or the existing ticket
+it extended; those of the grid moved to ion-score on 13 December 2026, [moved.md](../moved.md)) in the release it was planned in (antoine, 25 October
 2026: everything a ticket, in one format, in its place). A milestone takes its minor in the release
-that reaches it, so the work leading to it carries the minor before: every common stack is v0.7.x,
-and v0.8.0 is the release where the last one is scored. Each stack gets two releases, about what
-Django and Nuxt each took once the engine is set aside, and its pack holds the rules of its most
-used frameworks as well as its language's (framework coverage review of 26 October 2026: Spring
-Boot, ASP.NET Core, Laravel, Rails; the Node back ends a release of their own). The stacks come in
-the order of the 2025 surveys until the corpus measures its own, and games and R have a release each
-(stack coverage review of the same day). The launch's releases (v0.5.0 to v0.5.4) keep their order:
+that reaches it, so the work leading to it carries the minor before: the organisation view of v0.7.0
+ships as v0.6.x. The road to the grid's other milestones (every common stack, any CI) is in
+ion-score's own backlog, with its tickets. The launch's releases (v0.5.0 to v0.5.4) keep their order:
 they are what a launch needs, whenever it comes, and what comes after them is written for after it.
 Once antoine sets a date, they are dated back from it, and he may move other releases ahead of them. The public view of this plan is
 [`ROADMAP.md`](../../../ROADMAP.md), drawn from these files by `scripts/roadmap.py`.

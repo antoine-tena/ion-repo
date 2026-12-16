@@ -13,4 +13,4 @@ annski takes payments with Stripe or HelloAsso, chosen by `PAYMENT_PROVIDER`
   `annski/backend/core/outbox/stripe_handlers.py`, refunds in
   `annski/backend/core/outbox/refunds.py` and `helloasso_refunds.py`.
 - [ ] An optional module of the template (`ion repo set payments=…`), off by default.
-  Score side: ion-repo#T-277.
+  Score side: ion-score#T-84.

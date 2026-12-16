@@ -12,8 +12,10 @@ against the machine's `.env`, which may lack what the CI gives, nor a test datab
 session shares. Without such a job, they get the databases of the compose file.
 """
 
+import datetime
 import os
 import subprocess
+import time
 from pathlib import Path
 
 import yaml
@@ -27,6 +29,7 @@ from ion_repo.ci.services import remove_orphan_containers, running_services
 from ion_repo.ci.workflow import CI_WORKFLOW, load_jobs
 from ion_repo.dev.backing import start_backing_services
 from ion_repo.dev.processes import PACKAGE_FILE, package_scripts, through_lock_manager
+from ion_repo.doctor import Level, rulesets_findings
 from ion_repo.install import (
     ensure_env_file,
     moved_from,
@@ -34,7 +37,10 @@ from ion_repo.install import (
     pnpm_install_command,
     sync_command,
 )
+from ion_repo.ledger import Run, append_run, flaky_tests, run_teeing, seconds_shown, slowest_tests
+from ion_repo.quarantine import quarantine_problems
 from ion_repo.shell import KilnError, run, run_status, step
+from ion_repo.sites import affected_sites, site_command
 from ion_repo.stack import Command, Stack, load_stack
 
 
@@ -56,18 +62,46 @@ def run_checks(root: Path, with_tests: bool = False, changed: list[str] | None =
         if moved_from(root / directory / ".venv") is not None:
             step(f"{directory}: venv moved, packages reinstalled")
             run(sync_command(root / directory / ".venv"), root / directory)
+    run_log = Run()
     for command in _check_commands(root, stack, with_tests, changed):
         step(f"Check: {command.label}")
-        if _run_check(root, command) != 0:
+        started = time.monotonic()
+        outputs: list[str] = []
+        if _run_check(root, command, outputs if with_tests else None) != 0:
             failed_checks.append(command.label)
+        elapsed = time.monotonic() - started
+        ui.note(f"{command.label}: {seconds_shown(elapsed)}")
+        run_log.stages.append((command.label, elapsed))
+        if outputs:
+            run_log.slowest = slowest_tests("".join(outputs))
+            run_log.flaky = flaky_tests("".join(outputs))
+    _print_stage_times(run_log)
+    if with_tests and changed is None:
+        _write_ledger(root, run_log)
     return failed_checks
 
 
-def _run_check(root: Path, command: Command) -> int:
+def _print_stage_times(run_log: Run) -> None:
+    if len(run_log.stages) > 1:
+        total = sum(seconds for _, seconds in run_log.stages)
+        ui.note(f"Stages: {seconds_shown(total)} in all")
+
+
+def _write_ledger(root: Path, run_log: Run) -> None:
+    """A full run (`--all`, a release branch) is recorded in the repo's test ledger, if any."""
+    branch = subprocess.run(
+        ["git", "branch", "--show-current"], cwd=root, capture_output=True, text=True, check=False
+    ).stdout.strip()
+    if append_run(root, run_log, branch or "detached", datetime.datetime.now(datetime.UTC).date()):
+        ui.note("Run appended to the test ledger")
+
+
+def _run_check(root: Path, command: Command, outputs: list[str] | None = None) -> int:
+    """Runs one check; `outputs` collects a test suite's output for the ledger."""
     is_tests = command.label == f"{command.directory} pytest"
     plan = _ci_django_job(root, command.directory) if is_tests else None
     if plan is None or plan.services is None:
-        return run_status(list(command.argv), root / command.directory)
+        return _execute(command, root / command.directory, None, outputs if is_tests else None)
     images = ", ".join(image for image in (plan.services.postgres, plan.services.redis) if image)
     ui.note(f"as the CI job {plan.job.name}: {images}, its variables")
     # Those of an ion repo check or ion repo ci killed before its cleanup (closed window, SIGKILL).
@@ -76,10 +110,20 @@ def _run_check(root: Path, command: Command) -> int:
     try:
         with running_services(plan.services, f"ion-repo-check-{os.getpid()}") as urls:
             env = base_env({**plan.env, **urls})
-            return run_status(list(command.argv), root / command.directory, env)
+            return _execute(command, root / command.directory, env, outputs if is_tests else None)
     except KilnError as error:
         print(error)
         return 1
+
+
+def _execute(
+    command: Command, cwd: Path, env: dict[str, str] | None, outputs: list[str] | None
+) -> int:
+    if outputs is None:
+        return run_status(list(command.argv), cwd, env)
+    code, output = run_teeing(list(command.argv), cwd, env)
+    outputs.append(output)
+    return code
 
 
 def _needs_compose_databases(root: Path) -> bool:
@@ -116,6 +160,8 @@ def _check_commands(
     typed_directory = types.get("directory", stack.backend_dir) if isinstance(types, dict) else None
     commands: list[Command] = []
     for command in stack.check_commands(with_tests):
+        if command.label == "charter" and stack.is_fleet:
+            commands += _site_commands(root, changed)
         if command.label == "charter":
             if charter_config.charter_path(root) is None:
                 ui.note("charter: no charter.toml, check skipped")
@@ -139,6 +185,12 @@ def _check_commands(
             continue
         commands.append(through_lock_manager(root, command))
     return commands
+
+
+def _site_commands(root: Path, changed: list[str] | None) -> list[Command]:
+    slugs = affected_sites(root, changed)
+    ui.note(f"sites: {', '.join(slugs) or 'none to check'}")
+    return [site_command(slug) for slug in slugs]
 
 
 def _scoped_tests(root: Path, command: Command, changed: list[str]) -> Command | None:
@@ -224,6 +276,13 @@ def _is_release_branch(root: Path) -> bool:
     return completed.stdout.startswith(RELEASE_BRANCH_PREFIXES)
 
 
+def _relay_rulesets(root: Path) -> None:
+    """A release names a repo without its branch rulesets once; never a failure."""
+    for finding in rulesets_findings(root):
+        if finding.level is Level.WARN:
+            ui.note(f"{finding.label}: {finding.detail} ({finding.fix})")
+
+
 def check_project(root: Path, with_tests: bool = False, is_all: bool = False) -> None:
     """Runs each check, then fails listing those that failed; the tests get their databases.
     Only what the branch changed, unless `is_all` or on a release branch."""
@@ -237,6 +296,12 @@ def check_project(root: Path, with_tests: bool = False, is_all: bool = False) ->
     if with_tests and _needs_compose_databases(root):
         start_backing_services(root)
     failed_checks = run_checks(root, with_tests, changed)
+    if expired := quarantine_problems(root, datetime.datetime.now(datetime.UTC).date()):
+        for line in expired:
+            ui.note(line)
+        failed_checks.append("quarantine")
+    if is_all or _is_release_branch(root):
+        _relay_rulesets(root)
     if failed_checks:
         raise KilnError(f"failed checks: {', '.join(failed_checks)}")
     ui.success("All checks pass.")

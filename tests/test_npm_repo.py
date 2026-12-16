@@ -98,7 +98,7 @@ def test_publish_on_a_repo_already_on_github_makes_develop_and_protects_it(
     "url", ["git@github.com:someone/cinematch.git", "https://github.com/someone/cinematch"]
 )
 def test_a_github_origin_names_its_repository(url: str) -> None:
-    found = new.GITHUB_REPOSITORY.search(url)
+    found = github.GITHUB_REPOSITORY.search(url)
     assert found is not None
     assert found["repository"] == "someone/cinematch"
 
@@ -126,8 +126,27 @@ def test_an_npm_repo_updates_its_dependencies_with_npm(
     update_dependencies(root, stack, allow_major=False)
 
     assert calls.read_text().splitlines() == [
+        "npm install --package-lock-only",
         "npm ci",
         "npm outdated --json",
         "npm install --save-dev vite@8.4.0",
         "npm install",
+    ]
+
+
+def test_a_pnpm_lock_follows_package_json_before_the_frozen_install(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The template raised eslint: the frozen install stopped on ERR_PNPM_OUTDATED_LOCKFILE.
+    calls = _fake_bin(tmp_path, monkeypatch, pnpm=LOGGER)
+    root = tmp_path / "desk"
+    root.mkdir()
+    (root / "pnpm-lock.yaml").write_text("")
+    stack = Stack("none", "vite-react", has_podman=False, frontend_dir=ROOT_DIR)
+
+    update_dependencies(root, stack, allow_major=False)
+
+    assert calls.read_text().splitlines()[:2] == [
+        "pnpm install --lockfile-only",
+        "pnpm install --frozen-lockfile",
     ]

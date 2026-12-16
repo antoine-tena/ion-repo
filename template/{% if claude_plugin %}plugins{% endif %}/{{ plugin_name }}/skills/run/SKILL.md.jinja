@@ -1,3 +1,4 @@
+{%- if backend == 'cli' -%}
 ---
 name: run
 description: Run the `{{ name }}` command for the user ({{ description | replace('"', "'") | trim('.') }}). Use when the user asks for what {{ name }} does, or names it.
@@ -12,3 +13,14 @@ tool's real skills, one folder per verb (`skills/<verb>/SKILL.md`, `name` = the 
 2. Run `{{ name }} $ARGUMENTS`; when the arguments are unclear, read `{{ name }} --help` first
    rather than guessing an option.
 3. Report what the command printed, and its exit code when it is not 0, without hiding an error.
+{%- else -%}
+---
+name: run
+description: Example skill of the {{ plugin_name }} plugin ({{ description | replace('"', "'") | trim('.') }}). Use when the user names {{ plugin_name }}.
+---
+
+<!-- First skill of the plugin: replace it with the real ones, one folder per verb
+(`skills/<verb>/SKILL.md`, `name` = the folder); their text assets sit beside them. -->
+
+1. Tell the user this is the starting skill of the `{{ plugin_name }}` plugin, still to be written.
+{%- endif %}

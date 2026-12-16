@@ -17,6 +17,13 @@ def test_a_slug_keeps_the_words_that_say_the_subject() -> None:
     assert slug("···") == ""
 
 
+def test_a_slug_spells_out_ligatures_and_eszett() -> None:
+    assert slug("Le cœur lit les tickets") == "coeur-lit-tickets"
+    assert slug("Æsthétique") == "aesthetique"
+    assert slug("Straße") == "strasse"
+    assert slug("ŒUVRE") == "oeuvre"
+
+
 def test_a_title_with_no_word_keeps_the_bare_name() -> None:
     assert file_name("acme", 7, "Do it") == "acme-T-07-do-it.md"
     assert file_name("acme", 7, "!!") == "acme-T-07.md"

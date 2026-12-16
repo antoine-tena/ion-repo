@@ -2,7 +2,7 @@
 {% if fr -%}
 # Le plugin Claude Code `{{ plugin_name }}`
 
-Ce que Claude Code sait faire avec la commande `{{ name }}` : `/{{ plugin_name }}:…`.
+Ce que Claude Code sait faire avec {{ 'la commande' if backend == 'cli' else 'le plugin de' }} `{{ name }}` : `/{{ plugin_name }}:…`.
 
 - `.claude-plugin/plugin.json` : son nom et sa description, sans `version` exprès (Claude Code
   suit alors les commits) ; le catalogue qui le publie est `.claude-plugin/marketplace.json`, à
@@ -17,7 +17,7 @@ Ailleurs : `claude plugin marketplace add {{ owner or '<compte>' }}/{{ name }}`,
 {%- else -%}
 # The `{{ plugin_name }}` Claude Code plugin
 
-What Claude Code can do with the `{{ name }}` command: `/{{ plugin_name }}:…`.
+What Claude Code can do with {% if backend == 'cli' %}the `{{ name }}` command{% else %}`{{ name }}`{% endif %}: `/{{ plugin_name }}:…`.
 
 - `.claude-plugin/plugin.json`: its name and description, without a `version` on purpose (Claude
   Code then follows the commits); the catalog that publishes it is

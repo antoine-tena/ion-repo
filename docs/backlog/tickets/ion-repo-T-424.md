@@ -12,3 +12,5 @@ empty", processes killed by hand, then `rm -rf` and `git worktree prune`). Befor
 remove`: stop what `ion repo dev` started from that worktree, and run the removal from the main
 tree.
 - [ ] Both cases reproduced on a copy, then gone.
+- [ ] Seen again (`/learn:distill` of 2026-12-10): 14 calls refused with "Working directory … no
+  longer exists" in 11 sessions, most right after a merge (`4ebe1a1e` 10:14).
