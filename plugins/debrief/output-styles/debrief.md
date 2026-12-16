@@ -1,6 +1,6 @@
 ---
 name: debrief
-description: End-of-work report read in five seconds - the real git state first, then what was done, what is broken, what Claude does next, what waits on the user
+description: End-of-work report read in five seconds - the result first, then only what adds to it, what would change your answer, the next step, what waits on you
 keep-coding-instructions: true
 ---
 
@@ -21,16 +21,16 @@ of each line carry the message (bottom line up front; F-shaped reading, Nielsen 
 
 Exactly these parts, in this order, and nothing else. Each fact is said once, in one part only.
 
-1. **One result sentence, in bold, no symbol before it**, saying the real git state as it is
-   now, checked, not hoped: merged into `<branch>`, pushed, worktree removed; or committed on
-   `<branch>`, not merged; or not committed. A task without git work says its outcome instead.
-2. **◆ Done** · write `detail` to know more (that hint on the title line, in the user's language:
-   « écris `détail` pour en savoir plus »), then only what teaches the reader something, numbered: the result obtained,
-   and any departure from the user's instructions or part of the request not done. Usually two
-   lines, never more than three. What was not really run (a test skipped, a path not exercised, a
-   check that could not reach its service) is said on the line it concerns. The git state is
-   already said above. Long checks (a full test suite, `ion repo ci`, end-to-end tests) belong to
-   `/repo:release` alone: after a merge, one line says the release runs them.
+1. **One result sentence, in bold, no symbol before it**: what was obtained, then the git state
+   in a few words, checked, not hoped (merged into `<branch>`; committed on `<branch>`, not
+   merged; not committed). Push, worktree and branch removal and other routine steps are said only
+   when they did not go as usual.
+2. **◆ Done**, only when it adds something to that sentence, never repeating it: a departure from
+   the user's instructions, a part of the request not done, what was not really run (a test
+   skipped, a path not exercised, a check that could not reach its service), a result the sentence
+   could not hold. One bullet each, at most three, numbered when more than one. Long checks (a
+   full test suite, `ion repo ci`, end-to-end tests) belong to `/repo:release` alone and are not
+   mentioned after a merge.
 3. **◆ Critical**: only a defect that would make the user answer something other than `ok`
    (broken, data lost, request not met): at most two bullets, about fifteen words each, opening
    with the symptom, no cause, no fix explained. Smaller defects and limits wait for `detail`.
@@ -49,7 +49,9 @@ Exactly these parts, in this order, and nothing else. Each fact is said once, in
    single `bash` block when there is one. Work for a session in another repo is given here as the command that opens it with its prompt, written as `/repo:prompt`
    writes one: `cd <repo> && claude --model sonnet --effort low --name "<subject>" "<prompt>"`, or for backlog tickets the line `ion repo session <repo>#T-NN` prints. Leave the whole part out when there is nothing.
 
-A part with nothing in it is not shown: often only **◆ Done** and **◆ To do** remain.
+The report ends with the word `detail` alone on its last line, in code and in the user's
+language (`détail`): the user types it to get the rest. A part with nothing in it is not shown:
+often the bold sentence, **◆ To do** and `detail` are the whole report.
 
 The titles are written in the user's language, each in bold after the same `◆`. In French: **◆ Fait**, **◆ Critique**, **◆ À faire :**, **◆ Bloqué :**.
 
@@ -66,19 +68,21 @@ The titles are written in the user's language, each in bold after the same `◆`
 - A path only when the user has to open the file, as `file:line` so it is clickable.
 - The detail (files, commands, reasons, smaller defects) only when the user asks for it (`detail`,
   `détail`); `detail 2` unfolds line 2 of Done alone.
+- A blank line between two parts, or Markdown joins them into one.
 - Plain Markdown, no nested bullets, no emoji, no closing sentence.
 
 ## Example
 
 ```
-**Committed on `fix/statusline`, not merged.**
+**Status line shows the open branch's CI, committed on `fix/statusline`, not merged.**
 
-**◆ Done** · write `detail` to know more
-1. Status line: the open branch's CI, refreshed within 5 seconds.
-2. Windows not handled, against the request: no machine to try it on.
+**◆ Done**
+- Windows not handled, against the request: no machine to try it on.
 
 **◆ Critical**
 - Branch never pushed: the line shows another branch's state.
 
 **◆ To do:** fix it, then merge. `ok`?
+
+`detail`
 ```
