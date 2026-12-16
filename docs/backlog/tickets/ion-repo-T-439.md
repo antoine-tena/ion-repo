@@ -1,7 +1,7 @@
 # ion-repo#T-439 · See and merge several worktrees at once
 - **Type**: improvement
 - **Priority**: 🟡 normal
-- **Status**: todo
+- **Status**: in progress — branch feat/t439-several-worktrees, since 2026-12-16
 - **Opened**: 2026-11-09
 - **Effort**: S · **Owner**: — · **Due**: —
 - **Release**: v0.5.14
