@@ -48,7 +48,7 @@ ion repo dev
 {% if backend == 'cli' and not front_url -%}
 Puis lancer l'outil : `cd {{ bd }} && uv run {{ name }} --help`, ou l'installer sur le poste par
 `uv tool install --editable {{ bd }}`.
-{%- if pypi_name | default('') %} Sans le dépôt, dès sa première publication sur PyPI :
+{%- if pypi_name | default('') and pypi_publish | default(false) %} Sans le dépôt, dès sa première publication sur PyPI :
 `uv tool install {{ pypi_name }}`.
 {%- endif %}
 {%- elif backend == 'java' and not front_url -%}
@@ -233,7 +233,7 @@ ion repo dev
 {% if backend == 'cli' and not front_url -%}
 Then run the tool: `cd {{ bd }} && uv run {{ name }} --help`, or install it on the machine with
 `uv tool install --editable {{ bd }}`.
-{%- if pypi_name | default('') %} Without the repo, from its first release on PyPI:
+{%- if pypi_name | default('') and pypi_publish | default(false) %} Without the repo, from its first release on PyPI:
 `uv tool install {{ pypi_name }}`.
 {%- endif %}
 {%- elif backend == 'java' and not front_url -%}

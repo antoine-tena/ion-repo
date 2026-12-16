@@ -574,7 +574,9 @@ def test_a_repo_without_license_ships_none(tmp_path: Path) -> None:
 
 
 def test_tool_project_can_be_published_on_pypi(tmp_path: Path) -> None:
-    project_dir = generate(tmp_path / "demo", project_type="cli", pypi_name="keramos-demo")
+    project_dir = generate(
+        tmp_path / "demo", project_type="cli", pypi_name="keramos-demo", pypi_publish=True
+    )
 
     pyproject = tomllib.loads((project_dir / "backend/pyproject.toml").read_text())
     assert pyproject["project"]["name"] == "keramos-demo"
@@ -612,6 +614,16 @@ def test_tool_project_is_not_published_by_default(tmp_path: Path) -> None:
     pyproject = tomllib.loads((project_dir / "backend/pyproject.toml").read_text())
     assert pyproject["project"]["name"] == "demo"
     assert 'DISTRIBUTION = "demo"' in (project_dir / "backend/demo/cli.py").read_text()
+
+
+def test_tool_with_pypi_name_is_not_published_without_pypi_publish(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo", project_type="cli", pypi_name="keramos-demo")
+
+    assert not (project_dir / ".github/workflows/pypi.yml").exists()
+    pyproject = tomllib.loads((project_dir / "backend/pyproject.toml").read_text())
+    assert pyproject["project"]["name"] == "keramos-demo"
+    assert 'DISTRIBUTION = "keramos-demo"' in (project_dir / "backend/demo/cli.py").read_text()
+    assert "`uv tool install keramos-demo`" not in (project_dir / "README.md").read_text()
 
 
 def test_tool_project_ships_no_plugin_by_default(tmp_path: Path) -> None:
@@ -782,7 +794,7 @@ def test_a_released_tool_published_on_pypi_scores_100_on_kiln_grid(
     tmp_path: Path, released: tuple[Path, str]
 ) -> None:
     project_dir = generate_released(
-        released, tmp_path / "demo", project_type="cli", pypi_name="keramos-demo"
+        released, tmp_path / "demo", project_type="cli", pypi_name="keramos-demo", pypi_publish=True
     )
 
     report = score.score_repo(project_dir)
