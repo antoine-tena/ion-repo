@@ -47,8 +47,26 @@ COMMIT_ATTEMPTS = 2
 # What each repo's update wrote, one log per repo and per run: the terminal gets one line each.
 LOGS_DIR = Path.home() / ".cache" / "ion-repo" / "update-all"
 # Outcomes with nothing left to do by hand.
-DONE_OUTCOMES = ("merged into ", "already up to date", "rehearsal: ", "frozen")
+DONE_OUTCOMES = (
+    "merged into ",
+    "ready to merge into ",
+    "already up to date",
+    "rehearsal: ",
+    "frozen",
+)
 FROZEN_OUTCOME = "frozen (ion repo set frozen_repos): left as it is"
+
+
+@dataclass(frozen=True)
+class PreparedRepo:
+    """One repo prepared on its update branch before merging."""
+
+    root: Path
+    worktree: Path
+    branch: str
+    integration: str
+    outcome: str
+    is_clean: bool
 
 
 # A repo with this file at its root stays out of the commands over all repos: a witness that must
@@ -196,15 +214,34 @@ def _waiver_count(waivers: Waivers) -> str:
 
 
 def update_all(
-    code_dir: Path, *, allow_major: bool, rehearse: bool = False, verbose: bool = False
+    code_dir: Path,
+    *,
+    allow_major: bool,
+    rehearse: bool = False,
+    prepare: bool = False,
+    assume_yes: bool = False,
+    verbose: bool = False,
+    ask: Callable[[str], str] | None = None,
 ) -> None:
     """Every repo updated and merged; with `rehearse`, each update played on a clone, nothing
-    touched (before a promotion or an `update --all`). One line per repo, its output in a log;
-    `verbose`: everything shown as it runs."""
+    touched (before a promotion or an `update --all`). With `prepare`, every repo is prepared on
+    its branch first, reported, and only clean ones are merged on a yes. One line per repo, its
+    output in a log; `verbose`: everything shown as it runs."""
     require_tools("git", "uv")
     # Generated repos replay the template; adopted ones only move ion-repo's workflows' tag.
     roots = [repo.root for repo in find_repos(code_dir)] + find_adopted(code_dir)
     frozen = {code_dir / repo for repo in load_config().frozen_repos}
+    if prepare:
+        _prepare_and_merge_all(
+            code_dir,
+            roots,
+            frozen,
+            allow_major=allow_major,
+            assume_yes=assume_yes,
+            verbose=verbose,
+            ask=ask,
+        )
+        return
 
     def work(root: Path) -> str:
         if root in frozen:
@@ -213,30 +250,136 @@ def update_all(
             return rehearse_one(root, allow_major=allow_major)
         return update_one(root, allow_major=allow_major)
 
-    if verbose:
-        results = [(root, work(root)) for root in roots]
-        step("Summary")
-        for root, outcome in results:
-            print(f"{root.relative_to(code_dir)!s:<30} {outcome}")
-        return
     started = time.monotonic()
-    logs = LOGS_DIR / datetime.datetime.now().astimezone().strftime("%Y-%m-%d-%H%M%S")
-    logs.mkdir(parents=True, exist_ok=True)
-    ui.note(f"\none line per repo, its full output in {logs} (--verbose: shown here)\n")
-    width = max((len(str(root.relative_to(code_dir))) for root in roots), default=0)
-    left = 0
-    for root in roots:
-        name = str(root.relative_to(code_dir))
-        log = logs / f"{name.replace('/', '-')}.log"
-        outcome = run_logged(f"{name:<{width}}", log, functools.partial(work, root))
-        if not outcome.startswith(DONE_OUTCOMES):
-            left += 1
-            print(ui.paint(f"    log: {log}", ui.STONE_DARK), flush=True)
+    _, _, left = _run_fleet(code_dir, roots, work, verbose=verbose)
+    if verbose:
+        return
     total = ui.format_duration(time.monotonic() - started)
     if left:
         ui.note(f"\n{left} of {len(roots)} repos to finish by hand ({total}): each log says why")
     else:
         ui.success(f"{len(roots)} repos updated in {total}")
+
+
+def _run_fleet(
+    code_dir: Path,
+    roots: list[Path],
+    work: Callable[[Path], str],
+    *,
+    verbose: bool,
+    logs: Path | None = None,
+    suffix: str = "",
+) -> tuple[Path | None, int, int]:
+    """Runs `work` across `roots` (either verbosely or one logged line per repo). Returns
+    `(logs_dir, label_width, unfinished_count)`."""
+    width = max((len(str(root.relative_to(code_dir))) for root in roots), default=0)
+    if verbose:
+        results = [(root, work(root)) for root in roots]
+        step("Summary")
+        for root, outcome in results:
+            print(f"{root.relative_to(code_dir)!s:<30} {outcome}")
+        left = sum(1 for _, outcome in results if not outcome.startswith(DONE_OUTCOMES))
+        return None, width, left
+    if logs is None:
+        logs = LOGS_DIR / datetime.datetime.now().astimezone().strftime("%Y-%m-%d-%H%M%S")
+        logs.mkdir(parents=True, exist_ok=True)
+        ui.note(f"\none line per repo, its full output in {logs} (--verbose: shown here)\n")
+    left = 0
+    for root in roots:
+        name = str(root.relative_to(code_dir))
+        log = logs / f"{name.replace('/', '-')}{suffix}.log"
+        outcome = run_logged(f"{name:<{width}}", log, functools.partial(work, root))
+        if not outcome.startswith(DONE_OUTCOMES):
+            left += 1
+            print(ui.paint(f"    log: {log}", ui.STONE_DARK), flush=True)
+    return logs, width, left
+
+
+def _prepare_and_merge_all(
+    code_dir: Path,
+    roots: list[Path],
+    frozen: set[Path],
+    *,
+    allow_major: bool,
+    assume_yes: bool,
+    verbose: bool,
+    ask: Callable[[str], str] | None,
+) -> None:
+    clean: list[PreparedRepo] = []
+
+    def work(root: Path) -> str:
+        if root in frozen:
+            return FROZEN_OUTCOME
+        prepared = prepare_one(root, allow_major=allow_major)
+        if prepared.is_clean:
+            clean.append(prepared)
+        return prepared.outcome
+
+    started = time.monotonic()
+    logs, width, left = _run_fleet(code_dir, roots, work, verbose=verbose)
+    total = ui.format_duration(time.monotonic() - started)
+    if not clean:
+        if left:
+            ui.note(
+                f"\n{left} of {len(roots)} repos to finish by hand ({total}): each log says why"
+            )
+        else:
+            ui.success(f"{len(roots)} repos checked in {total}: nothing to merge")
+        return
+    ready_names = ", ".join(str(p.root.relative_to(code_dir)) for p in clean)
+    ui.note(f"\n{len(clean)} clean repos ready to merge: {ready_names}")
+    if left:
+        ui.note(f"{left} of {len(roots)} repos left on their branch (conflicts or failed checks)")
+    if not _confirm_merge(len(clean), assume_yes=assume_yes, ask=ask):
+        return
+    merge_left = _merge_clean_repos(code_dir, clean, logs=logs, width=width, verbose=verbose)
+    merged = len(clean) - merge_left
+    if left or merge_left:
+        ui.note(f"\n{merged} merged, {left + merge_left} of {len(roots)} repos to finish by hand")
+    else:
+        ui.success(f"{merged} repos merged ({len(roots)} checked)")
+
+
+def _confirm_merge(count: int, *, assume_yes: bool, ask: Callable[[str], str] | None) -> bool:
+    if assume_yes:
+        return True
+    if ask is None:
+        ui.note(
+            "Not merged, nobody to ask: clean repos stay on their branch "
+            "(re-run with --yes, or answer yes at a terminal)."
+        )
+        return False
+    try:
+        answer = ask(f"Merge {count} clean repos? [y/N] ").strip().lower()
+    except (EOFError, KeyboardInterrupt):
+        answer = ""
+        print()
+    if answer not in ("y", "yes", "o", "oui"):
+        ui.note("Nothing merged: prepared branches and worktrees are kept.")
+        return False
+    return True
+
+
+def _merge_clean_repos(
+    code_dir: Path,
+    clean: list[PreparedRepo],
+    *,
+    logs: Path | None,
+    width: int,
+    verbose: bool,
+) -> int:
+    by_root = {prepared.root: prepared for prepared in clean}
+    if not verbose:
+        print()
+    _, _, merge_left = _run_fleet(
+        code_dir,
+        [prepared.root for prepared in clean],
+        lambda root: _merge_prepared(by_root[root]),
+        verbose=verbose,
+        logs=logs,
+        suffix="-merge",
+    )
+    return merge_left
 
 
 def run_logged(label: str, log: Path, work: Callable[[], str]) -> str:
@@ -273,10 +416,12 @@ def rehearse_one(root: Path, *, allow_major: bool) -> str:
     return f"rehearsal: {outcome.summary}"
 
 
-def update_one(root: Path, *, allow_major: bool) -> str:
-    """Updates a repo in a worktree then merges it straight into the integration branch
-    ([NO-COMMIT-ON-MAIN]); on failed checks, the branch is pushed without merging. Returns the
-    outcome in one line."""
+def prepare_one(root: Path, *, allow_major: bool) -> PreparedRepo:
+    """Prepares a repo on its update branch and checks it, without merging."""
+    return _prepare_one(root, allow_major=allow_major, push_on_failed_checks=False)
+
+
+def _prepare_one(root: Path, *, allow_major: bool, push_on_failed_checks: bool) -> PreparedRepo:
     step(f"Repo {root.name}")
     integration = integration_branch(root)
     branch = f"{UPDATE_BRANCH_PREFIX}-{datetime.date.today().isoformat()}"
@@ -288,29 +433,64 @@ def update_one(root: Path, *, allow_major: bool) -> str:
         # conflicted files (pnpm-workspace.yaml), and a repo with nothing to take has no branch.
         conflicted = conflicted_files(worktree)
         if conflicted:
-            return f"conflicts to resolve ({', '.join(conflicted)}) in {worktree}"
+            outcome = f"conflicts to resolve ({', '.join(conflicted)}) in {worktree}"
+            return PreparedRepo(root, worktree, branch, integration, outcome, False)
         if not capture(["git", "status", "--porcelain"], worktree):
             _remove_worktree(root, worktree, branch=branch)
-            return "already up to date"
+            return PreparedRepo(root, worktree, branch, integration, "already up to date", False)
         failed_checks = run_checks(worktree)
         commit_in_batches(worktree)
         if failed_checks:
-            run(["git", "push", "-q", "-u", "origin", branch], worktree)
-            return (
-                f"failed checks ({', '.join(failed_checks)}): branch {branch} pushed, "
-                f"not merged, worktree {worktree}"
-            )
-        _merge_into_integration(worktree, branch, integration)
+            if push_on_failed_checks:
+                run(["git", "push", "-q", "-u", "origin", branch], worktree)
+                outcome = (
+                    f"failed checks ({', '.join(failed_checks)}): branch {branch} pushed, "
+                    f"not merged, worktree {worktree}"
+                )
+            else:
+                outcome = (
+                    f"failed checks ({', '.join(failed_checks)}): branch {branch}, "
+                    f"worktree {worktree}"
+                )
+            return PreparedRepo(root, worktree, branch, integration, outcome, False)
     except KilnError as error:
         try:
             cleared = _clear_stale_worktree(root, worktree, branch, integration)
         except KilnError:
             cleared = False
-        if cleared:
-            return f"failed: {error}"
-        return f"failed: {error} (worktree left in {worktree})"
-    _remove_worktree(root, worktree, branch=branch)
-    return f"merged into {integration}"
+        outcome = (
+            f"failed: {error}" if cleared else f"failed: {error} (worktree left in {worktree})"
+        )
+        return PreparedRepo(root, worktree, branch, integration, outcome, False)
+    return PreparedRepo(
+        root,
+        worktree,
+        branch,
+        integration,
+        f"ready to merge into {integration} (branch {branch})",
+        True,
+    )
+
+
+def _merge_prepared(prepared: PreparedRepo) -> str:
+    """Merges a clean prepared repo into its integration branch and removes its worktree."""
+    step(f"Merge {prepared.root.name} into {prepared.integration}")
+    try:
+        _merge_into_integration(prepared.worktree, prepared.branch, prepared.integration)
+    except KilnError as error:
+        return f"failed: {error} (worktree left in {prepared.worktree})"
+    _remove_worktree(prepared.root, prepared.worktree, branch=prepared.branch)
+    return f"merged into {prepared.integration}"
+
+
+def update_one(root: Path, *, allow_major: bool) -> str:
+    """Updates a repo in a worktree then merges it straight into the integration branch
+    ([NO-COMMIT-ON-MAIN]); on failed checks, the branch is pushed without merging. Returns the
+    outcome in one line."""
+    prepared = _prepare_one(root, allow_major=allow_major, push_on_failed_checks=True)
+    if not prepared.is_clean:
+        return prepared.outcome
+    return _merge_prepared(prepared)
 
 
 def _update_worktree(worktree: Path, *, allow_major: bool) -> None:

@@ -638,6 +638,16 @@ def _add_update_command(commands: argparse._SubParsersAction[_KilnParser]) -> No
         help="play the update on a throwaway clone first, the repo left untouched",
     )
     update_parser.add_argument(
+        "--prepare",
+        action="store_true",
+        help="with --all: prepare every repo on its branch, report, then merge clean ones on a yes",
+    )
+    update_parser.add_argument(
+        "--yes",
+        action="store_true",
+        help="with --all --prepare: merge clean repos without asking",
+    )
+    update_parser.add_argument(
         "--verbose",
         action="store_true",
         help="with --all: every command's output shown, not one line per repo",
@@ -793,6 +803,10 @@ def dispatch(arguments: argparse.Namespace) -> list[str]:
         )
     elif arguments.command == "version":
         _dispatch_version(arguments, repo_root(Path.cwd()))
+    elif arguments.command == "update" and arguments.prepare and not arguments.all:
+        raise KilnError("--prepare goes with --all")
+    elif arguments.command == "update" and arguments.yes and not (arguments.all and arguments.prepare):
+        raise KilnError("--yes goes with --all --prepare")
     elif arguments.command == "status" or (arguments.command == "update" and arguments.all):
         _dispatch_fleet(arguments)
     elif arguments.command == "install" and (arguments.machine or not _is_in_repo()):
@@ -1036,17 +1050,23 @@ def _dispatch_waive(root: Path, arguments: argparse.Namespace) -> None:
 
 def _dispatch_fleet(arguments: argparse.Namespace) -> None:
     from ion_repo import fleet
+    from ion_repo.dev.menu import is_interactive
 
     code_dir = load_config().code_dir
     fleet.require_code_dir(code_dir)
     if arguments.command == "status":
         fleet.show_status(code_dir)
     else:
+        if arguments.rehearse and arguments.prepare:
+            raise KilnError("--rehearse and --prepare do not go together")
         fleet.update_all(
             code_dir,
             allow_major=arguments.major,
             rehearse=arguments.rehearse,
+            prepare=arguments.prepare,
+            assume_yes=arguments.yes,
             verbose=arguments.verbose,
+            ask=input if is_interactive() else None,
         )
 
 
