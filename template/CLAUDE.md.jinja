@@ -10,7 +10,7 @@ One line per folder: what it holds and its entry point. Behaviour is read in the
 
 {% if backend == 'django' -%}
 - `{{ bp }}config/`: settings (`settings.py`), URLs (`urls.py`), Ninja API (`api.py`),
-  middlewares, health probes (`health.py`), local time to UTC (`timeutils.py`), admin commands (`management/`).
+  middlewares, health probes (`health.py`), Turnstile captcha (`captcha.py`), local time to UTC (`timeutils.py`), admin commands (`management/`).
 - `{{ bp }}<app>/`: one Django app per business domain; `{{ bp }}tests/`: cross-cutting tests.
 - `{{ bp }}privacy/`: export (`export.py`) and erasure (`erase.py`) of a person's data, the register
   of personal fields (`registry.py`, declared in each app's `privacy.py`), their check

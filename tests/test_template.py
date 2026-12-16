@@ -94,6 +94,18 @@ def test_a_django_backend_reports_errors_only_when_a_dsn_is_set(tmp_path: Path) 
     assert (backend / "tests/test_error_reporting.py").is_file()
 
 
+def test_a_django_backend_ships_turnstile_captcha_that_fails_open(tmp_path: Path) -> None:
+    backend = generate(tmp_path / "demo", backend="django", frontend="none") / "backend"
+
+    settings = (backend / "config/settings.py").read_text()
+    assert 'config("TURNSTILE_SECRET_KEY", default="")' in settings
+    assert "TURNSTILE_SECRET_KEY=" in (backend / ".env.example").read_text()
+    captcha = (backend / "config/captcha.py").read_text()
+    assert "def require_captcha(" in captcha
+    assert "captcha.verification_unavailable" in captcha
+    assert (backend / "tests/test_captcha.py").is_file()
+
+
 def test_a_django_backend_ships_the_export_and_erasure_of_personal_data(tmp_path: Path) -> None:
     backend = generate(tmp_path / "demo", backend="django", frontend="none") / "backend"
 
