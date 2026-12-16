@@ -91,6 +91,34 @@ const toNames = (file: string, colors: string, gitName: string): Names => {
   }
 }
 
+// The debrief report in color: the result line, then each part under its sign, inline code and
+// bold apart. A part ends at a blank line.
+const RESULT_COLOR = '#4ade80'
+const PART_COLORS: Record<string, string> = { '·': '#60a5fa', '!': '#f87171', '›': '#c084fc', '×': '#fb923c' }
+const CODE_COLOR = '#22d3ee'
+const PART_TITLE = /^\*\*([·!›×]) /
+const RESULT = /^\*\*[^*].*\*\*$/
+const INLINE = /(`[^`]+`|\*\*.+?\*\*)/
+
+type Line = { text: string; color?: string }
+
+const isReport = (text: string): boolean => text.split('\n').some(line => PART_TITLE.test(line))
+
+// A fenced block stays a string, left to Markdown.
+const reportBlocks = (text: string): (Line[] | string)[] => {
+  let part: string | undefined
+  return text.split(/(^```[\s\S]*?^```$)/m).map(block => {
+    if (block.startsWith('```')) {
+      return block
+    }
+    return block.replace(/^\n|\n$/g, '').split('\n').map(line => {
+      const title = PART_TITLE.exec(line)
+      part = title ? PART_COLORS[title[1] as string] : line.trim() === '' ? undefined : part
+      return { text: line, color: RESULT.test(line) && !title ? RESULT_COLOR : part }
+    })
+  })
+}
+
 const sender = (origin: Origin, from?: { name?: string }): string | null => {
   if (PERSON_KINDS.has(origin.kind)) {
     return null
@@ -184,7 +212,33 @@ export const register: Register = on => {
               <Text dimColor>{time}</Text>
             </Box>
           )}
-          <Markdown text={e.props.text} />
+          {!isReport(e.props.text) ? (
+            <Markdown text={e.props.text} />
+          ) : (
+            reportBlocks(e.props.text).map((block, index) =>
+              typeof block === 'string' ? (
+                <Markdown key={index} text={block} />
+              ) : (
+                <Box key={index} flexDirection="column">
+                  {block.map((line, row) => (
+                    <Text key={row} color={line.color}>
+                      {line.text === ''
+                        ? ' '
+                        : line.text.split(INLINE).map((piece, at) =>
+                            piece.startsWith('`') ? (
+                              <Text key={at} color={CODE_COLOR}>{piece.slice(1, -1)}</Text>
+                            ) : piece.startsWith('**') ? (
+                              <Text key={at} bold>{piece.slice(2, -2)}</Text>
+                            ) : (
+                              piece
+                            ),
+                          )}
+                    </Text>
+                  ))}
+                </Box>
+              ),
+            )
+          )}
         </Box>
       </Box>
     )
