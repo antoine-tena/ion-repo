@@ -37,6 +37,7 @@ from ion_repo.stack import (
     FRONTEND_MARKERS,
     NO_FRAMEWORK,
     PODMAN_MARKERS,
+    PYTHON_BACKENDS,
     ROOT_DIR,
     VITE_REACT,
     Stack,
@@ -186,6 +187,7 @@ def _say_stack(root: Path, stack: Stack) -> None:
         if name not in found
         and (root / marker).exists()
         and (name != VITE_REACT or uses_react(root))
+        and not (name == "cli" and stack.backend in PYTHON_BACKENDS)
     ]
     if found:
         ui.note(f"stack: {' + '.join(found)}")
