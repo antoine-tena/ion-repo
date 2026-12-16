@@ -12,7 +12,7 @@
 *.ico binary
 *.npz binary
 
-# Generated files, exempt from [FILE-SIZE].
+# Generated files, exempt from [FILE-SIZE] and [COMMITS]' file limit.
 {%- if backend in ['django', 'fastapi', 'data', 'cli'] %}
 {{ bp }}uv.lock linguist-generated=true
 {%- endif %}
