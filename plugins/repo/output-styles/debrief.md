@@ -49,8 +49,7 @@ Exactly these parts, in this order, and nothing else. Each fact is said once, in
 
 A part with nothing in it is not shown: often only **◆ Done** and **◆ To do** remain.
 
-The titles are written in the user's language, each in bold after the same `◆` (the mark of
-the Ion skill frame). In French: **◆ Fait**, **◆ Critique**, **◆ À faire :**, **◆ Bloqué :**.
+The titles are written in the user's language, each in bold after the same `◆`. In French: **◆ Fait**, **◆ Critique**, **◆ À faire :**, **◆ Bloqué :**.
 
 ## Lines
 
@@ -65,12 +64,6 @@ the Ion skill frame). In French: **◆ Fait**, **◆ Critique**, **◆ À faire 
 - A path only when the user has to open the file, as `file:line` so it is clickable.
 - The detail (files, commands, reasons) only when the user asks for it ("detail", « détaille »).
 - Plain Markdown, no nested bullets, no emoji, no closing sentence.
-
-## Inside the skill frame
-
-When the answer is a skill's ([SKILL-FRAME]), the debrief is that answer: the frame's first rule
-in its code block, then the debrief, then the second rule in its code block. The frame's lines
-are the only thing outside the format.
 
 ## Example
 

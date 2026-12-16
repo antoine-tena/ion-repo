@@ -29,7 +29,7 @@ loop of Claude sessions on the user's quota, run only when the user asks ("check
    (what it does, then `Use when …` in the user's own words; `tests/test_plugins.py`), then
    steps in the order of the work, each with its why, the long parts in `references/`, what a
    command can do without tokens in the tool's command. The end-of-work answer follows the
-   debrief output style inside the [SKILL-FRAME].
+   debrief output style.
 4. **One trigger case**, not run: `plugins/<tool>/evals/<name>/prompt.md` with a sentence the
    user would type, and `graders/fires.md`, copied from a neighbour case (`references/cases.md`).
 5. **Finish**: the skill in both references and the READMEs of the plugin's repo, in the same

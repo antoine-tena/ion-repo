@@ -87,17 +87,6 @@ ERROR_ORIGIN = (
     "and fix it in ion-repo, never where it showed (`ion repo update` would undo it): in its repo "
     "if on this machine, else /repo:report with the user's agreement."
 )
-# Said at every start too: the answer of an Ion tool's skill stands out in the terminal, between
-# two double lines as wide as the terminal (no corners: Markdown can't close a box's sides), which
-# `ion-repo frame` draws since Claude's Bash can't see the terminal's width.
-SKILL_FRAME = (
-    "Ion [SKILL-FRAME]: frame the final answer of an Ion tool's skill (sell, count, hire, rescue, "
-    "repo, render, score, learn, deal, host, secure, design, media, words, launch, maintain, "
-    "measure, show, any later one, ion-<word>; old names kiln, slake, cone, grog, seal, hearth, "
-    "saggar, glaze, wedge, stylus, raku). Never frame other answers, questions, stops, refusals. "
-    "First run `ion-repo frame <plugin> <skill>`: copy its 2 lines verbatim, each in a code block "
-    "without language, around the ordinary Markdown answer."
-)
 TOOL_KEY = reminders.TOOL_KEY
 LEGACY_PLUGIN_LINK = Path(".claude") / "kiln"
 
@@ -882,7 +871,6 @@ def main() -> None:
         part
         for part in (
             ERROR_ORIGIN,
-            SKILL_FRAME,
             red,
             update_question(steps) if steps else "",
             launch_place(payload),

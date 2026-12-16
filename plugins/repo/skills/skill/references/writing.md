@@ -47,5 +47,5 @@ any skill, whatever the description.
 - English for Claude, the user's language for what the user reads.
 - A step that a command could do without tokens belongs in the tool's command, and the skill
   calls it: a script in `scripts/` is the fallback when no command fits.
-- The end-of-work answer follows the debrief output style inside the [SKILL-FRAME].
+- The end-of-work answer follows the debrief output style.
 - Every skill, command, setting and hook appears in the repo's two references and its READMEs.
