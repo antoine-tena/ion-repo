@@ -1,7 +1,7 @@
 # ion-repo#T-437 · `/repo:release`: a documented path to ship without CI, on the owner's explicit order
 - **Type**: improvement
 - **Priority**: 🟠 important
-- **Status**: todo
+- **Status**: in progress — branch feat/t437-release-without-ci, since 2026-12-16
 - **Opened**: 2026-11-09
 - **Effort**: S · **Owner**: — · **Due**: —
 - **Release**: v0.4.13
