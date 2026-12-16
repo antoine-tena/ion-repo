@@ -1,7 +1,7 @@
 # ion-repo#T-45 · Update reminders at the pace you choose
 - **Type**: improvement
 - **Priority**: 🟡 normal
-- **Status**: todo
+- **Status**: in progress — branch feat/t45-update-reminder-pace, since 2026-12-16
 - **Opened**: 2026-10-16
 - **Effort**: S · **Owner**: @antoine-tena · **Due**: —
 - **Origin**: antoine, 16 October 2026
