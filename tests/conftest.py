@@ -3,7 +3,8 @@ import hashlib
 import json
 import os
 import shutil
-from collections.abc import Iterator
+import subprocess
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -146,3 +147,21 @@ def render_cache(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
         yield
     finally:
         copier.run_copy = real
+
+
+@pytest.fixture(scope="module")
+def ion_render_probe() -> Iterator[Callable[..., dict[str, str]]]:
+    """ion-render's probe, named by ION_RENDER_PROBE (`cargo build --release --example probe` in
+    ion-render): one JSON request per line on its input, one JSON answer per line on its output."""
+    with subprocess.Popen(
+        [os.environ["ION_RENDER_PROBE"]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
+    ) as process:
+        assert process.stdin is not None and process.stdout is not None
+        requests, answers = process.stdin, process.stdout
+
+        def ask(**request: object) -> dict[str, str]:
+            requests.write(json.dumps(request) + "\n")
+            requests.flush()
+            return json.loads(answers.readline())
+
+        yield ask
