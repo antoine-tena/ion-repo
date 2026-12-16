@@ -362,4 +362,4 @@ def check_project(root: Path, with_tests: bool = False, is_all: bool = False) ->
         _relay_rulesets(root)
     if failed_checks:
         raise KilnError(f"failed checks: {', '.join(failed_checks)}")
-    ui.success("All checks pass.")
+    ui.success("All checks pass." if with_tests else "All checks pass (tests not run: --tests).")
