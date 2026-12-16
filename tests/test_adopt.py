@@ -5,9 +5,9 @@ from typing import Any
 import pytest
 import yaml
 
-from kiln import adopt, update
-from kiln.shell import KilnError
-from kiln.stack import detect_stack
+from ion_repo import adopt, update
+from ion_repo.shell import KilnError
+from ion_repo.stack import detect_stack
 
 TEMPLATE_DIR = str(Path(__file__).resolve().parent.parent)
 GIT_IDENTITY = ["-c", "user.name=N", "-c", "user.email=n@example.com", "-c", "commit.gpgsign=false"]
@@ -26,7 +26,7 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(adopt, "run_status", lambda *args, **kwargs: 0)
     monkeypatch.setattr(adopt, "ci_runner_for", lambda root: "local")
     root = tmp_path / "Mon_Outil"
-    subprocess.run(["git", "init", "-q", "-b", "chore/kiln-adopt", str(root)], check=True)
+    subprocess.run(["git", "init", "-q", "-b", "chore/ion-repo-adopt", str(root)], check=True)
     (root / "outil.py").write_text("print('ok')\n")
     (root / "README.md").write_text("# Mon outil\n")
     (root / ".gitignore").write_text("dist/\n")
@@ -40,22 +40,23 @@ def answers(root: Path) -> dict[str, Any]:
 
 
 def test_adoption_lays_what_kiln_new_writes_and_keeps_the_repo_s_files(repo: Path) -> None:
-    adopt.adopt_project(repo, size="flame", template=TEMPLATE_DIR)
+    adopt.adopt_project(repo, size="medium", template=TEMPLATE_DIR)
 
     for laid in (
         "CLAUDE.md",
-        ".claude/rules/kiln/charter.md",
+        ".claude/rules/ion-repo/charter.md",
         ".claude/settings.json",
         ".pre-commit-config.yaml",
         ".github/workflows/ci.yml",
-        "docs/backlog/backlog.md",
+        "docs/backlog/README.md",
+        "docs/backlog/how-to.md",
     ):
         assert (repo / laid).is_file(), laid
-    assert 'size = "flame"' in (repo / "charter.toml").read_text()
+    assert 'size = "medium"' in (repo / "charter.toml").read_text()
     assert (repo / "README.md").read_text() == "# Mon outil\n"
     assert (repo / "outil.py").read_text() == "print('ok')\n"
     gitignore = (repo / ".gitignore").read_text()
-    assert gitignore.startswith("dist/\n") and "\n# kiln\n" in gitignore
+    assert gitignore.startswith("dist/\n") and "\n# ion-repo\n" in gitignore
     assert answers(repo)["kept"] == [".gitignore", "README.md"]
     assert answers(repo)["backend"] == answers(repo)["frontend"] == "none"
     assert not (repo / "backend").exists()
@@ -68,14 +69,14 @@ def test_a_stack_in_its_folders_gets_its_rules_but_its_code_stays_its_own(repo: 
 
     adopt.adopt_project(repo, template=TEMPLATE_DIR)
 
-    assert (repo / ".claude/rules/kiln/nuxt.md").is_file()
+    assert (repo / ".claude/rules/ion-repo/nuxt.md").is_file()
     assert sorted(path.name for path in (repo / "frontend").iterdir()) == ["nuxt.config.ts"]
     assert "frontend" in answers(repo)["kept"]
     assert answers(repo)["frontend"] == "nuxt"
 
 
 def test_a_vite_app_at_the_root_gets_its_stack_there(tmp_path: Path, repo: Path) -> None:
-    # Issue #59: a course's Vite app at the root got the common part only (T-166).
+    # Issue #59: a course's Vite app at the root got the common part only (ion-repo#T-166).
     (repo / "vite.config.ts").write_text("export default {}\n")
     (repo / "package.json").write_text('{"dependencies": {"react": "19"}}')
     commit(repo, "vite")
@@ -87,13 +88,13 @@ def test_a_vite_app_at_the_root_gets_its_stack_there(tmp_path: Path, repo: Path)
     assert (answers(repo)["frontend"], answers(repo)["frontend_dir"]) == ("vite-react", ".")
     assert "frontend" in answers(repo)["kept"]
     assert not (repo / "frontend").exists()
-    assert (repo / ".claude/rules/kiln/vite-react.md").is_file()
+    assert (repo / ".claude/rules/ion-repo/vite-react.md").is_file()
     ci = yaml.safe_load((repo / ".github/workflows/ci.yml").read_text())
     assert ci["jobs"]["frontend"]["with"]["directory"] == "."
     stack = detect_stack(repo)
     assert (stack.frontend, stack.frontend_dir, stack.pnpm_dir) == ("vite-react", ".", ".")
 
-    commit(repo, "adopt kiln")
+    commit(repo, "adopt ion-repo")
     (template / "template/.editorconfig").write_text("root = true\n# newer\n")
     commit(template, "template moves on")
     update.apply_template(repo)
@@ -110,7 +111,7 @@ def test_kiln_update_replays_the_template_and_spares_what_the_repo_keeps(
     template = tmp_path / "kiln"
     subprocess.run(["git", "clone", "-q", "--no-tags", TEMPLATE_DIR, str(template)], check=True)
     adopt.adopt_project(repo, template=str(template))
-    commit(repo, "adopt kiln")
+    commit(repo, "adopt ion-repo")
     (template / "template/.editorconfig").write_text("root = true\n# newer\n")
     (template / "template/README.md.jinja").write_text("# {{ title }}, newer\n")
     commit(template, "template moves on")
@@ -126,10 +127,10 @@ def test_adoption_refuses_kiln_repos_and_dirty_trees(repo: Path) -> None:
     with pytest.raises(KilnError, match="working tree not clean"):
         adopt.check_adoptable(repo)
     (repo / "charte.toml").write_text("")  # adopted before kiln 0.4.0
-    with pytest.raises(KilnError, match="kiln update first moves its names"):
+    with pytest.raises(KilnError, match="ion repo update first moves its names"):
         adopt.check_adoptable(repo)
     (repo / ".copier-answers.yml").write_text("")
-    with pytest.raises(KilnError, match="generated by kiln"):
+    with pytest.raises(KilnError, match="generated by ion-repo"):
         adopt.check_adoptable(repo)
 
 
@@ -143,21 +144,21 @@ def test_on_an_integration_branch_kiln_opens_its_work_branch(repo: Path) -> None
         ).stdout.strip()
 
     subprocess.run(["git", "-C", str(repo), "switch", "-q", "-c", "develop"], check=True)
-    update.leave_protected_branch(repo, "chore/kiln-update")
-    assert current() == "chore/kiln-update"
+    update.leave_protected_branch(repo, "chore/ion-repo-update")
+    assert current() == "chore/ion-repo-update"
 
     subprocess.run(["git", "-C", str(repo), "switch", "-q", "develop"], check=True)
-    update.leave_protected_branch(repo, "chore/kiln-update")
-    assert current().startswith("chore/kiln-update-")
+    update.leave_protected_branch(repo, "chore/ion-repo-update")
+    assert current().startswith("chore/ion-repo-update-")
 
     subprocess.run(["git", "-C", str(repo), "switch", "-q", "develop"], check=True)
     with pytest.raises(KilnError, match="merge or delete them"):
-        update.leave_protected_branch(repo, "chore/kiln-update")
+        update.leave_protected_branch(repo, "chore/ion-repo-update")
 
-    update.leave_protected_branch(repo, "chore/kiln-set")
-    assert current() == "chore/kiln-set"
-    update.leave_protected_branch(repo, "chore/kiln-other")  # already on a work branch
-    assert current() == "chore/kiln-set"
+    update.leave_protected_branch(repo, "chore/ion-repo-set")
+    assert current() == "chore/ion-repo-set"
+    update.leave_protected_branch(repo, "chore/ion-repo-other")  # already on a work branch
+    assert current() == "chore/ion-repo-set"
 
 
 def test_a_repo_adopted_before_is_completed(repo: Path) -> None:
@@ -199,3 +200,16 @@ def test_a_vite_app_is_taken_for_react_only_when_it_depends_on_it(
     (tmp_path / "frontend/package.json").write_text(f'{{"dependencies": {{"{dependency}": "1"}}}}')
 
     assert detect_stack(tmp_path).frontend == frontend
+
+
+def test_the_project_protected_branches_get_a_work_branch_too(repo: Path) -> None:
+    (repo / ".copier-answers.yml").write_text("protected_branches:\n- dev\n- prerelease\n")
+    subprocess.run(["git", "-C", str(repo), "switch", "-q", "-c", "dev"], check=True)
+    update.leave_protected_branch(repo, "chore/ion-repo-update")
+    current = subprocess.run(
+        ["git", "-C", str(repo), "branch", "--show-current"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    assert current == "chore/ion-repo-update"

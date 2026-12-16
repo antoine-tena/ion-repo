@@ -1,17 +1,19 @@
 {%- set bd = backend_dir | default('backend') %}{%- set fd = frontend_dir | default('frontend') %}{%- set bp = '' if bd == '.' else bd ~ '/' %}{%- set fp = '' if fd == '.' else fd ~ '/' %}{%- set bdir = bd ~ '/' %}{%- set fdir = fd ~ '/' -%}
 {#- [DEPENDENCY-UPDATES]: each ecosystem of the project, weekly, after a cooldown
     ([UPDATE-COOLDOWN]: a release a week old has had time to be pulled if it was hijacked). Same
-    shape as `kiln fix` writes it. kiln's own workflows move with `kiln update` only, which
+    shape as `ion repo fix` writes it. ion-repo's own workflows move with `ion repo update` only, which
     converts what changes with them. -#}
 {%- set uv_dirs = ([(('/' ~ bd) | replace('/.', '/'))] if backend in ['django', 'fastapi', 'data', 'cli'] else []) + ([(('/' ~ fd) | replace('/.', '/'))] if frontend in ['streamlit', 'dash'] else []) %}
 {%- set container_dirs = (([(('/' ~ bd) | replace('/.', '/'))] if backend not in ['none', 'cli', 'java'] else []) + ([(('/' ~ fd) | replace('/.', '/'))] if frontend != 'none' else [])) if podman else [] %}
 {%- set ecosystems = [] %}
 {%- if uv_dirs %}{% set _ = ecosystems.append(('uv', uv_dirs)) %}{% endif %}
 {%- if backend == 'java' %}{% set _ = ecosystems.append(('maven', [(('/' ~ bd) | replace('/.', '/'))])) %}{% endif %}
-{%- if frontend in ['nuxt', 'next', 'astro', 'vite-react'] %}{% set _ = ecosystems.append(('npm', [(('/' ~ fd) | replace('/.', '/'))])) %}{% endif %}
+{%- if frontend in ['nuxt', 'next', 'astro', 'vite-react', 'tauri'] %}{% set _ = ecosystems.append(('npm', [(('/' ~ fd) | replace('/.', '/'))])) %}{% endif %}
+{%- if frontend == 'tauri' %}{% set _ = ecosystems.append(('cargo', [(('/' ~ fp ~ 'src-tauri') | replace('/./', '/'))])) %}{% endif %}
 {%- if container_dirs %}{% set _ = ecosystems.append(('docker', container_dirs)) %}{% endif %}
 {%- set _ = ecosystems.append(('github-actions', ['/'])) -%}
 version: 2
+# Security updates only: `open-pull-requests-limit: 0` turns version updates off ([NEW-DEPENDENCY]: upgrades go through `ion repo update`).
 updates:
 {%- for ecosystem, folders in ecosystems %}
   - package-ecosystem: {{ ecosystem }}
@@ -21,10 +23,11 @@ updates:
 {%- endfor %}
     schedule:
       interval: weekly
+    open-pull-requests-limit: 0
     cooldown:
       default-days: 7
 {%- if ecosystem == 'github-actions' %}
     ignore:
-      - dependency-name: "antoine-tena/kiln/*"
+      - dependency-name: "antoine-tena/ion-repo/*"
 {%- endif %}
 {%- endfor %}

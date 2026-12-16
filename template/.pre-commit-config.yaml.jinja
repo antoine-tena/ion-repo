@@ -1,24 +1,29 @@
 {%- set bd = backend_dir | default('backend') %}{%- set fd = frontend_dir | default('frontend') %}{%- set bp = '' if bd == '.' else bd ~ '/' %}{%- set fp = '' if fd == '.' else fd ~ '/' %}{%- set bdir = bd ~ '/' %}{%- set fdir = fd ~ '/' -%}
 # Guards and CI checks replayed before each commit.
 #
-# Installed once, at the root of the repo: kiln install (or: uv tool install pre-commit &&
+# Installed once, at the root of the repo: ion repo install (or: uv tool install pre-commit &&
 # pre-commit install). The hook holds for the main tree and every worktree. Replay everything:
 #   pre-commit run --all-files
-# Local hooks call the project's tools (uv) and `charter`, installed with kiln: fast linters on
+# Local hooks call the project's tools (uv) and `charter`, installed with ion-repo: fast linters on
 # the committed files alone. Typing, tests and the CI run only when a release goes out (skill
-# /kiln:release), never at a push to develop.
+# /repo:release), never at a push to develop.
 default_install_hook_types: [pre-commit]
 default_stages: [pre-commit]
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
-      # [NO-COMMIT-ON-MAIN]: refuses any commit made on main or develop. GitHub also refuses a
+      # [NO-COMMIT-ON-MAIN]: refuses any commit made on main and on the integration branches
+      # (`develop`, or those of `ion repo set protected_branches=…`). GitHub also refuses a
       # force-push of develop and any push on main (rulesets).
       - id: no-commit-to-branch
-        args: [--branch, main, --branch, develop]
+        args: [--branch, main{% for branch in protected_branches | default([]) or ['develop'] %}, --branch, {{ branch }}{% endfor %}]
       - id: check-added-large-files
         args: [--maxkb=1024]
+{%- if large_files | default([]) %}
+        # Heavy files kept on purpose, by their exact path: `ion repo set large_files=…`.
+        exclude: '^({{ large_files | map('replace', '.', '\\.') | join('|') }})$'
+{%- endif %}
       - id: check-merge-conflict
       - id: detect-private-key
       - id: end-of-file-fixer
@@ -49,10 +54,22 @@ repos:
         types: [python]
         files: ^{{ prefix }}
 {% endfor %}
+{%- if backend == 'django' %}
+      # A changed migration is rendered to the PostgreSQL it would run, without a database, and
+      # linted by squawk: a column NOT NULL without default, an index built without CONCURRENTLY,
+      # a column type change… lock a big table, and the commit fails. Rules left out and the
+      # exceptions: .squawk.toml. Needs uv; squawk is fetched by uvx at a pinned version.
+      - id: migrations-squawk
+        name: migrations without a long lock on a big table (squawk)
+        entry: charter migrations
+        language: system
+        types: [python]
+        files: ^{{ bp }}[^/]+/migrations/\d{4}_[^/]*\.py$
+{% endif %}
 {%- if frontend in ['nuxt', 'next'] %}
       - id: eslint
         name: eslint (frontend)
-        entry: bash -c 'cd {{ fd }} && pnpm exec eslint --fix "${@#{{ fp }}}"' --
+        entry: bash -c 'cd {{ fd }} && pnpm exec eslint --fix --cache --cache-strategy content "${@#{{ fp }}}"' --
         language: system
         files: ^{{ fp }}.*\.(vue|ts|tsx|mjs)$
 {% endif %}
@@ -60,3 +77,18 @@ repos:
         name: charter (charter.toml, committed files)
         entry: charter file
         language: system
+{% if not (backend == 'none' and frontend == 'none' and claude_plugin | default(false)) %}
+      - id: versions
+        name: stack versions (docs/versions.md)
+        entry: charter versions
+        language: system
+        pass_filenames: false
+        files: (^docs/versions\.md$|Containerfile|Dockerfile|compose.*\.ya?ml$|^\.github/workflows/|package\.json$|\.nvmrc$|\.python-version$)
+{% endif -%}
+{%- if plugin_root | default(false) and ci_runner | default('local') == 'local' %}
+  # [SECRETS]: no ci.yml here, each commit is scanned; `ion repo ci` scans the history at release.
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+{% endif -%}

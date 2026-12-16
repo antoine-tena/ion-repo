@@ -1,17 +1,20 @@
-"""`kiln ci` : lecture du ci.yml, plans des jobs, exécution et verdict en note git."""
+"""`ion repo ci` : lecture du ci.yml, plans des jobs, exécution et verdict en note git."""
 
+import os
 import shutil
 import subprocess
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
 import pytest
 import yaml
 
-from kiln.ci import execution
-from kiln.ci.execution import Workspace, run_job
-from kiln.ci.jobs import BACK_LANE, DEFAULTS, plan_job
-from kiln.ci.verdict import (
+from ion_repo.ci import cache, execution
+from ion_repo.ci.execution import Workspace, run_job
+from ion_repo.ci.jobs import BACK_LANE, DEFAULTS, PLANNERS, Step, plan_job
+from ion_repo.ci.runner import _own_gaps
+from ion_repo.ci.verdict import (
     FAILURE_LINE,
     SUCCESS_LINE,
     JobOutcome,
@@ -19,14 +22,15 @@ from kiln.ci.verdict import (
     read_verdict,
     record_verdict,
 )
-from kiln.ci.workflow import INLINE_KIND, Job, load_jobs
+from ion_repo.ci.workflow import INLINE_KIND, Job, load_jobs, parse_job
 
 WORKFLOWS = Path(__file__).parent.parent / ".github" / "workflows"
+PYTHON_WORKFLOW = ".github/workflows/python.yml@9c8373b"
 PROJECT_CI = """
 on: push
 jobs:
   backend-quality:
-    uses: antoine-tena/kiln/.github/workflows/django.yml@v0.3.0
+    uses: antoine-tena/ion-repo/.github/workflows/django.yml@v0.3.0
     with:
       base: demo
       postgres: docker.io/library/postgres:18-alpine
@@ -35,12 +39,12 @@ jobs:
         DEBUG=True
         IDEMPOTENCY_REQUIRED=True
   infra:
-    uses: antoine-tena/kiln/.github/workflows/infra.yml@v0.3.0
+    uses: antoine-tena/ion-repo/.github/workflows/infra.yml@v0.3.0
   end-to-end:
     runs-on: ubuntu-latest
     services:
-      postgres:
-        image: postgres
+      mailpit:
+        image: axllent/mailpit
     steps:
       - run: pnpm test:e2e
   versions:
@@ -56,7 +60,7 @@ def git_identity(monkeypatch: pytest.MonkeyPatch) -> None:
     """`git notes` exige une identité, absente des runners de CI."""
     for role in ("AUTHOR", "COMMITTER"):
         monkeypatch.setenv(f"GIT_{role}_NAME", "kiln")
-        monkeypatch.setenv(f"GIT_{role}_EMAIL", "kiln@example.invalid")
+        monkeypatch.setenv(f"GIT_{role}_EMAIL", "ion-repo@example.invalid")
 
 
 def _git(directory: Path, *arguments: str) -> str:
@@ -87,7 +91,7 @@ def test_jobs_are_sorted_into_replayed_and_skipped(tmp_path: Path) -> None:
     jobs = {job.name: job for job in load_jobs(_project(tmp_path))}
     assert jobs["backend-quality"].is_replayable
     assert jobs["backend-quality"].inputs["mypy"] == "false"
-    assert "infra" in jobs["infra"].reason
+    assert jobs["infra"].is_replayable
     assert jobs["end-to-end"].reason == "services of its own"
     assert jobs["versions"].kind == INLINE_KIND
     assert jobs["versions"].commands == ("python3 scripts/ci/check_versions.py",)
@@ -97,7 +101,13 @@ def test_django_plan_keeps_the_project_inputs(tmp_path: Path) -> None:
     job = next(job for job in load_jobs(_project(tmp_path)) if job.name == "backend-quality")
     plan = plan_job(job)
     labels = [step.label for step in plan.steps]
-    assert labels == ["ruff", "no missing migration", "pytest", "coverage floors"]
+    assert labels == [
+        "ruff",
+        "no missing migration",
+        "migrate the empty database",
+        "pytest",
+        "coverage floors",
+    ]
     assert plan.lane == BACK_LANE
     assert plan.env == {"DEBUG": "True", "IDEMPOTENCY_REQUIRED": "True"}
     assert plan.services is not None
@@ -107,11 +117,93 @@ def test_django_plan_keeps_the_project_inputs(tmp_path: Path) -> None:
     assert plan.services.database == "demo"
 
 
+def test_a_python_job_is_replayed_step_for_step() -> None:
+    job = parse_job("backend", {"uses": f"antoine-tena/ion-repo/{PYTHON_WORKFLOW}"})
+    assert job.is_replayable
+    plan = plan_job(job)
+    assert [(step.label, step.directory) for step in plan.steps] == [
+        ("ruff", "backend"),
+        ("mypy", "backend"),
+        ("pytest", "backend"),
+    ]
+    assert "--cov-fail-under=80" in plan.steps[-1].command
+    assert plan.python_dirs == ("backend",)
+    assert plan.services is None
+
+
+def test_a_python_job_keeps_the_project_inputs() -> None:
+    inputs = {
+        "directory": "api",
+        "postgres": "docker.io/library/postgres:18-alpine",
+        "mypy": "false",
+        "coverage-floor": "0",
+        "env": "MODE=test",
+    }
+    plan = plan_job(Job("api", "python", inputs))
+    assert [step.label for step in plan.steps] == ["ruff", "pytest"]
+    assert "--cov-fail-under=0" in plan.steps[-1].command
+    assert plan.env == {"MODE": "test"}
+    assert plan.services is not None
+    assert plan.services.postgres == inputs["postgres"]
+    assert plan.services.database == "app"
+
+
 def test_a_maven_project_is_audited_by_osv_scanner() -> None:
     job = Job("security", "security", {"uv": "", "pnpm": "", "maven": "backend"})
     steps = plan_job(job).steps
-    assert [(step.label, step.directory) for step in steps] == [("OSV-Scanner (Maven)", "backend")]
+    assert ("OSV-Scanner (Maven)", "backend") in [(step.label, step.directory) for step in steps]
     assert "osv-scanner --recursive ." in steps[0].command
+
+
+def _run_cargo_audit(tmp_path: Path, step: Step, bin_dir: Path) -> subprocess.CompletedProcess[str]:
+    path = f"{bin_dir}{os.pathsep}{os.environ['PATH']}"
+    return subprocess.run(
+        ["bash", "-c", step.command],
+        cwd=tmp_path,
+        env={**os.environ, "PATH": path},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_every_cargo_lock_of_the_repo_is_audited(tmp_path: Path) -> None:
+    _git(tmp_path, "init", "-q")
+    (tmp_path / "backend").mkdir()
+    (tmp_path / "backend" / "Cargo.lock").write_text("")
+    _git(tmp_path, "add", "-A")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    scanner = bin_dir / "osv-scanner"
+    scanner.write_text('#!/bin/sh\necho "$@"\n')
+    scanner.chmod(0o755)
+    [step] = [
+        step
+        for step in plan_job(Job("security", "security", {"uv": "", "pnpm": ""})).steps
+        if step.label == "OSV-Scanner (Cargo)"
+    ]
+
+    completed = _run_cargo_audit(tmp_path, step, bin_dir)
+
+    assert completed.returncode == 0
+    assert "--lockfile=backend/Cargo.lock" in completed.stdout
+
+
+def test_a_repo_without_cargo_lock_needs_no_scanner(tmp_path: Path) -> None:
+    _git(tmp_path, "init", "-q")
+    job = Job("security", "security", {"uv": "", "pnpm": ""})
+    [step] = [step for step in plan_job(job).steps if step.label == "OSV-Scanner (Cargo)"]
+
+    assert _run_cargo_audit(tmp_path, step, tmp_path).returncode == 0
+
+
+def test_an_npm_front_is_audited_by_npm() -> None:
+    job = Job("security", "security", {"uv": "", "pnpm": ".", "manager": "npm"})
+
+    commands = [step.command for step in plan_job(job).steps]
+
+    assert "npm audit --omit=dev --audit-level high" in commands
+    assert not any(command.startswith("pnpm audit") for command in commands)
 
 
 def test_workflow_names_of_before_0_4_are_still_replayed() -> None:
@@ -121,18 +213,38 @@ def test_workflow_names_of_before_0_4_are_still_replayed() -> None:
     audit_steps = plan_job(old).steps
     contract_steps = plan_job(contract).steps
 
-    assert audit_steps[-1].command == "pnpm audit --prod --audit-level critical"
+    assert "pnpm audit --prod --audit-level critical" in [step.command for step in audit_steps]
     assert contract_steps[0].directory == "api"
     assert contract_steps[1].command.startswith("pnpm gen\n")
 
 
 def test_a_job_stops_at_its_first_failed_step(tmp_path: Path) -> None:
-    workspace = Workspace(tmp_path, tmp_path, "kiln-ci-test")
+    workspace = Workspace(tmp_path, tmp_path, "ion-repo-ci-test")
     job = Job("demo", INLINE_KIND, commands=("true", "false", "touch reached"))
     outcome = run_job(plan_job(job), workspace)
     assert outcome == JobOutcome("demo", is_success=False, failed_step="step 1")
     assert not (tmp_path / "reached").exists()
     assert "$ false" in (tmp_path / "demo.log").read_text()
+
+
+def test_a_gap_in_an_own_workflow_fails_the_verdict() -> None:
+    outcomes = (JobOutcome("a", is_success=True),)
+    skipped = (("new", "workflow new not replayed locally yet"),)
+    started_at = datetime.now().astimezone()
+    assert not Verdict("0" * 40, outcomes, skipped, started_at, 1, ("new",)).is_success
+    assert Verdict("0" * 40, outcomes, skipped, started_at, 1).is_success
+
+
+def test_only_own_workflows_count_as_gaps() -> None:
+    jobs = [Job("own", "new", reason="not yet"), Job("other", "", reason="third party")]
+    jobs += [Job("left", "new", reason="not yet"), Job("fine", "python")]
+    assert _own_gaps(jobs, frozenset({"left"})) == ("own",)
+
+
+def test_an_informative_workflow_is_no_gap() -> None:
+    jobs = [Job("sbom", "sbom", reason="not yet")]
+    assert _own_gaps(jobs, frozenset()) == ()
+    assert "continue-on-error: true" in (WORKFLOWS / "sbom.yml").read_text()
 
 
 def test_verdict_goes_to_origin_and_comes_back(tmp_path: Path) -> None:
@@ -186,7 +298,7 @@ def test_deploy_gate_accepts_a_kiln_ci_success_only(tmp_path: Path) -> None:
     (fake_bin / "gh").chmod(0o755)
     refused = _ci_green(clone, fake_bin, sha)
     assert refused.returncode == 1
-    assert 'kiln ci "never replayed"' in refused.stderr
+    assert 'ion repo ci "never replayed"' in refused.stderr
     failed = Verdict(sha, (JobOutcome("a", False, "pytest"),), (), datetime.now().astimezone(), 1)
     record_verdict(clone, failed, should_push=False)
     assert _ci_green(clone, fake_bin, sha).returncode == 1
@@ -194,7 +306,7 @@ def test_deploy_gate_accepts_a_kiln_ci_success_only(tmp_path: Path) -> None:
     record_verdict(clone, passed, should_push=True)
     accepted = _ci_green(clone, fake_bin, sha)
     assert accepted.returncode == 0, accepted.stderr
-    assert "CI replayed by kiln ci, green" in accepted.stdout
+    assert "CI replayed by ion repo ci, green" in accepted.stdout
 
 
 @pytest.mark.skipif(shutil.which("wslpath") is None, reason="WSL seulement")
@@ -216,3 +328,359 @@ def test_wsl_chrome_launcher_translates_the_windows_profile(
 
     assert printed[0] == "--headless"
     assert printed[1].startswith("--user-data-dir=/")
+
+
+def test_the_api_contract_checks_routes_broken_against_production() -> None:
+    job = Job("api-contract", "api-contract", {})
+    labels = [step.label for step in PLANNERS["api-contract"](job, DEFAULTS["api-contract"]).steps]
+    assert labels[-1] == "no route broken against the base branch"
+    without = {**DEFAULTS["api-contract"], "breaking-base": ""}
+    assert len(PLANNERS["api-contract"](job, without).steps) == len(labels) - 1
+
+
+def test_the_broken_route_check_reads_the_project_oasdiff_settings() -> None:
+    job = Job("api-contract", "api-contract", {})
+    command = PLANNERS["api-contract"](job, DEFAULTS["api-contract"]).steps[-1].command
+    assert "oasdiff-levels.txt:--severity-levels" in command
+    assert "oasdiff-ignore.txt:--err-ignore" in command
+    podman = command.splitlines()[-1]
+    assert podman.index("$mounts") < podman.index(" breaking ") < podman.index("$options")
+
+
+def test_throwaway_postgres_runs_in_memory_without_durability(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from ion_repo.ci import services as services_module
+
+    started: list[list[str]] = []
+
+    def fake_run(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        started.append(command)
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(services_module.subprocess, "run", fake_run)
+    monkeypatch.setattr(services_module, "_wait_until_ready", lambda *_args: None)
+    plan = services_module.Services(database="demo", postgres="postgres:18-alpine", redis="")
+    services_module._start_postgres(plan, "demo-postgres")
+    command = started[-1]
+    assert command[command.index("--tmpfs") + 1] == "/pgdata"
+    assert "PGDATA=/pgdata" in command
+    image_at = command.index("postgres:18-alpine")
+    assert command[image_at + 1 :] == [
+        "-c",
+        "fsync=off",
+        "-c",
+        "synchronous_commit=off",
+        "-c",
+        "full_page_writes=off",
+        "-c",
+        "max_connections=300",
+        "-c",
+        "max_locks_per_transaction=512",
+    ]
+
+
+def _cached_workspace(tmp_path: Path) -> Workspace:
+    store = tmp_path / "store"
+    (store / "mypy").mkdir(parents=True)
+    (store / "mypy" / "old").write_text("warm")
+    root, logs = tmp_path / "tree", tmp_path / "logs"
+    root.mkdir()
+    logs.mkdir()
+    return Workspace(root, logs, "ion-repo-ci-test", store)
+
+
+def test_a_green_job_runs_on_the_stored_cache_and_saves_it(tmp_path: Path) -> None:
+    workspace = _cached_workspace(tmp_path)
+    command = 'test "$(cat $MYPY_CACHE_DIR/old)" = warm && echo new > $RUFF_CACHE_DIR/new'
+    outcome = run_job(plan_job(Job("demo", INLINE_KIND, commands=(command,))), workspace)
+    assert outcome.is_success
+    assert (tmp_path / "store" / "ruff" / "new").read_text() == "new\n"
+    assert (tmp_path / "store" / "mypy" / "old").read_text() == "warm"
+
+
+def test_a_red_job_never_writes_the_cache(tmp_path: Path) -> None:
+    workspace = _cached_workspace(tmp_path)
+    command = "echo bad > $MYPY_CACHE_DIR/bad; rm $MYPY_CACHE_DIR/old; false"
+    outcome = run_job(plan_job(Job("demo", INLINE_KIND, commands=(command,))), workspace)
+    assert not outcome.is_success
+    assert sorted(path.name for path in (tmp_path / "store" / "mypy").iterdir()) == ["old"]
+    assert not (tmp_path / "store" / "ruff").exists()
+
+
+def test_a_cold_run_sets_no_cache_variable_and_writes_nothing(tmp_path: Path) -> None:
+    workspace = Workspace(tmp_path, tmp_path, "ion-repo-ci-test")
+    command = 'test -z "$MYPY_CACHE_DIR$RUFF_CACHE_DIR"'
+    outcome = run_job(plan_job(Job("demo", INLINE_KIND, commands=(command,))), workspace)
+    assert outcome.is_success
+    assert not (tmp_path / "cache").exists()
+
+
+def test_the_front_cache_goes_back_into_the_worktree_and_out_again(tmp_path: Path) -> None:
+    store, tree = tmp_path / "store", tmp_path / "tree"
+    (store / "node" / "frontend" / "eslint").mkdir(parents=True)
+    (store / "node" / "frontend" / "eslint" / "hit").write_text("1")
+    (tree / "frontend" / "node_modules").mkdir(parents=True)
+    cache.restore_node_caches(store, tree, ["frontend"])
+    assert (tree / "frontend" / "node_modules" / ".cache" / "eslint" / "hit").read_text() == "1"
+    (tree / "frontend" / "node_modules" / ".cache" / "tsc").mkdir()
+    cache.save_node_caches(store, tree, ["frontend"])
+    assert (store / "node" / "frontend" / "tsc").is_dir()
+    assert not list(store.rglob("*.partial"))
+
+
+def test_ion_repo_ci_cold_flag_is_known() -> None:
+    from ion_repo import cli
+
+    parser = cli.build_parser()
+    assert parser.parse_args(["ci", "--cold"]).cold is True
+    assert parser.parse_args(["ci"]).cold is False
+
+
+E2E_CI = """
+on: push
+jobs:
+  frontend-quality:
+    uses: antoine-tena/ion-repo/.github/workflows/pnpm.yml@v0.4.0
+  end-to-end:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: annski_e2e
+      redis:
+        image: redis:8-alpine
+    env:
+      E2E_DATABASE_URL: postgres://annski:annski_password@localhost:5432/annski_e2e
+      E2E_REDIS_URL: redis://localhost:6379/3
+      E2E_MODE: strict
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+      - run: pnpm install --frozen-lockfile
+        working-directory: ./frontend
+      - run: pnpm exec playwright install --with-deps chromium
+        working-directory: ./frontend
+      - run: pnpm test:e2e
+        working-directory: ./frontend
+      - if: failure()
+        uses: actions/upload-artifact@v7
+"""
+
+
+def _e2e_job(tmp_path: Path) -> Job:
+    workflow = tmp_path / ".github" / "workflows" / "ci.yml"
+    workflow.parent.mkdir(parents=True)
+    workflow.write_text(E2E_CI)
+    return next(job for job in load_jobs(tmp_path) if job.name == "end-to-end")
+
+
+def test_an_inline_job_with_only_postgres_and_redis_is_replayable(tmp_path: Path) -> None:
+    job = _e2e_job(tmp_path)
+    assert job.is_replayable
+    assert job.service_images == {
+        "postgres": "docker.io/library/postgres:18-alpine",
+        "redis": "docker.io/library/redis:8-alpine",
+    }
+    assert job.database == "annski_e2e"
+
+
+def test_its_urls_are_given_through_the_names_of_its_env(tmp_path: Path) -> None:
+    plan = plan_job(_e2e_job(tmp_path))
+    assert plan.url_names == {"DATABASE_URL": "E2E_DATABASE_URL", "REDIS_URL": "E2E_REDIS_URL"}
+    assert plan.env == {"E2E_MODE": "strict"}
+    assert plan.services is not None and plan.services.database == "annski_e2e"
+
+
+def test_github_only_steps_are_not_replayed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("ion_repo.ci.jobs.PLAYWRIGHT_BROWSERS", tmp_path / "none")
+    commands = [step.command for step in plan_job(_e2e_job(tmp_path)).steps]
+    assert commands == [
+        "cd ./frontend\npnpm install --frozen-lockfile",
+        "cd ./frontend\npnpm exec playwright install chromium",
+        "cd ./frontend\npnpm test:e2e",
+    ]
+
+
+def test_the_browser_is_installed_only_when_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    browsers = tmp_path / "ms-playwright"
+    monkeypatch.setattr("ion_repo.ci.jobs.PLAYWRIGHT_BROWSERS", browsers)
+    job = _e2e_job(tmp_path)
+    assert any("playwright install" in step.command for step in plan_job(job).steps)
+    (browsers / "chromium-1200").mkdir(parents=True)
+    assert not any("playwright install" in step.command for step in plan_job(job).steps)
+
+
+def test_it_runs_after_the_front_jobs_of_its_lane(tmp_path: Path) -> None:
+    order: list[str] = []
+
+    def fake_run_job(plan: object, _workspace: Workspace) -> object:
+        order.append(plan.job.name)  # type: ignore[attr-defined]
+        return JobOutcome(plan.job.name, True)  # type: ignore[attr-defined]
+
+    jobs = load_jobs(_e2e_project_root(tmp_path))
+    plans = [plan_job(job) for job in reversed(jobs) if job.is_replayable]
+    assert [plan.job.name for plan in plans] == ["end-to-end", "frontend-quality"]
+    original = execution.run_job
+    execution.run_job = fake_run_job  # type: ignore[assignment]
+    try:
+        execution.run_lanes(plans, Workspace(tmp_path, tmp_path, "ion-repo-ci-test"))
+    finally:
+        execution.run_job = original
+    assert order == ["frontend-quality", "end-to-end"]
+
+
+def _e2e_project_root(tmp_path: Path) -> Path:
+    _e2e_job(tmp_path)
+    return tmp_path
+
+
+def test_the_front_build_is_never_reused_by_force(tmp_path: Path) -> None:
+    """The front job's build may target production: the project's e2e config decides."""
+    plan = plan_job(_e2e_job(tmp_path))
+    (tmp_path / "frontend" / ".output").mkdir(parents=True)
+    commands = (Step("env", 'test -z "${E2E_SKIP_BUILD:-}"'),)
+    workspace = Workspace(tmp_path, tmp_path, "ion-repo-ci-test")
+    assert run_job(replace(plan, steps=commands, services=None), workspace).is_success
+
+
+def test_the_job_gets_the_throwaway_urls_under_its_names(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from contextlib import contextmanager
+
+    @contextmanager
+    def fake_services(_services: object, _prefix: str):  # noqa: ANN202
+        yield {"DATABASE_URL": "postgres://db", "REDIS_URL": "redis://cache"}
+
+    monkeypatch.setattr(execution, "running_services", fake_services)
+    check = 'test "$E2E_DATABASE_URL $E2E_REDIS_URL" = "postgres://db redis://cache"'
+    names = {"DATABASE_URL": "E2E_DATABASE_URL", "REDIS_URL": "E2E_REDIS_URL"}
+    job = Job("demo", INLINE_KIND, commands=(check,), url_names=names)
+    plan = plan_job(replace(job, service_images={"postgres": "p", "redis": "r"}))
+    assert run_job(plan, Workspace(tmp_path, tmp_path, "ion-repo-ci-test")).is_success
+
+
+def test_a_job_with_other_services_stays_skipped() -> None:
+    job = parse_job("e2e", {"services": {"postgres": {"image": "p"}, "mailpit": {"image": "m"}},
+                            "steps": [{"run": "true"}]})  # fmt: skip
+    assert job.reason == "services of its own"
+
+
+def _infra_steps(**inputs: str) -> list[str]:
+    job = parse_job("containers", {"uses": "antoine-tena/ion-repo/.github/workflows/infra.yml@v1",
+                                   "with": inputs})  # fmt: skip
+    assert job.is_replayable
+    return [step.label for step in plan_job(job).steps]
+
+
+def test_an_infra_job_does_not_fail_the_verdict() -> None:
+    job = parse_job("containers", {"uses": "antoine-tena/ion-repo/.github/workflows/infra.yml@v1"})
+    assert _own_gaps([job], frozenset()) == ()
+
+
+def test_an_infra_job_without_input_only_lints_the_workflows() -> None:
+    assert _infra_steps() == ["actionlint (GitHub workflows)"]
+
+
+def test_an_infra_job_builds_each_image_then_removes_it() -> None:
+    labels = _infra_steps(image="backend frontend", containerfiles="config/vps/Containerfile")
+    assert labels == [
+        "podman build backend",
+        "podman build frontend",
+        "podman build -f config/vps/Containerfile .",
+        "actionlint (GitHub workflows)",
+        "remove the images built",
+    ]
+
+
+def test_an_infra_job_replays_the_other_inputs() -> None:
+    labels = _infra_steps(shellcheck="scripts/*.sh", caddyfile="Caddyfile", compose="compose.yaml")
+    assert labels == [
+        "actionlint (GitHub workflows)",
+        "shellcheck",
+        "Caddyfile",
+        "compose stack",
+    ]
+
+
+def test_the_caddyfile_step_provides_throwaway_certificates() -> None:
+    job = parse_job("c", {"uses": "antoine-tena/ion-repo/.github/workflows/infra.yml@v1",
+                          "with": {"caddyfile": "config/Caddyfile"}})  # fmt: skip
+    command = plan_job(job).steps[-1].command
+    assert "openssl req -x509" in command
+    assert ":/etc/caddy/certs:ro" in command
+    assert 'rm -rf "$certs"' in command
+
+
+def test_the_images_of_an_infra_job_carry_the_run_prefix() -> None:
+    inputs = {"image": "backend", "containerfiles": "a/b/Containerfile"}
+    job = parse_job("c", {"uses": "antoine-tena/ion-repo/.github/workflows/infra.yml@v1",
+                          "with": inputs})  # fmt: skip
+    commands = [step.command for step in plan_job(job).steps]
+    assert 'podman build --pull -t "${ION_REPO_CI_PREFIX,,}-backend" backend' in commands[0]
+    assert '-t "${ION_REPO_CI_PREFIX,,}-a-b"' in commands[1]
+    cleanup = plan_job(job).steps[-1]
+    assert cleanup.should_always_run
+    assert "podman rmi -f" in cleanup.command
+
+
+def test_the_compose_step_runs_setup_and_exports_the_variables(tmp_path: Path) -> None:
+    job = parse_job("c", {"uses": "antoine-tena/ion-repo/.github/workflows/infra.yml@v1",
+                          "with": {"compose": "compose.yaml", "preparation": "touch made",
+                                   "env": "A=1\n\nB=two\n"}})  # fmt: skip
+    command = plan_job(job).steps[-1].command
+    stub = tmp_path / "bin"
+    stub.mkdir()
+    (stub / "uvx").write_text('#!/bin/sh\n[ -f made ] && [ "$A$B" = "1two" ] && echo ok\n')
+    (stub / "uvx").chmod(0o755)
+    env = {**os.environ, "PATH": f"{stub}:{os.environ['PATH']}"}
+    done = subprocess.run(["bash", "-e", "-c", command], cwd=tmp_path, env=env, check=False)
+    assert done.returncode == 0
+    assert (tmp_path / "made").exists()
+
+
+def test_the_compose_step_never_replays_a_sudo_preparation(tmp_path: Path) -> None:
+    job = parse_job("c", {"uses": "antoine-tena/ion-repo/.github/workflows/infra.yml@v1",
+                          "with": {"compose": "compose.yaml",
+                                   "preparation": "sudo mkdir /opt/app"}})  # fmt: skip
+    command = plan_job(job).steps[-1].command
+    stub = tmp_path / "bin"
+    stub.mkdir()
+    for name, script in (("uvx", "exit 0"), ("sudo", "exit 1")):
+        (stub / name).write_text(f"#!/bin/sh\n{script}\n")
+        (stub / name).chmod(0o755)
+    env = {**os.environ, "PATH": f"{stub}:{os.environ['PATH']}"}
+    done = subprocess.run(["bash", "-e", "-c", command], cwd=tmp_path, env=env, check=False)
+    assert done.returncode == 0
+
+
+def test_the_job_gets_its_image_prefix(tmp_path: Path) -> None:
+    job = Job(
+        "demo",
+        INLINE_KIND,
+        commands=(
+            'case "$ION_REPO_CI_PREFIX" in ion-repo-ci-test-demo-[0-9]*) ;; *) exit 1;; esac',
+        ),
+    )
+    assert run_job(plan_job(job), Workspace(tmp_path, tmp_path, "ion-repo-ci-test")).is_success
+
+
+def test_a_step_that_always_runs_runs_after_a_failed_one(tmp_path: Path) -> None:
+    steps = (
+        Step("fails", "false"),
+        Step("skipped", "touch skipped"),
+        Step("cleanup", "touch cleaned", should_always_run=True),
+    )
+    plan = replace(plan_job(Job("demo", INLINE_KIND, commands=("true",))), steps=steps)
+    outcome = run_job(plan, Workspace(tmp_path, tmp_path, "ion-repo-ci-test"))
+    assert outcome == JobOutcome("demo", is_success=False, failed_step="fails")
+    assert (tmp_path / "cleaned").exists()
+    assert not (tmp_path / "skipped").exists()

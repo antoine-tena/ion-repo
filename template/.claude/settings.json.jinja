@@ -2,17 +2,17 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "env": {
-    "KILN_PROJECT": "{{ name }}",
-    "KILN_BACKEND_DIR": "{{ bd if backend != 'none' else '' }}",
-    "KILN_FRONTEND_DIR": "{{ fd if frontend != 'none' else '' }}",
-    "KILN_TEST_ENV": "{{ (bp ~ '.env') if backend in ['django', 'fastapi'] else '' }}"
+    "ION_REPO_PROJECT": "{{ name }}",
+    "ION_REPO_BACKEND_DIR": "{{ bd if backend != 'none' else '' }}",
+    "ION_REPO_FRONTEND_DIR": "{{ fd if frontend != 'none' else '' }}",
+    "ION_REPO_TEST_ENV": "{{ (bp ~ '.env') if backend in ['django', 'fastapi'] else '' }}"
 {%- if deploy == 'vps' %},
-    "KILN_VPS": "{{ vps_host }}",
-    "KILN_VPS_DIR": "/opt/{{ name }}",
-    "KILN_VPS_BACKUPS": "/root/backups",
-    "KILN_SITE": "{{ site_url }}",
-    "KILN_API_HEALTH": "{{ prod_health_url or 'https://' ~ api_domain ~ '/api/health' }}",
-    "KILN_PROD_DOC": "docs/operations/production.md"
+    "ION_REPO_VPS": "{{ vps_host }}",
+    "ION_REPO_VPS_DIR": "/opt/{{ name }}",
+    "ION_REPO_VPS_BACKUPS": "/root/backups",
+    "ION_REPO_SITE": "{{ site_url }}",
+    "ION_REPO_API_HEALTH": "{{ prod_health_url or 'https://' ~ api_domain ~ '/api/health' }}",
+    "ION_REPO_PROD_DOC": "docs/operations/production.md"
 {%- endif %}
   },
 {#- The settings key, not CLAUDE_CODE_AUTO_COMPACT_WINDOW: the variable would override
@@ -20,25 +20,72 @@
 {%- if compact_window < 1000000 %}
   "autoCompactWindow": {{ compact_window }},
 {%- endif %}
-{#- kiln's marketplace, on GitHub (public repository), at `main`, the state of its latest release:
+{#- ion-repo's marketplace, on GitHub (public repository), at `main`, the state of its latest release:
     Claude Code offers it with its plugins to whoever opens the repo, then updates them in the
     background at each launch (autoUpdate, off by default for a third-party marketplace). A
-    "kiln" marketplace already installed from a local directory keeps its source. #}
+    "ion-repo" marketplace already installed from a local directory keeps its source. #}
+{#- Plans written in plan mode stay with the repo, reviewed and committed with the branch
+    (Claude Code's default, `~/.claude/plans/`, is outside every repo). #}
+  "plansDirectory": ".claude/plans",
+{#- The repo plugin's end-of-work report, chosen for the repo rather than forced by the plugin:
+    `/output-style` writes `.claude/settings.local.json`, which wins, so each person keeps theirs. #}
+  "outputStyle": "repo:debrief",
   "extraKnownMarketplaces": {
-    "kiln": {
+    "ion-repo": {
       "source": {
         "source": "github",
-        "repo": "antoine-tena/kiln",
+        "repo": "antoine-tena/ion-repo",
         "ref": "main"
       },
       "autoUpdate": true
     }
+{%- set own_plugin = (claude_plugin | default(false)) and owner %}
+{#- The other Ion tools whose piece the answers bring (`pieces` in ion-repo's `copier.yml`): each
+    catalogue brings its plugin (`deploy=vps`: ion-host's `host`; a website: `design`, and in the
+    studio's repos `words` and `media`). No `ref`: their catalogues live on their default branch,
+    and `main` has none yet or the old one, which Claude Code would register under its old name. #}
+{%- set tools = namespace(brought=[], plugins=[]) %}
+{%- for piece in pieces %}
+{%- set piece_on = namespace(on=name != piece.tool) %}
+{%- for key, value in piece.when.items() %}
+{%- set is_any_of = value is sequence and value is not string %}
+{%- if (is_any_of and _copier_answers.get(key) not in value) or (not is_any_of and _copier_answers.get(key) != value) %}{% set piece_on.on = false %}{% endif %}
+{%- endfor %}
+{%- if piece_on.on %}
+{%- set tools.brought = tools.brought + [piece] %}
+{%- set tools.plugins = tools.plugins + [piece.plugin ~ '@' ~ piece.tool] %}
+{%- endif %}
+{%- endfor %}
+{%- for piece in tools.brought %},
+    "{{ piece.tool }}": {
+      "source": {
+        "source": "github",
+        "repo": "{{ piece.repo }}"
+      },
+      "autoUpdate": true
+    }
+{%- endfor %}
+{#- The repo's own plugin, from its GitHub repo at `main`: its sessions use the released plugin,
+    the one every other repo gets. An Ion tool's catalogue is not on `main` yet: its default branch. #}
+{%- if own_plugin %},
+    "{{ name }}": {
+      "source": {
+        "source": "github",
+        "repo": "{{ owner }}/{{ name }}"{% if not name.startswith('ion-') %},
+        "ref": "main"{% endif %}
+      },
+      "autoUpdate": true
+    }
+{%- endif %}
   },
-{%- set plugins = ['kiln@kiln'] + (['django@kiln'] if backend == 'django' else []) + (['nuxt@kiln'] if frontend == 'nuxt' else []) + (['vps@kiln'] if deploy == 'vps' else []) + (['serena@kiln'] if serena else []) %}
+{%- set plugins = ['repo@ion-repo'] + ([plugin_name ~ '@' ~ name] if own_plugin else []) + (['django@ion-repo'] if backend == 'django' else []) + (['nuxt@ion-repo'] if frontend == 'nuxt' else []) + tools.plugins + (['serena@ion-repo'] if serena else []) %}
   "enabledPlugins": {
 {%- for plugin in plugins %}
-    "{{ plugin }}": true{{ "," if not loop.last }}
+    "{{ plugin }}": true{{ "," if not loop.last or frontend == 'nuxt' }}
 {%- endfor %}
+{%- if frontend == 'nuxt' %}
+    "playwright@ion-repo": false
+{%- endif %}
   },
   "permissions": {
     "deny": [

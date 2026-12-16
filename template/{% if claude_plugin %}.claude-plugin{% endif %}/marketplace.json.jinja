@@ -1,0 +1,14 @@
+{
+  "name": "{{ name }}",
+  "description": {{ ("Claude Code plugin of " ~ name) | tojson }},
+  "owner": {
+    "name": {{ (owner or name) | tojson }}
+  },
+  "plugins": [
+    {
+      "name": "{{ plugin_name }}",
+      "source": "{{ './' if plugin_root | default(false) else './plugins/' ~ plugin_name }}",
+      "description": {{ description | tojson }}
+    }
+  ]
+}

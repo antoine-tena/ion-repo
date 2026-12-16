@@ -1,0 +1,31 @@
+# Squawk, the linter of PostgreSQL migrations (`charter migrations`, the `migrations-squawk`
+# pre-commit hook). It reads the SQL each changed migration would run, without a database, and
+# refuses what locks a table for long. Generated once: from here on the file is the project's.
+# Rules: https://squawkhq.com/docs/rules
+# The PostgreSQL of the template's compose file and CI.
+pg_version = "16.0"
+# Django wraps each migration in one transaction (`atomic = True`).
+assume_in_transaction = true
+
+# Rules left out: they are style, or Django's own habit, not a lock on a big table.
+#  - prefer-text-field, prefer-bigint-over-int, prefer-bigint-over-smallint: field choices.
+#  - ban-drop-default: Django adds a column with a default, then drops the default.
+#  - prefer-robust-stmts: Django migrations are tracked, never rerun.
+#  - prefer-identity: Django creates its keys itself.
+#  - require-lock-timeout, require-statement-timeout: the template sets neither on the database
+#    connection, so every migration would fail them. Set `lock_timeout` in the `OPTIONS` of
+#    `DATABASES` and remove `require-lock-timeout` from here to enforce it.
+excluded_rules = [
+  "prefer-text-field",
+  "prefer-bigint-over-int",
+  "prefer-bigint-over-smallint",
+  "ban-drop-default",
+  "prefer-robust-stmts",
+  "prefer-identity",
+  "require-lock-timeout",
+  "require-statement-timeout",
+]
+
+# A migration that locks a table too small to matter (a few hundred rows) is listed here, one
+# line each, with the table and why it is safe. Paths are relative to the root of the repo.
+excluded_paths = []

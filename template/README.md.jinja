@@ -1,12 +1,31 @@
+{%- if plugin_root | default(false) -%}
+# {{ title }}
+
+{{ description }}
+
+Ce dépôt est un plugin Claude Code. L'installer :
+
+```sh
+claude plugin marketplace add {{ owner or name }}/{{ name }}
+claude plugin install {{ plugin_name }}@{{ name }}
+```
+
+- `skills/` : les commandes `/{{ plugin_name }}:…`.
+- `docs/backlog/` : ce qui reste à faire.
+{%- else -%}
 {%- set bd = backend_dir | default('backend') %}{%- set fd = frontend_dir | default('frontend') %}{%- set bp = '' if bd == '.' else bd ~ '/' %}{%- set fp = '' if fd == '.' else fd ~ '/' %}{%- set bdir = bd ~ '/' %}{%- set fdir = fd ~ '/' -%}
 {%- set python_dirs = ([bd] if backend in ['django', 'fastapi', 'data', 'cli'] else []) + ([fd] if frontend in ['streamlit', 'dash'] else []) -%}
-{%- set installed = python_dirs + ([bd] if backend == 'java' else []) + ([fd] if frontend in ['nuxt', 'next', 'astro', 'vite-react'] else []) -%}
-{%- set front_url = {'nuxt': 'http://localhost:3000', 'next': 'http://localhost:3000', 'astro': 'http://localhost:4321', 'vite-react': 'http://localhost:5173', 'streamlit': 'http://localhost:8501', 'dash': 'http://localhost:8050'}.get(frontend) -%}
+{%- set installed = python_dirs + ([bd] if backend == 'java' else []) + ([fd] if frontend in ['nuxt', 'next', 'astro', 'vite-react', 'tauri'] else []) -%}
+{%- set front_url = {'nuxt': 'http://localhost:3000', 'next': 'http://localhost:3000', 'astro': 'http://localhost:4321', 'vite-react': 'http://localhost:5173', 'tauri': 'http://localhost:1420', 'streamlit': 'http://localhost:8501', 'dash': 'http://localhost:8050'}.get(frontend) -%}
 {%- set open_url = front_url or ('http://localhost:2718' if backend == 'data' else 'http://localhost:8000/api/docs') -%}
-{%- set js_front = frontend in ['nuxt', 'next', 'astro', 'vite-react'] -%}
+{%- set js_front = frontend in ['nuxt', 'next', 'astro', 'vite-react', 'tauri'] -%}
+{%- set has_app = front_url or backend != 'none' -%}
 {%- if language_docs == 'fr' -%}
+{%- set back_check = '`./mvnw verify` pour le backend Java (compilation stricte, JUnit, couverture)' ~ (', ruff, mypy et pytest pour le frontend Python' if frontend in ['streamlit', 'dash'] else '') if backend == 'java' else ('Ruff, mypy et pytest pour chaque projet Python' if python_dirs else '') -%}
+{%- set front_check = {'nuxt': 'ESLint et le contrôle des types côté frontend', 'next': 'ESLint et le contrôle des types côté frontend', 'astro': ('ESLint, et chaque site (types, construction, poids, aucun traceur, chaque langue)' if fleet else '`astro check` côté frontend'), 'vite-react': 'ESLint et `tsc` côté frontend', 'tauri': 'ESLint et `tsc` côté interface, rustfmt et Clippy côté cœur Rust'}.get(frontend) -%}
+{%- set checks = [back_check, front_check] | select | join(', ') -%}
 {%- set back_text = {'django': "l'API, en Django + Django Ninja", 'fastapi': "l'API, en FastAPI", 'data': "la chaîne de données (polars ou NumPy, Plotly) et les notebooks marimo", 'cli': "l'outil en ligne de commande `" ~ name ~ "`", 'java': "le backend Java 25 (Maven, sans framework)"}.get(backend) -%}
-{%- set front_text = {'nuxt': "l'interface, en Nuxt 4 + Vue 3", 'next': "l'interface, en Next.js 16 + React 19", 'astro': "le site, en Astro 7", 'vite-react': "l'interface, en Vite + React 19", 'streamlit': "le tableau de bord, en Streamlit", 'dash': "le tableau de bord, en Dash"}.get(frontend) -%}
+{%- set front_text = {'nuxt': "l'interface, en Nuxt 4 + Vue 3", 'next': "l'interface, en Next.js 16 + React 19", 'astro': "le site, en Astro 7", 'vite-react': "l'interface, en Vite + React 19", 'tauri': "l'app de bureau, en Tauri 2 (cœur Rust) + React 19", 'streamlit': "le tableau de bord, en Streamlit", 'dash': "le tableau de bord, en Dash"}.get(frontend) -%}
 # {{ title }}
 
 {{ description }}
@@ -15,22 +34,28 @@
 
 Après le clone, depuis la racine du dépôt (prérequis : [uv](https://docs.astral.sh/uv/)
 {%- if backend == 'java' %}, un JDK 25{{ ',' if js_front else ' et' }} `unzip`{% endif %}
-{%- if js_front %} et [pnpm](https://pnpm.io/) avec Node 24{% endif %}) :
+{%- if js_front %}{{ ',' if frontend == 'tauri' else ' et' }} [pnpm](https://pnpm.io/) avec Node 24{% endif %}
+{%- if frontend == 'tauri' %} et [Rust](https://rustup.rs/) par rustup ; sous Linux et WSL, WebKitGTK, que `ion repo install` indique{% endif %}) :
 
 ```sh
-uv tool install kiln-cli   # une fois par poste
-kiln install
-{%- if front_url or backend not in ['cli', 'java'] %}
-kiln dev
+uv tool install ion-sh && ion add repo   # une fois par poste
+ion repo install
+{%- if front_url or backend not in ['cli', 'java', 'none'] %}
+ion repo dev
 {%- endif %}
 ```
 
 {% if backend == 'cli' and not front_url -%}
 Puis lancer l'outil : `cd {{ bd }} && uv run {{ name }} --help`, ou l'installer sur le poste par
 `uv tool install --editable {{ bd }}`.
+{%- if pypi_name | default('') %} Sans le dépôt, dès sa première publication sur PyPI :
+`uv tool install {{ pypi_name }}`.
+{%- endif %}
 {%- elif backend == 'java' and not front_url -%}
 Puis vérifier le backend : `cd {{ bd }} && ./mvnw verify`.
-{%- else -%}
+{%- elif frontend == 'tauri' -%}
+La fenêtre de l'app s'ouvre d'elle-même.
+{%- elif has_app -%}
 Puis ouvrir {{ open_url }}.
 {%- endif %}
 
@@ -45,12 +70,19 @@ Puis ouvrir {{ open_url }}.
 {% if back_text %}
 - `{{ bdir }}` : {{ back_text }}.
 {%- endif %}
-{%- if front_text %}
+{%- if fleet %}
+- `core/` : ce que tous les sites partagent, avec les réglages de la flotte (`fleet.toml`).
+- `sites/<slug>/` : un site, décrit par son `site.toml`. Un nouveau site part d'une copie de
+  `core/templates/site/`.
+{%- elif front_text %}
 - `{{ fdir }}` : {{ front_text }}.
 {%- endif %}
-- [`CLAUDE.md`](CLAUDE.md) et [`.claude/rules/kiln/`](.claude/rules/kiln/) : la charte du code
+- [`CLAUDE.md`](CLAUDE.md) et [`.claude/rules/ion-repo/`](.claude/rules/ion-repo/) : la charte du code
   et la façon de travailler, pour les humains comme pour les agents.
 - `.vscode/` : réglages et extensions recommandées, partagés par toute l'équipe.
+{%- if claude_plugin | default(false) %}
+- `plugins/{{ plugin_name }}/` et `.claude-plugin/marketplace.json` : le plugin Claude Code{{ ' de la\n  commande' if backend == 'cli' }}, et le catalogue qui le publie.
+{%- endif %}
 {%- if podman %}
 - `compose.yaml` et les `Containerfile` : la pile en conteneurs podman.
 {%- endif %}
@@ -63,15 +95,15 @@ Puis ouvrir {{ open_url }}.
   `develop` dont la CI est verte.
 {%- endif %}
 
-Le projet est généré et tenu à jour par [kiln](https://github.com/antoine-tena/kiln). Changer un
-paramètre (équipe, frameworks, podman…) : `kiln set <clé>=<valeur>`, sur une branche.
+Le projet est généré et tenu à jour par [ion-repo](https://github.com/antoine-tena/ion-repo). Changer un
+paramètre (équipe, frameworks, podman…) : `ion repo set <clé>=<valeur>`, sur une branche.
 
 ## Installation
 
 Prérequis : ceux du démarrage rapide{% if podman %}, plus [podman](https://podman.io/){% endif %}.
-`kiln install` installe les dépendances ({{ installed | join(', ') }})
+`ion repo install`{% if installed %} installe les dépendances ({{ installed | join(', ') }}){% endif %}
 {%- if backend in ['django', 'fastapi'] %}, crée `{{ bp }}.env`{% endif %}
-{%- if backend == 'django' %}, applique les migrations{% endif %} et active les garde-fous du
+{%- if backend == 'django' %}, applique les migrations{% endif %}{{ ' et' if installed }} active les garde-fous du
 commit (pre-commit, dont le refus de commiter sur `main` ou `develop`). On peut la relancer sans
 risque.
 
@@ -85,9 +117,18 @@ uv tool install --editable {{ bd }}   # depuis la racine : la commande sur tout 
 ```sh
 cd {{ bd }} && ./mvnw -q package -DskipTests && java -jar target/{{ name }}-0.1.0.jar
 ```
+{%- elif not has_app and claude_plugin | default(false) %}
+Rien à lancer : c'est un plugin Claude Code. L'installer :
+
+```sh
+claude plugin marketplace add {{ owner or '<compte>' }}/{{ name }}
+claude plugin install {{ plugin_name }}@{{ name }}
+```
+{%- elif not has_app %}
+Rien à lancer ici : ion-repo n'apporte que la partie commune (CI, garde-fous, règles, charte).
 {%- else %}
 ```sh
-kiln dev
+ion repo dev
 ```
 {% endif %}
 {%- if backend in ['django', 'fastapi'] %}
@@ -102,68 +143,74 @@ kiln dev
 {%- elif backend == 'java' and front_url %}
 - API Java : son jar, reconstruit à chaque lancement ; réglages locaux dans `{{ bp }}.env`.
 {%- endif %}
-{%- if front_url %}
+{%- if frontend == 'tauri' %}
+- L'app s'ouvre dans sa fenêtre, son interface servie par Vite sur {{ front_url }}. Les installeurs
+  Windows (`.msi`, `.exe`) et macOS (`.dmg`) : `cd {{ fd }} && pnpm tauri build` sur le système
+  visé, ou la CI, qui les construit tous les deux.
+{%- elif front_url %}
 - Frontend : {{ front_url }}
 {%- if backend in ['django', 'fastapi'] and js_front %} (les appels `/api` sont relayés vers le backend){% endif %}.
 {%- endif %}
 {%- if front_url or backend in ['django', 'fastapi', 'data'] %}
 
-`kiln dev` laisse tout tourner en arrière-plan et propose de suivre les journaux ; ensuite
-`kiln dev status`, `kiln dev logs [service] -f`, `kiln dev stop` (`--foreground` : dans le
+`ion repo dev` laisse tout tourner en arrière-plan et propose de suivre les journaux ; ensuite
+`ion repo dev status`, `ion repo dev logs [service] -f`, `ion repo dev stop` (`--foreground` : dans le
 terminal, jusqu'à Ctrl+C). Un processus de plus (un worker, une tâche de fond) se déclare dans le
 `Procfile.dev` de son dossier, une ligne `nom: commande`.
 {%- endif %}
 {%- if podman %}
 
-`kiln dev --containers` lance toute la pile dans podman, comme en production (`compose.yaml`).
+`ion repo dev --containers` lance toute la pile dans podman, comme en production (`compose.yaml`).
 {%- endif %}
 
 ## Vérifier le code
 
 ```sh
-kiln check
+ion repo check
 ```
 
-{% if backend == 'java' -%}
-`./mvnw verify` pour le backend Java (compilation stricte, JUnit, couverture)
-{%- if frontend in ['streamlit', 'dash'] %}, ruff, mypy et pytest pour le frontend Python{% endif %}
-{%- else -%}
-Ruff, mypy et pytest pour chaque projet Python
-{%- endif %}
-{%- if frontend in ['nuxt', 'next'] %}, ESLint et le contrôle des types côté frontend
-{%- elif frontend == 'astro' %}, `astro check` côté frontend{%- elif frontend == 'vite-react' %}, ESLint et `tsc` côté frontend{% endif %}, puis la charte (`charter`).
+{{ checks ~ ', puis la charte (`charter`).' if checks else 'La charte (`charter`).' }}
 
 {% if backend == 'django' and frontend == 'nuxt' -%}
 ## Contrat d'API
 
 Le front appelle l'API par `useApi()`, typé par `openapi.json`. Après tout changement d'une route
-ou d'un schéma du backend, `kiln contract` exporte `openapi.json` depuis le code Django, puis
+ou d'un schéma du backend, `ion repo contract` exporte `openapi.json` depuis le code Django, puis
 régénère `{{ fp }}app/types/api.d.ts`. Les deux fichiers se commitent avec le changement ; la CI
 échoue s'ils ont dérivé du code.
 
 {% endif -%}
 ## Mettre à jour
 
-Sur une branche dédiée, avec un arbre propre : `kiln update` (mises à jour compatibles) ou
-`kiln update --major` (versions majeures comprises). La commande rapporte les évolutions de kiln
+Sur une branche dédiée, avec un arbre propre : `ion repo update` (mises à jour compatibles) ou
+`ion repo update --major` (versions majeures comprises). La commande rapporte les évolutions d'ion-repo
 sans écraser les modifications locales, met à jour les dépendances, puis lance les contrôles.
-Avec Claude Code, le skill `/kiln:update` fait tout : l'outil kiln, puis le dépôt.
+Avec Claude Code, le skill `/repo:update` fait tout : l'outil ion-repo, puis le dépôt.
 
 ## Suivi du travail
 
-Ce qui reste à faire est dans [`docs/backlog/`](docs/backlog/) : `backlog.md` (les tickets, par
-priorité), `done.md` (ceux qui sont faits), `rejected.md` (ce qui a été refusé) et `urgent.md` (ce que seul un humain peut faire).
+Ce qui reste à faire est dans [`docs/backlog/`](docs/backlog/) : `tickets/` (un fichier par
+ticket), `releases/` (un fichier par version prévue), `done.md` (ceux qui sont faits), `rejected.md` (ce qui a été refusé) et `urgent.md` (ce que seul un humain peut faire).
 
 ## Contribuer
 
 1. Créer une branche depuis `develop` : `feat/…`, `fix/…` ([BRANCHES]).
-2. Respecter la charte ([`.claude/rules/kiln/`](.claude/rules/kiln/), [`CLAUDE.md`](CLAUDE.md)).
+2. Respecter la charte ([`.claude/rules/ion-repo/`](.claude/rules/ion-repo/), [`CLAUDE.md`](CLAUDE.md)).
 3. Fusionner la branche dans `develop` (`git merge --no-ff`, puis push), sans attendre
-   d'approbation : skill `/kiln:merge` avec Claude Code. Une pull request reste possible pour
+   d'approbation : skill `/repo:merge` avec Claude Code. Une pull request reste possible pour
    demander un avis. On ne commite jamais directement sur `main` ou `develop`.
+{%- if license | default('') %}
+
+## Licence
+
+[{{ license }}](LICENSE).
+{%- endif %}
 {%- else -%}
+{%- set back_check = '`./mvnw verify` for the Java backend (strict compilation, JUnit, coverage)' ~ (', ruff, mypy and pytest for the Python frontend' if frontend in ['streamlit', 'dash'] else '') if backend == 'java' else ('Ruff, mypy and pytest for each Python project' if python_dirs else '') -%}
+{%- set front_check = {'nuxt': 'ESLint and type checks for the frontend', 'next': 'ESLint and type checks for the frontend', 'astro': ('ESLint, and each site (types, build, weight, no tracker, every language)' if fleet else '`astro check` for the frontend'), 'vite-react': 'ESLint and `tsc` for the frontend', 'tauri': 'ESLint and `tsc` for the interface, rustfmt and Clippy for the Rust core'}.get(frontend) -%}
+{%- set checks = [back_check, front_check] | select | join(', ') -%}
 {%- set back_text = {'django': 'the API, in Django + Django Ninja', 'fastapi': 'the API, in FastAPI', 'data': 'the data chain (polars or NumPy, Plotly) and the marimo notebooks', 'cli': 'the command-line tool `' ~ name ~ '`', 'java': 'the Java 25 backend (Maven, no framework)'}.get(backend) -%}
-{%- set front_text = {'nuxt': 'the interface, in Nuxt 4 + Vue 3', 'next': 'the interface, in Next.js 16 + React 19', 'astro': 'the site, in Astro 7', 'vite-react': 'the interface, in Vite + React 19', 'streamlit': 'the dashboard, in Streamlit', 'dash': 'the dashboard, in Dash'}.get(frontend) -%}
+{%- set front_text = {'nuxt': 'the interface, in Nuxt 4 + Vue 3', 'next': 'the interface, in Next.js 16 + React 19', 'astro': 'the site, in Astro 7', 'vite-react': 'the interface, in Vite + React 19', 'tauri': 'the desktop app, in Tauri 2 (Rust core) + React 19', 'streamlit': 'the dashboard, in Streamlit', 'dash': 'the dashboard, in Dash'}.get(frontend) -%}
 # {{ title }}
 
 {{ description }}
@@ -172,22 +219,28 @@ priorité), `done.md` (ceux qui sont faits), `rejected.md` (ce qui a été refus
 
 After cloning, from the root of the repo (requirements: [uv](https://docs.astral.sh/uv/)
 {%- if backend == 'java' %}, a JDK 25{{ ',' if js_front else ' and' }} `unzip`{% endif %}
-{%- if js_front %} and [pnpm](https://pnpm.io/) with Node 24{% endif %}):
+{%- if js_front %}{{ ',' if frontend == 'tauri' else ' and' }} [pnpm](https://pnpm.io/) with Node 24{% endif %}
+{%- if frontend == 'tauri' %} and [Rust](https://rustup.rs/) through rustup; on Linux and WSL, WebKitGTK, which `ion repo install` names{% endif %}):
 
 ```sh
-uv tool install kiln-cli   # once per machine
-kiln install
-{%- if front_url or backend not in ['cli', 'java'] %}
-kiln dev
+uv tool install ion-sh && ion add repo   # once per machine
+ion repo install
+{%- if front_url or backend not in ['cli', 'java', 'none'] %}
+ion repo dev
 {%- endif %}
 ```
 
 {% if backend == 'cli' and not front_url -%}
 Then run the tool: `cd {{ bd }} && uv run {{ name }} --help`, or install it on the machine with
 `uv tool install --editable {{ bd }}`.
+{%- if pypi_name | default('') %} Without the repo, from its first release on PyPI:
+`uv tool install {{ pypi_name }}`.
+{%- endif %}
 {%- elif backend == 'java' and not front_url -%}
 Then check the backend: `cd {{ bd }} && ./mvnw verify`.
-{%- else -%}
+{%- elif frontend == 'tauri' -%}
+The app's window opens by itself.
+{%- elif has_app -%}
 Then open {{ open_url }}.
 {%- endif %}
 
@@ -202,12 +255,20 @@ Then open {{ open_url }}.
 {% if back_text %}
 - `{{ bdir }}`: {{ back_text }}.
 {%- endif %}
-{%- if front_text %}
+{%- if fleet %}
+- `core/`: what every site shares, with the fleet's settings (`fleet.toml`).
+- `sites/<slug>/`: one site, described by its `site.toml`. A new site starts as a copy of
+  `core/templates/site/`.
+{%- elif front_text %}
 - `{{ fdir }}`: {{ front_text }}.
 {%- endif %}
-- [`CLAUDE.md`](CLAUDE.md) and [`.claude/rules/kiln/`](.claude/rules/kiln/): the code charter
+- [`CLAUDE.md`](CLAUDE.md) and [`.claude/rules/ion-repo/`](.claude/rules/ion-repo/): the code charter
   and the way of working, for humans and agents alike.
 - `.vscode/`: settings and recommended extensions, shared by the whole team.
+{%- if claude_plugin | default(false) %}
+- `plugins/{{ plugin_name }}/` and `.claude-plugin/marketplace.json`: the {{ "command's " if backend == 'cli' }}Claude Code
+  plugin, and the catalog that publishes it.
+{%- endif %}
 {%- if podman %}
 - `compose.yaml` and the `Containerfile`s: the stack in podman containers.
 {%- endif %}
@@ -220,15 +281,15 @@ Then open {{ open_url }}.
   `develop` whose CI is green.
 {%- endif %}
 
-The project is generated and kept current by [kiln](https://github.com/antoine-tena/kiln). To
-change a setting (team, frameworks, podman…): `kiln set <key>=<value>`, on a branch.
+The project is generated and kept current by [ion-repo](https://github.com/antoine-tena/ion-repo). To
+change a setting (team, frameworks, podman…): `ion repo set <key>=<value>`, on a branch.
 
 ## Install
 
 Requirements: those of the quick start{% if podman %}, plus [podman](https://podman.io/){% endif %}.
-`kiln install` installs the dependencies ({{ installed | join(', ') }})
+`ion repo install`{% if installed %} installs the dependencies ({{ installed | join(', ') }}){% endif %}
 {%- if backend in ['django', 'fastapi'] %}, creates `{{ bp }}.env`{% endif %}
-{%- if backend == 'django' %}, applies the migrations{% endif %} and turns on the commit guards
+{%- if backend == 'django' %}, applies the migrations{% endif %}{{ ' and' if installed }} turns on the commit guards
 (pre-commit, which also refuses commits on `main` and `develop`). It can be run again safely.
 
 ## Run the project
@@ -241,9 +302,18 @@ uv tool install --editable {{ bd }}   # from the root: the command on the whole 
 ```sh
 cd {{ bd }} && ./mvnw -q package -DskipTests && java -jar target/{{ name }}-0.1.0.jar
 ```
+{%- elif not has_app and claude_plugin | default(false) %}
+Nothing to run: this is a Claude Code plugin. To install it:
+
+```sh
+claude plugin marketplace add {{ owner or '<account>' }}/{{ name }}
+claude plugin install {{ plugin_name }}@{{ name }}
+```
+{%- elif not has_app %}
+Nothing to run here: ion-repo only brings the common part (CI, guards, rules, charter).
 {%- else %}
 ```sh
-kiln dev
+ion repo dev
 ```
 {% endif %}
 {%- if backend in ['django', 'fastapi'] %}
@@ -258,63 +328,67 @@ kiln dev
 {%- elif backend == 'java' and front_url %}
 - Java API: its jar, rebuilt at each start; local settings in `{{ bp }}.env`.
 {%- endif %}
-{%- if front_url %}
+{%- if frontend == 'tauri' %}
+- The app opens in its own window, its interface served by Vite on {{ front_url }}. The Windows
+  (`.msi`, `.exe`) and macOS (`.dmg`) installers: `cd {{ fd }} && pnpm tauri build` on the target
+  system, or the CI, which builds both.
+{%- elif front_url %}
 - Frontend: {{ front_url }}
 {%- if backend in ['django', 'fastapi'] and js_front %} (`/api` calls are proxied to the backend){% endif %}.
 {%- endif %}
 {%- if front_url or backend in ['django', 'fastapi', 'data'] %}
 
-`kiln dev` leaves it all running in the background and offers to follow the logs; then
-`kiln dev status`, `kiln dev logs [service] -f`, `kiln dev stop` (`--foreground`: in the
+`ion repo dev` leaves it all running in the background and offers to follow the logs; then
+`ion repo dev status`, `ion repo dev logs [service] -f`, `ion repo dev stop` (`--foreground`: in the
 terminal, until Ctrl+C). One more process (a worker, a background task)
 goes in its folder's `Procfile.dev`, one `name: command` line.
 {%- endif %}
 {%- if podman %}
 
-`kiln dev --containers` runs the whole stack in podman, as in production (`compose.yaml`).
+`ion repo dev --containers` runs the whole stack in podman, as in production (`compose.yaml`).
 {%- endif %}
 
 ## Check the code
 
 ```sh
-kiln check
+ion repo check
 ```
 
-{% if backend == 'java' -%}
-`./mvnw verify` for the Java backend (strict compilation, JUnit, coverage)
-{%- if frontend in ['streamlit', 'dash'] %}, ruff, mypy and pytest for the Python frontend{% endif %}
-{%- else -%}
-Ruff, mypy and pytest for each Python project
-{%- endif %}
-{%- if frontend in ['nuxt', 'next'] %}, ESLint and type checks for the frontend
-{%- elif frontend == 'astro' %}, `astro check` for the frontend{%- elif frontend == 'vite-react' %}, ESLint and `tsc` for the frontend{% endif %}, then the charter (`charter`).
+{{ checks ~ ', then the charter (`charter`).' if checks else 'The charter (`charter`).' }}
 
 {% if backend == 'django' and frontend == 'nuxt' -%}
 ## API contract
 
 The front calls the API through `useApi()`, typed by `openapi.json`. After any change to a route
-or a schema of the backend, `kiln contract` exports `openapi.json` from the Django code, then
+or a schema of the backend, `ion repo contract` exports `openapi.json` from the Django code, then
 regenerates `{{ fp }}app/types/api.d.ts`. Both files are committed with the change; CI fails
 when they drift from the code.
 
 {% endif -%}
 ## Update
 
-On a dedicated branch, with a clean tree: `kiln update` (compatible upgrades) or
-`kiln update --major` (major versions too). It brings kiln's improvements without overwriting
+On a dedicated branch, with a clean tree: `ion repo update` (compatible upgrades) or
+`ion repo update --major` (major versions too). It brings ion-repo's improvements without overwriting
 local changes, upgrades the dependencies, then runs the checks. With Claude Code, the
-`/kiln:update` skill does it all: the kiln tool, then the repo.
+`/repo:update` skill does it all: the ion-repo tool, then the repo.
 
 ## Work tracking
 
-What is left to do lives in [`docs/backlog/`](docs/backlog/): `backlog.md` (tickets, by
-priority), `done.md` (closed ones), `rejected.md` (what was turned down) and `urgent.md` (what only a human can do).
+What is left to do lives in [`docs/backlog/`](docs/backlog/): `tickets/` (a file per
+ticket), `releases/` (a file per planned release), `done.md` (closed ones), `rejected.md` (what was turned down) and `urgent.md` (what only a human can do).
 
 ## Contributing
 
 1. Branch off `develop`: `feat/…`, `fix/…` ([BRANCHES]).
-2. Follow the charter ([`.claude/rules/kiln/`](.claude/rules/kiln/), [`CLAUDE.md`](CLAUDE.md)).
+2. Follow the charter ([`.claude/rules/ion-repo/`](.claude/rules/ion-repo/), [`CLAUDE.md`](CLAUDE.md)).
 3. Merge the branch into `develop` (`git merge --no-ff`, then push), without waiting for an
-   approval: the `/kiln:merge` skill with Claude Code. A pull request stays possible to ask for
+   approval: the `/repo:merge` skill with Claude Code. A pull request stays possible to ask for
    an opinion. Never commit directly on `main` or `develop`.
+{%- if license | default('') %}
+
+## License
+
+[{{ license }}](LICENSE).
+{%- endif %}
+{%- endif %}
 {%- endif %}

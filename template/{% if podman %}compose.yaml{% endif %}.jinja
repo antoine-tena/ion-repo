@@ -1,7 +1,7 @@
 {% from "macros.jinja" import db_port -%}
 {%- set base = name | replace('-', '_') -%}
 {%- set front_port = {'nuxt': 3000, 'next': 3000, 'astro': 4321, 'vite-react': 4173, 'streamlit': 8501, 'dash': 8050}.get(frontend) -%}
-# The project's stack under podman: `kiln dev --containers` (podman-compose up --build); `kiln dev`
+# The project's stack under podman: `ion repo dev --containers` (podman-compose up --build); `ion repo dev`
 # starts only its database and runs the code on the machine.
 # Images built from the root of the repo (`.containerignore`); never docker.
 name: {{ name }}
@@ -39,7 +39,7 @@ services:
       POSTGRES_DB: {{ base }}
     volumes:
       - db-data:/var/lib/postgresql/data
-    # For the code run on the machine by `kiln dev`, on the loopback only.
+    # For the code run on the machine by `ion repo dev`, on the loopback only.
     ports:
       - "127.0.0.1:{{ db_port(name) }}:5432"
     healthcheck:
@@ -74,6 +74,31 @@ services:
       interval: 10s
       timeout: 10s
       retries: 10
+{%- if backend == 'django' and (worker | default('none')) == 'none' %}
+
+  # The Outbox dispatcher and the scheduled jobs (`jobs`), one process only. Its probe reads the
+  # heartbeat the scheduler rewrites every minute: a frozen scheduler turns unhealthy.
+  scheduler:
+    <<: *hardened
+    build:
+      context: .
+      dockerfile: backend/Containerfile
+    env_file:
+      - backend/.env
+    command: ["python", "manage.py", "run_scheduler"]
+    environment:
+      DATABASE_URL: postgres://{{ base }}:{{ base }}_local@db:5432/{{ base }}
+    # The backend migrates at its start, and the scheduler's tables come with it.
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "manage.py", "scheduler_health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+{%- endif %}
 {%- elif backend == 'data' %}
 
   notebooks:

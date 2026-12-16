@@ -1,7 +1,8 @@
 [project]
-# Sur PyPI, `kiln` est pris : la distribution s'appelle kiln-cli, la commande reste `kiln`.
-name = "kiln-cli"
-version = "0.4.9"
+# ion-repo, l'outil de la famille Ion qui tient les repos (kiln jusqu'au 31 octobre 2026). `pypi.yml`
+# a publié une dernière fois le même code sous `kiln-cli`, à v0.4.11 : il y a fait passer ses testeurs.
+name = "ion-repo"
+version = "0.4.15"
 description = "Claude Code's workshop: start every new project, and rescue every old one, like a senior engineer would — even if you're not one."
 # README.md, its relative images and links made absolute for PyPI (fancy-pypi-readme, below).
 dynamic = ["readme"]
@@ -23,27 +24,31 @@ classifiers = [
     "Topic :: Software Development :: Build Tools",
 ]
 requires-python = ">=3.14"
-dependencies = ["copier>=9.4,<10", "packaging>=24"]
+dependencies = [
+    "copier>=9.4,<10",
+    "ion-score>=0.1.2",
+    "packaging>=24",
+]
 
 [project.urls]
-Homepage = "https://github.com/antoine-tena/kiln"
-Changelog = "https://github.com/antoine-tena/kiln/blob/develop/CHANGELOG.md"
-Issues = "https://github.com/antoine-tena/kiln/issues"
+Homepage = "https://github.com/antoine-tena/ion-repo"
+Changelog = "https://github.com/antoine-tena/ion-repo/blob/develop/CHANGELOG.md"
+Issues = "https://github.com/antoine-tena/ion-repo/issues"
 
 [project.scripts]
-kiln = "kiln.cli:main"
-# Même commande sous le nom du paquet, pour que `uvx kiln-cli new` marche sans `--from`.
-kiln-cli = "kiln.cli:main"
-charter = "kiln.charter.cli:run"
+ion-repo = "ion_repo.cli:main"
+charter = "ion_repo.charter.cli:run"
 # Its name before kiln 0.4.0, still called by adopted repos and older generated ones.
-charte = "kiln.charter.cli:run"
+charte = "ion_repo.charter.cli:run"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/kiln"]
+packages = ["src/ion_repo"]
 
 # Le journal des versions voyage avec l'outil : `kiln update` en montre les nouveautés.
 [tool.hatch.build.targets.wheel.force-include]
-"CHANGELOG.md" = "kiln/CHANGELOG.md"
+"CHANGELOG.md" = "ion_repo/CHANGELOG.md"
+# The pieces table of `copier.yml` (`pieces.py`), at the tool's own release.
+"copier.yml" = "ion_repo/copier.yml"
 
 # The commit the tool is built from (`kiln/_build.json`): a folder install says what it is.
 [tool.hatch.build.targets.wheel.hooks.custom]
@@ -63,16 +68,17 @@ path = "README.md"
 
 [[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
 pattern = '(src|srcset)="(?!https?://)([^"]+)"'
-replacement = '\1="https://raw.githubusercontent.com/antoine-tena/kiln/v$HFPR_VERSION/\2"'
+replacement = '\1="https://raw.githubusercontent.com/antoine-tena/ion-repo/v$HFPR_VERSION/\2"'
 
 [[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
 pattern = '\]\((?!https?://|#)([^)\s]+)\)'
-replacement = '](https://github.com/antoine-tena/kiln/blob/v$HFPR_VERSION/\1)'
+replacement = '](https://github.com/antoine-tena/ion-repo/blob/v$HFPR_VERSION/\1)'
 
 [dependency-groups]
 dev = [
     "mypy",
     "pytest",
+    "pytest-rerunfailures>=16.7",
     "pytest-xdist>=3.8.0",
     "ruff",
 ]
@@ -86,12 +92,18 @@ markers = ["e2e: end to end, slow and networked (uv run pytest -m e2e)"]
 # A deprecation is a failure to come: it fails the tests now (an escape in copier.yml slipped
 # through as a warning).
 filterwarnings = ["error::DeprecationWarning"]
+# A passed test's folder goes at once, even under `--basetemp`: the end-to-end projects take
+# gigabytes. A failed test's stays, to be looked at.
+tmp_path_retention_policy = "failed"
 
 [tool.ruff]
 line-length = 100
 target-version = "py314"
 # Les fichiers du modèle sont vérifiés dans les projets générés (tests et kiln check).
 extend-exclude = ["template"]
+# Plugin scripts run under whatever `python3` the PATH holds (a pyenv pin, a venv, macOS):
+# kept valid from 3.11 (tomllib), so no 3.14-only syntax there (issue #90).
+per-file-target-version = { "plugins/**/*.py" = "py311" }
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "N", "UP", "B", "SIM", "RUF", "ANN"]
@@ -111,3 +123,4 @@ ignore_missing_imports = true
 [[tool.mypy.overrides]]
 module = ["yaml"]
 ignore_missing_imports = true
+

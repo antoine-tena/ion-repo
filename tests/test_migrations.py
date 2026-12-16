@@ -1,4 +1,4 @@
-"""kiln update and a project of kiln 0.3: the conversions Copier cannot make."""
+"""ion repo update and a project of kiln 0.3: the conversions Copier cannot make."""
 
 import os
 import subprocess
@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from kiln import migrations
+from ion_repo import frozen, migrations
 
 LEGACY_CHARTER = """\
 # Notre commentaire.
@@ -72,9 +72,26 @@ def test_legacy_answers_get_their_new_names_and_the_team_of_that_time(tmp_path: 
 
     data = migrations.answers_for_update(tmp_path, {"podman": True})
 
-    assert data["name"] == "myapp" and data["size"] == "flame" and data["frontend"] == "none"
+    assert data["name"] == "myapp" and data["size"] == "medium" and data["frontend"] == "none"
     assert data["language"] == "fr" and data["java_package"] == "fr.myapp" and data["podman"]
     assert "nom" not in data
+
+
+def test_a_size_named_after_the_fire_gets_its_plain_name(tmp_path: Path) -> None:
+    (tmp_path / ".copier-answers.yml").write_text(
+        "_commit: v0.4.9\nname: myapp\nsize: ember\nci_runner: local\n"
+    )
+
+    assert migrations.answers_for_update(tmp_path, {}) == {"size": "small"}
+    assert migrations.answers_for_update(tmp_path, {"size": "large"}) == {"size": "large"}
+
+
+def test_a_template_before_the_plain_sizes_gets_its_fire_names() -> None:
+    answers: dict[str, object] = {"name": "myapp", "size": "small"}
+
+    assert frozen.answers_for("v0.4.9", answers) == {"name": "myapp", "size": "ember"}
+    assert frozen.answers_for("v0.4.10-rc.1", answers) == answers
+    assert frozen.answers_for("v0.3.3", answers) == {"nom": "myapp", "envergure": "ember"}
 
 
 def test_rules_are_cited_by_their_new_identifiers(tmp_path: Path) -> None:
@@ -114,3 +131,21 @@ def test_without_gh_the_ci_stays_on_the_machine(
     monkeypatch.setenv("PATH", str(tmp_path))  # no gh at all
 
     assert migrations.ci_runner_for(tmp_path) == "local"
+
+
+def test_a_repo_adopted_on_npm_before_the_answer_gets_it_at_update(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Adopted before `node_manager` existed: the update rendered pnpm rules and CI over npm.
+    monkeypatch.setattr(migrations, "ci_runner_for", lambda root: "local")
+    answers = "_commit: v0.4.15\nfrontend: vite-react\nfrontend_dir: .\nci_runner: local\n"
+    (tmp_path / ".copier-answers.yml").write_text(answers)
+    (tmp_path / "package-lock.json").write_text("{}")
+
+    assert migrations.answers_for_update(tmp_path, {})["node_manager"] == "npm"
+    # A pnpm front, or one without any front, keeps the default.
+    (tmp_path / "package-lock.json").unlink()
+    (tmp_path / "pnpm-lock.yaml").write_text("")
+    assert "node_manager" not in migrations.answers_for_update(tmp_path, {})
+    (tmp_path / ".copier-answers.yml").write_text("_commit: v0.4.15\nfrontend: none\n")
+    assert "node_manager" not in migrations.answers_for_update(tmp_path, {})

@@ -1,0 +1,80 @@
+{%- set bd = backend_dir | default('backend') %}{%- set fd = frontend_dir | default('frontend') %}{%- set bp = '' if bd == '.' else bd ~ '/' %}{%- set fp = '' if fd == '.' else fd ~ '/' %}{%- set bdir = bd ~ '/' %}{%- set fdir = fd ~ '/' -%}
+{%- set level = {'tiny': 0, 'small': 1, 'medium': 2, 'large': 3}[size] -%}
+---
+paths:
+  - "{{ fp }}**"
+---
+<!-- Written by ion-repo and kept current by `ion repo update`: do not edit, it would be overwritten. -->
+# Frontend: Astro 7
+
+{% if fleet -%}
+A fleet: `core/` shared by every site (`components/`, `styles/`, `tooling/`, `config.mjs`),
+`sites/<slug>/` one site each (`site.toml`, `src/`, `public/`). Run one: `ion repo dev` (the
+first site; another: `pnpm dev <slug>`); check: `ion repo check` (the sites the branch changed).
+
+## Sites
+
+- **[SITE-TOML]** `site.toml` says who the site is: `slug` (the folder's name), `formula` and
+  `case` (the lists of `core/fleet.toml`), `languages`, `core`, `studio`, `url` (its public
+  address, which canonical links and absolute sharing images come from). A value the fleet
+  decides is written in `core/fleet.toml`, never in a script.
+- **[SITE-OWN]** What one site needs lives in its folder; it goes to `core/` only once a second
+  site uses it.
+- **[SITE-PROMISES]** Each page stays within its formula's weight, loads nothing from a tracker
+  and exists in every declared language: `core/tooling/` checks it. A new third-party host is
+  added to `allowed_domains` and justified.
+- **[CORE-VERSION]** A change of `core/` that a site could notice raises the version in
+  `core/package.json`, and each `site.toml` follows, unless the site must stay on the older core:
+  tag it first (`pnpm core:tag`, then `git push origin core-vX.Y.Z`), the site's `core` then
+  names that tag and it is built from it. A site leaving the fleet: `pnpm export:site <slug> <folder>`.
+{%- else -%}
+`{{ fp }}src/`: pages (`pages/`), layouts (`layouts/`), styles, constants (`constants.ts`). Read
+`{{ fp }}AGENTS.md` before using an Astro API. Run: `ion repo dev` (an agent runs
+`astro dev --background`, then `astro dev stop`); check: `ion repo check` (`astro check`).
+{%- endif %}
+
+## Code
+
+- **[STRICT-TS]** TypeScript at Astro's `strictest` setting, in `.ts` files as in the front matter
+  and the `<script>` of `.astro` files.
+- **[NO-ANY]** No `any`: `unknown`, then a type narrowing.
+- **[ASYNC-AWAIT]** `async/await` with `try/catch` only; `.then().catch()` chains are banned.
+- **[MODERN-ASTRO]** Astro 7: content collections typed by a schema, `astro:env` for
+  configuration, islands (`client:*`) only for interaction.
+- **[STATIC-FIRST]** A page is rendered at build time. On-demand rendering or an island
+  (`client:*`) is justified where it is used, by a need for interaction or fresh data.
+- **[CONTENT-COLLECTIONS]** Editorial content (articles, documentation pages) lives in content
+  collections (`src/content/`) typed by a schema: never long text written in a page.
+- **[API-CALLS]** A page never calls the API inline: it goes through a typed function of
+  `src/lib/` that validates the response before returning it.
+- **[UI-STATES]** Every area that loads data in the browser handles the three states explicitly:
+  loading, error (an understandable message) and empty list.
+- **[ACCESSIBILITY]** Every field has an associated `<label>`, every icon button an `aria-label`,
+  every informative image an `alt` (Astro's `<Image />`). Everything works with the keyboard and
+  focus stays visible.
+- **[TEST-DENSITY]** The front's test density never drops: its floor in `charter.toml` is raised
+  as it goes up (floor).
+
+## Styling
+
+- **[STYLE-1]** No `<style>` tag in a `.astro` file: a component holds only markup (utility
+  classes) and, when needed, a `<script>`.
+- **[STYLE-2]** **Tailwind by default**, right in the markup. Separate CSS only for a multi-step
+  animation, a native browser element or a black-box third-party component.
+- **[STYLE-3]** `{{ 'core/styles/global.css' if fleet else 'src/styles/global.css' }}` is the only CSS file, imported by the base layout: it
+  imports Tailwind and holds the theme tokens (`@theme`). A component writes the class of a
+  token, never an arbitrary value that copies it.
+- **[STYLE-5]** Banned: bursts of arbitrary classes, `@apply` to rebuild a component,
+  `!important` except to override a third-party library that forces it.
+{%- if level >= 2 %}
+
+## Performance and quality
+
+- **[CORE-WEB-VITALS]** Budgets at the 75th percentile, on mobile: **LCP < 2.5 s**,
+  **INP < 200 ms**, **CLS < 0.1**. A regression beyond them blocks the release.
+- **[JS-BUDGET]** A JavaScript budget per page, checked at build time.
+- **[MODERN-IMAGES]** Images through `<Image />`, in AVIF/WebP, sized, loaded lazily below the
+  first screen.
+- **[AUTOMATED-ACCESSIBILITY]** Main pages pass an automated `axe-core` check; target
+  **WCAG 2.2 level AA**.
+{%- endif %}

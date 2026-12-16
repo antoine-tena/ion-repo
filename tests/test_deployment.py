@@ -31,14 +31,62 @@ def test_vps_brings_server_files_scripts_and_docs(tmp_path: Path) -> None:
         "siteUrl": "https://demo.example.com",
     }
     compose = yaml.safe_load((project_dir / "config/vps/compose.yaml").read_text())
-    assert set(compose["services"]) == {"db", "backend"}
+    assert set(compose["services"]) == {"db", "backend", "scheduler"}
     assert compose["services"]["backend"]["read_only"] is True
-    assert "api.demo.example.com {" in (project_dir / "config/vps/Caddyfile").read_text()
+    caddyfile = (project_dir / "config/vps/Caddyfile").read_text()
+    assert "api.demo.example.com {" in caddyfile
+    # The health probe names the public host, the only one Django accepts.
+    assert "Host api.demo.example.com" in caddyfile
     for unit in ("backup", "restore-test", "heal"):
         assert (project_dir / f"config/vps/demo-{unit}.timer").is_file()
         service = (project_dir / f"config/vps/demo-{unit}.service").read_text()
         assert f"ExecStart=/usr/local/sbin/demo-{unit}" in service
     assert (project_dir / "docs/operations/production.md").is_file()
+
+
+def test_the_vps_scheduler_runs_the_backend_image_and_is_probed_by_its_heartbeat(
+    tmp_path: Path,
+) -> None:
+    project_dir = generate(tmp_path / "demo", **VPS_ANSWERS)
+
+    scheduler = yaml.safe_load((project_dir / "config/vps/compose.yaml").read_text())["services"][
+        "scheduler"
+    ]
+    assert scheduler["image"] == "localhost/demo_backend:latest"
+    assert scheduler["command"] == ["python", "manage.py", "run_scheduler"]
+    assert scheduler["healthcheck"]["test"] == ["CMD", "python", "manage.py", "scheduler_health"]
+    assert scheduler["read_only"] is True
+    switch = (project_dir / "config/vps/deploy-remote.sh").read_text()
+    assert 'SERVICES="backend scheduler"' in switch
+    assert "compose stop $SERVICES" in switch
+    assert "--force-recreate $SERVICES" in switch
+
+
+def test_a_celery_project_gets_no_scheduler_container(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo", worker="celery", **VPS_ANSWERS)
+
+    compose = yaml.safe_load((project_dir / "config/vps/compose.yaml").read_text())
+    assert set(compose["services"]) == {"db", "backend"}
+    assert 'SERVICES="backend"' in (project_dir / "config/vps/deploy-remote.sh").read_text()
+    assert "scheduler" not in yaml.safe_load((project_dir / "compose.yaml").read_text())["services"]
+
+
+def test_vps_ports_and_caddy_site_suit_a_shared_server(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo", **VPS_ANSWERS, vps_port=8010, vps_db_port=5442)
+
+    backend = yaml.safe_load((project_dir / "config/vps/compose.yaml").read_text())["services"]
+    assert backend["db"]["ports"] == ["127.0.0.1:5442:5432"]
+    assert "127.0.0.1:8010" in backend["backend"]["command"]
+    assert "@127.0.0.1:5442/demo" in backend["backend"]["environment"]["DATABASE_URL"]
+    assert "@127.0.0.1:5442/demo" in backend["scheduler"]["environment"]["DATABASE_URL"]
+    caddyfile = (project_dir / "config/vps/Caddyfile").read_text()
+    assert "reverse_proxy 127.0.0.1:8010" in caddyfile
+    # A site file imported by the server's Caddyfile: no global options block of its own.
+    assert not caddyfile.lstrip().startswith("{")
+    switch = (project_dir / "config/vps/deploy-remote.sh").read_text()
+    assert 'CADDY_SITE="/etc/caddy/sites/$NAME.caddy"' in switch
+    assert "PORT=8010" in switch
+    assert "DB_PORT=5442" in switch
 
 
 @pytest.mark.parametrize(
@@ -59,6 +107,18 @@ def test_podman_formats_survive_rendering(tmp_path: Path) -> None:
     project_dir = generate(tmp_path / "demo", **VPS_ANSWERS)
 
     assert "--format '{{.Names}}'" in (project_dir / "config/vps/heal.sh").read_text()
+
+
+def test_vps_enables_ion_host_s_plugin(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo", **VPS_ANSWERS)
+
+    settings = json.loads((project_dir / ".claude/settings.json").read_text())
+    assert settings["extraKnownMarketplaces"]["ion-host"]["source"] == {
+        "source": "github",
+        "repo": "antoine-tena/ion-host",
+    }
+    assert settings["enabledPlugins"]["host@ion-host"] is True
+    assert not any(plugin.startswith("vps@") for plugin in settings["enabledPlugins"])
 
 
 def test_no_vps_files_without_deployment(tmp_path: Path) -> None:

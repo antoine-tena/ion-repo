@@ -1,27 +1,30 @@
-"""Draw the README's images from kiln's real output, in `docs/assets/`.
+"""Draw the README's images from ion-repo's real output, in `docs/assets/`.
 
     uv run python scripts/screenshots.py
 
-Each terminal image is the screen kiln prints, rendered in colour (true-colour escape codes
+Each terminal image is the screen ion-repo prints, rendered in colour (true-colour escape codes
 turned into SVG), for a demo project and without a version number that would date it. The
-diagram is drawn in kiln's palette, in a light and a dark variant; the logo and the social
-preview draw the banner's kiln pixel by pixel. `tests/test_docs.py` fails when a committed image
+diagram is drawn in ion-repo's palette, in a light and a dark variant; the logo and the social
+preview draw the banner's Ion logo pixel by pixel. `tests/test_docs.py` fails when a committed image
 no longer matches what this script draws: the README never shows an old screen. The animated
 demo is recorded apart (`docs/assets/kiln-new.tape`).
 """
 
 import io
+import itertools
 import os
 import re
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import redirect_stdout, suppress
 from dataclasses import dataclass
 from html import escape
 from pathlib import Path
 from unittest import mock
 
-from kiln import banner, cli, ui, update, versions
+from ion_score import ui
+
+from ion_repo import banner, cli, update, versions
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "docs/assets"
@@ -35,7 +38,7 @@ HALVES = {"▀": (0, 9.3), "▄": (9, 9.3), "█": (0, 18.3)}
 SGR = re.compile(r"\033\[([\d;]*)m")
 
 
-# --- Screens: what kiln prints, captured in colour ------------------------------------------
+# --- Screens: what ion-repo prints, captured in colour ------------------------------------------
 
 
 def captured(run: Callable[[], object]) -> str:
@@ -66,15 +69,15 @@ def kiln_command(*arguments: str) -> Callable[[], object]:
 
 
 def grid_screen() -> str:
-    return prompt("kiln grid") + captured(kiln_command("grid"))
+    return prompt("ion repo grid") + captured(kiln_command("grid"))
 
 
 def rule_screen() -> str:
-    return prompt("kiln grid pinned-actions") + captured(kiln_command("grid", "pinned-actions"))
+    return prompt("ion repo grid pinned-actions") + captured(kiln_command("grid", "pinned-actions"))
 
 
 def update_screen() -> str:
-    """The box `kiln update` shows when it crosses the latest release (from the changelog)."""
+    """The box `ion repo update` shows when it crosses the latest release (from the changelog)."""
     notes = versions.parse_changelog(versions.read_changelog())
     current, previous = notes[0].tag, notes[1].tag
 
@@ -82,7 +85,7 @@ def update_screen() -> str:
         with tempfile.TemporaryDirectory() as scratch:
             update.show_release_notes(Path(scratch), previous, current)
 
-    return prompt("kiln update") + captured(run)
+    return prompt("ion repo update") + captured(run)
 
 
 def prompt(command: str) -> str:
@@ -92,11 +95,11 @@ def prompt(command: str) -> str:
 # --- Terminal SVG ----------------------------------------------------------------------------
 
 
-def hex_color(codes: list[str]) -> str:
+def hex_color(codes: Sequence[str] | Sequence[int]) -> str:
     return "#" + "".join(f"{int(code):02x}" for code in codes)
 
 
-def svg(screen: str, label: str = "kiln welcome screen") -> str:
+def svg(screen: str, label: str = "ion-repo welcome screen") -> str:
     lines = screen.split("\n")
     while lines and not lines[-1].strip():
         lines.pop()
@@ -232,13 +235,13 @@ THEMES = (
     Theme("dark", "#0d1117", "#1c1b19", "#3a3833", "#f2efe8", "#d4d0c7", "#9a968c", "#f79628"),
 )
 # Each stage of a release, in order: its name, what it is, and what holds before the next one,
-# in the words of someone who has never seen kiln.
+# in the words of someone who has never seen ion-repo.
 STAGES = (
     ("kiln", ("template, rules,", "plugins, workflows"), "checked at each merge"),
     ("candidate", ("tried first on", "kiln's own repos"), "green on Linux, macOS"),
     ("release", ("on PyPI and", "GitHub Releases"), "next candidate ready"),
     ("rehearsal", ("your repo updated", "on a throwaway clone"), "green on every clone"),
-    ("your repos", ("kiln update merges", "template and deps"), "only if checks pass"),
+    ("your repos", ("ion repo update merges", "template and deps"), "only if checks pass"),
 )
 
 
@@ -247,9 +250,9 @@ def flow_svg(theme: Theme) -> str:
     left = (width - 5 * card_width - 4 * gap) // 2
     shapes = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
-        f'viewBox="0 0 {width} {height}" role="img" aria-label="One kiln release, from a '
+        f'viewBox="0 0 {width} {height}" role="img" aria-label="One ion-repo release, from a '
         "change checked to every repo updated: a candidate on a green CI, the release on PyPI, "
-        'a rehearsal on a clone of each repo, then kiln update in each repo">',
+        'a rehearsal on a clone of each repo, then ion repo update in each repo">',
         f'<rect width="100%" height="100%" rx="12" fill="{theme.background}"/>',
         "<g font-family=\"-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,"
         'sans-serif" text-anchor="middle">',
@@ -289,22 +292,24 @@ def flow_svg(theme: Theme) -> str:
     return "\n".join(shapes)
 
 
-# --- Logo and social preview: the banner's kiln, one square per pixel -----------------------
-
-
-def rgb(color: ui.Color) -> str:
-    return hex_color(color.true_color.split(";"))
+# --- Logo and social preview: the banner's ion-repo, one square per pixel -----------------------
 
 
 def pixels(size: int, left: int = 0, top: int = 0) -> list[str]:
-    """The kiln of the banner (`banner.LOGO`), each run of same-coloured pixels one rectangle."""
-    return [
-        f'<rect x="{left + size * found.start()}" y="{top + size * row}" '
-        f'width="{size * len(found.group())}" height="{size}" '
-        f'fill="{rgb(banner.LOGO_COLORS[found.group(1)])}"/>'
-        for row, line in enumerate(banner.LOGO)
-        for found in re.finditer(rf"([^{re.escape(banner.EMPTY)}])\1*", line)
-    ]
+    """The Ion logo of the banner (`banner.LOGO`), each run of same-coloured pixels one
+    rectangle."""
+    shapes = []
+    for row, line in enumerate(banner.LOGO):
+        column = 0
+        for pixel, run in itertools.groupby(line):
+            width = len(list(run))
+            if pixel is not None:
+                shapes.append(
+                    f'<rect x="{left + size * column}" y="{top + size * row}" '
+                    f'width="{size * width}" height="{size}" fill="{hex_color(pixel)}"/>'
+                )
+            column += width
+    return shapes
 
 
 def logo_svg(size: int = 12) -> str:
@@ -313,7 +318,7 @@ def logo_svg(size: int = 12) -> str:
     header = (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
         f'viewBox="0 0 {width} {height}" shape-rendering="crispEdges" role="img" '
-        'aria-label="kiln: a laughing kiln in pixel art">'
+        'aria-label="ion-repo: the Ion logo, an ion in flight in pixel art">'
     )
     return "\n".join([header, *pixels(size), "</svg>", ""])
 
@@ -332,21 +337,22 @@ PROMISE = (
 def social_preview_svg() -> str:
     width, height, left = 1280, 640, 560
     text = f'font-family="{FONT}"'
-    label = escape(f"kiln, {BRAND}: {' '.join(PROMISE)}")
+    label = escape(f"ion-repo, {BRAND}: {' '.join(PROMISE)}")
     shapes = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
         f'viewBox="0 0 {width} {height}" role="img" aria-label="{label}">',
-        '<defs><radialGradient id="glow" cx="0.25" cy="0.55" r="0.45">'
-        '<stop offset="0" stop-color="#f79628" stop-opacity="0.22"/>'
-        '<stop offset="1" stop-color="#f79628" stop-opacity="0"/></radialGradient></defs>',
+        '<defs><radialGradient id="glow" cx="0.35" cy="0.5" r="0.4">'
+        '<stop offset="0" stop-color="#79dfff" stop-opacity="0.20"/>'
+        '<stop offset="0.5" stop-color="#7646ee" stop-opacity="0.10"/>'
+        '<stop offset="1" stop-color="#7646ee" stop-opacity="0"/></radialGradient></defs>',
         f'<rect width="{width}" height="{height}" fill="{BACKGROUND}"/>',
         f'<rect width="{width}" height="{height}" fill="url(#glow)"/>',
         '<g shape-rendering="crispEdges">',
-        *pixels(26, left=96, top=232),
+        *pixels(16, left=40, top=240),
         "</g>",
         f'<text x="{left}" y="196" {text} font-size="112" font-weight="bold" '
-        'fill="#f2efe8">kiln</text>',
-        f'<text x="{left}" y="258" {text} font-size="40" fill="#f79628">{escape(BRAND)}</text>',
+        'fill="#f2efe8">ion-repo</text>',
+        f'<text x="{left}" y="258" {text} font-size="40" fill="#79dfff">{escape(BRAND)}</text>',
     ]
     shapes += [
         f'<text x="{left}" y="{338 + 46 * row}" {text} font-size="34" fill="#f2efe8">'
@@ -355,7 +361,7 @@ def social_preview_svg() -> str:
     ]
     shapes += [
         f'<text x="{left}" y="574" {text} font-size="24" fill="{PROMPT}">'
-        "github.com/antoine-tena/kiln</text>",
+        "github.com/antoine-tena/ion-repo</text>",
         "</svg>",
         "",
     ]
@@ -370,10 +376,14 @@ def images() -> dict[Path, str]:
     today."""
     drawn = {
         ASSETS / "kiln-logo.svg": logo_svg(),
-        ASSETS / "kiln-home.svg": svg(home_screen(), "kiln welcome screen: the commands"),
-        ASSETS / "kiln-grid.svg": svg(grid_screen(), "kiln grid: the rules kiln stands behind"),
-        ASSETS / "kiln-rule.svg": svg(rule_screen(), "kiln grid: one rule, its why and sources"),
-        ASSETS / "kiln-update.svg": svg(update_screen(), "kiln update: what is new"),
+        ASSETS / "kiln-home.svg": svg(home_screen(), "ion-repo welcome screen: the commands"),
+        ASSETS / "kiln-grid.svg": svg(
+            grid_screen(), "ion repo grid: the rules ion-repo stands behind"
+        ),
+        ASSETS / "kiln-rule.svg": svg(
+            rule_screen(), "ion repo grid: one rule, its why and sources"
+        ),
+        ASSETS / "kiln-update.svg": svg(update_screen(), "ion repo update: what is new"),
         ASSETS / "social-preview.svg": social_preview_svg(),
     }
     drawn |= {ASSETS / f"kiln-flow-{theme.name}.svg": flow_svg(theme) for theme in THEMES}
