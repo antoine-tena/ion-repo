@@ -56,6 +56,8 @@ CHECKS = (
     ["uv", "run", "ruff", "check"],
     ["uv", "run", "ruff", "format", "--check"],
 )
+REHEARSAL_REPO = "antoine-tena/ion-repo-rehearsal"
+REHEARSAL_URL = f"https://github.com/{REHEARSAL_REPO}"
 
 
 def main_tree(root: Path) -> Path:
@@ -277,6 +279,7 @@ def _tag_candidate(root: Path, version: str, tags: list[Tag]) -> None:
     if DRAFT_MARKER in (tree / CHANGELOG).read_text("utf-8"):
         raise KilnError(f"the v{version} entry of {CHANGELOG} is still a draft ({tree})")
     _require_readme_update(tree, version, tags)
+    _require_public_rehearsal(tree)
     # A fix of a candidate that touches a plugin moves its number: Claude Code only reinstalls
     # a plugin whose version moved, the machines would keep the candidate's old hooks.
     previous = _last_candidate(version, tags)
@@ -316,6 +319,23 @@ def _tag_candidate(root: Path, version: str, tags: list[Tag]) -> None:
 
 # A release whose READMEs truly have nothing new says why in its entry, with this marker.
 README_UNCHANGED_MARKER = "<!-- readme: unchanged"
+
+
+def _require_public_rehearsal(root: Path) -> None:
+    """The e2e job clones `ion-repo-rehearsal` anonymously: fail before the long checks if it
+    went private."""
+    env = {
+        **os.environ,
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_TERMINAL_PROMPT": "0",
+    }
+    command = ["git", "-c", "credential.helper=", "ls-remote", "-q", REHEARSAL_URL, "HEAD"]
+    if run_status(command, root, env) != 0:
+        raise KilnError(
+            f"{REHEARSAL_REPO} cannot be cloned without credentials (the e2e job needs it "
+            f"public): gh repo edit {REHEARSAL_REPO} --visibility public"
+        )
 
 
 def _require_readme_update(tree: Path, version: str, tags: list[Tag]) -> None:
