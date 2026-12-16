@@ -4,8 +4,9 @@ import os
 import shutil
 import subprocess
 import sys
+from collections.abc import Mapping
 from contextlib import nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from ion_repo import engine, github, install, questions
@@ -32,6 +33,8 @@ class NewProjectRequest:
     should_install: bool
     should_publish: bool
     all_questions: bool = False
+    defaults: bool = False
+    piece_answers: Mapping[str, Mapping[str, object]] = field(default_factory=dict)
 
 
 CLAUDE_CODE_INSTALL = "curl -fsSL https://claude.ai/install.sh | bash"
@@ -64,7 +67,7 @@ def create_project(request: NewProjectRequest) -> Path:
     should_publish = request.should_publish and github.can_publish()
     step("Generation from the template")
     source = template_source(request.template)
-    asks_everything = request.all_questions and sys.stdin.isatty()
+    asks_everything = request.all_questions and not request.defaults and sys.stdin.isatty()
     # In a terminal, the files Copier writes are one line, like every other step's command;
     # the questionnaire, logs and `ION_REPO_VERBOSE` keep Copier's own output.
     quiet = shows_spinner() and not asks_everything
@@ -84,7 +87,13 @@ def create_project(request: NewProjectRequest) -> Path:
         )
     root = request.destination.resolve()
     # The other Ion tools' pieces the answers bring (ion-host's for a server…), after the template.
-    apply_pieces(root, source, [])
+    apply_pieces(
+        root,
+        source,
+        [],
+        piece_answers=request.piece_answers,
+        defaults=request.defaults or not sys.stdin.isatty(),
+    )
     stack = load_stack(root)
     if stack.pnpm_dir is not None:
         require_tools("pnpm")

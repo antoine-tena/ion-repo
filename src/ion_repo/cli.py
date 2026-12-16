@@ -521,6 +521,18 @@ def _add_new_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
     new_parser.add_argument(
         "--all-questions", action="store_true", help="ask every question of the template"
     )
+    new_parser.add_argument(
+        "--defaults",
+        action="store_true",
+        help="take the default for every unanswered question (including pieces)",
+    )
+    new_parser.add_argument(
+        "--data",
+        action="append",
+        default=[],
+        metavar="KEY=VALUE",
+        help="answer a question without asking (key=value or <tool>.<question>=value)",
+    )
 
 
 def _add_ci_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
@@ -626,7 +638,19 @@ def _new_project_request(arguments: argparse.Namespace) -> new.NewProjectRequest
         answers["owner"] = arguments.owner
     if arguments.team:
         answers["team"] = [login.strip() for login in arguments.team.split(",")]
-    if not arguments.all_questions:
+    piece_answers: dict[str, dict[str, object]] = {}
+    if arguments.data:
+        from ion_repo import renames, settings
+
+        template_data, piece_data = settings.split_assignments(arguments.data)
+        for item in template_data:
+            key, separator, raw_value = item.partition("=")
+            if not separator or not key:
+                raise KilnError(f'"{item}": expected key=value or <tool>.<question>=value')
+            answers[renames.ANSWER_KEYS.get(key, key)] = settings._scalar(raw_value)
+        if piece_data:
+            piece_answers = settings.parse_piece_assignments(piece_data)
+    if not arguments.all_questions and not arguments.defaults:
         from ion_repo import questions
 
         answers = questions.ask_essentials(answers)
@@ -637,6 +661,8 @@ def _new_project_request(arguments: argparse.Namespace) -> new.NewProjectRequest
         should_install=not arguments.no_install,
         should_publish=not arguments.no_github,
         all_questions=arguments.all_questions,
+        defaults=arguments.defaults,
+        piece_answers=piece_answers,
     )
 
 

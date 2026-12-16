@@ -13,9 +13,10 @@ from pathlib import Path
 import yaml  # fourni par copier
 from ion_score import ui
 
-from ion_repo import renames
+from ion_repo import pieces, renames
 from ion_repo.check import check_project
 from ion_repo.deps import lock_dependencies, sync_dependencies
+from ion_repo.frozen import frozen_files
 from ion_repo.moved_dirs import default_plugin_name
 from ion_repo.rules import write_unverified_rules
 from ion_repo.shell import KilnError, require_tools, step
@@ -24,12 +25,19 @@ from ion_repo.stack import (
     BUILD_ARTIFACTS,
     FRONTEND_DIR,
     Stack,
+    kept_of,
     load_stack,
     read_answers,
 )
 from ion_repo.statusline import apply_statusline_settings
 from ion_repo.tickets import rename_prefix
-from ion_repo.update import apply_template, check_working_branch, conflicted_files, report_changes
+from ion_repo.update import (
+    _template_source,
+    apply_template,
+    check_working_branch,
+    conflicted_files,
+    report_changes,
+)
 
 SETTABLE_KEYS = (
     "size",
@@ -100,8 +108,33 @@ def show_settings(root: Path) -> None:
     for key in SETTABLE_KEYS:
         if key in answers:
             print(f"{ui.paint(f'{key:<{width}}', ui.STONE)}  {answers[key]}")
+    for key, value in pieces.piece_answers(root, _template_source(root)):
+        print(f"{ui.paint(f'{key:<{width}}', ui.STONE)}  {value}")
     print()
-    ui.note("Change: ion repo set key=value [key=value…], on a branch, clean tree.")
+    ui.note(
+        "Change: ion repo set key=value [<tool>.<question>=value…], on a branch, clean tree."
+    )
+
+
+def split_assignments(assignments: list[str]) -> tuple[list[str], list[str]]:
+    """Separate ion-repo's own `key=value` from `<tool>.<question>=value`."""
+    template, piece = [], []
+    for assignment in assignments:
+        key, _, _ = assignment.partition("=")
+        (piece if "." in key else template).append(assignment)
+    return template, piece
+
+
+def parse_piece_assignments(assignments: list[str]) -> dict[str, dict[str, object]]:
+    """`<tool>.<question>=<value>` grouped by tool, values read as YAML."""
+    parsed: dict[str, dict[str, object]] = {}
+    for assignment in assignments:
+        key, separator, raw_value = assignment.partition("=")
+        tool, dot, question = key.partition(".")
+        if not separator or not dot or not tool or not question:
+            raise KilnError(f'"{assignment}": expected <tool>.<question>=value')
+        parsed.setdefault(tool, {})[question] = _scalar(raw_value)
+    return parsed
 
 
 def parse_assignments(assignments: list[str]) -> dict[str, object]:
@@ -131,30 +164,48 @@ def _scalar(raw_value: str) -> object:
 
 
 def apply_settings(root: Path, assignments: list[str]) -> None:
-    changes = parse_assignments(assignments)
-    require_tools("git", "uv")
+    template_assignments, piece_assignments = split_assignments(assignments)
+    changes = parse_assignments(template_assignments) if template_assignments else {}
+    piece_changes = parse_piece_assignments(piece_assignments) if piece_assignments else {}
+    require_tools("git", "uv") if changes else require_tools("git")
     check_working_branch(root, "chore/ion-repo-set")
-    step("Settings: " + ", ".join(f"{key}={value}" for key, value in changes.items()))
-    previous_stack = load_stack(root)
-    if previous_stack.is_fleet and (fixed := sorted(FLEET_FIXED_KEYS & changes.keys())):
-        raise KilnError(f"a fleet's stack does not change: {', '.join(fixed)}")
-    require_plugin_moved(root, changes)
-    previous_name = str(read_answers(root).get("name", ""))
-    apply_template(root, follow_plugin_name(read_answers(root), changes))
-    new_name = changes.get("name")
-    if isinstance(new_name, str) and previous_name and new_name != previous_name:
-        moved = rename_prefix(root, previous_name, new_name)
-        ui.note(f"{moved} ticket IDs moved from {previous_name}#T-NN to {new_name}#T-NN.")
-    stack = load_stack(root)
-    remove_replaced_artifacts(root, previous_stack, stack)
-    remove_starter_files(root, previous_stack, stack, tracked=_tracked_files(root))
-    stop_on_conflicts(root)
-    apply_statusline_settings(root)
-    if stack.pnpm_dir is not None:
-        require_tools("pnpm")
-    lock_dependencies(root, stack)
-    sync_dependencies(root, stack)
-    write_unverified_rules(root, stack)
+    if changes:
+        step("Settings: " + ", ".join(f"{key}={value}" for key, value in changes.items()))
+        previous_stack = load_stack(root)
+        if previous_stack.is_fleet and (fixed := sorted(FLEET_FIXED_KEYS & changes.keys())):
+            raise KilnError(f"a fleet's stack does not change: {', '.join(fixed)}")
+        require_plugin_moved(root, changes)
+        previous_name = str(read_answers(root).get("name", ""))
+        apply_template(root, follow_plugin_name(read_answers(root), changes))
+        new_name = changes.get("name")
+        if isinstance(new_name, str) and previous_name and new_name != previous_name:
+            moved = rename_prefix(root, previous_name, new_name)
+            ui.note(f"{moved} ticket IDs moved from {previous_name}#T-NN to {new_name}#T-NN.")
+        stack = load_stack(root)
+        remove_replaced_artifacts(root, previous_stack, stack)
+        remove_starter_files(root, previous_stack, stack, tracked=_tracked_files(root))
+        stop_on_conflicts(root)
+        apply_statusline_settings(root)
+        if stack.pnpm_dir is not None:
+            require_tools("pnpm")
+        lock_dependencies(root, stack)
+        sync_dependencies(root, stack)
+        write_unverified_rules(root, stack)
+    if piece_changes:
+        step(
+            "Piece settings: "
+            + ", ".join(
+                f"{tool}.{key}={value}"
+                for tool, values in piece_changes.items()
+                for key, value in values.items()
+            )
+        )
+        pieces.set_piece_answers(
+            root,
+            _template_source(root),
+            piece_changes,
+            spared=[*frozen_files(root), *kept_of(root)],
+        )
     report_changes(root)
     check_project(root)
 
