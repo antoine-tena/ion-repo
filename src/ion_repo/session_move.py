@@ -55,7 +55,7 @@ def _running_sessions(claude_dir: Path) -> set[str]:
             os.kill(int(record.stem), 0)
         except PermissionError:
             running.add(session_id)
-        except (OSError, ValueError, KeyError, TypeError):
+        except OSError, ValueError, KeyError, TypeError:
             continue
         else:
             running.add(session_id)
@@ -125,7 +125,7 @@ def _iter_entries(transcript: Path) -> list[dict[str, object]]:
 
 
 def _merge_jsonl(sources: list[Path], dst_jsonl: Path) -> tuple[bool, int, bytes]:
-    """Order parts chronologically (head first, tail appended). Returns `(appended, offset, tail)`."""
+    """Order parts chronologically (head first, tail appended): `(appended, offset, tail)`."""
     dst_existed = dst_jsonl.is_file()
     offset = dst_jsonl.stat().st_size if dst_existed else 0
     if not dst_existed and len(sources) == 1:
@@ -250,15 +250,11 @@ def move_session(
         )
     dst_project.mkdir(parents=True, exist_ok=True)
     src_snapshots = [(str(s), s.read_bytes()) for s in sources]
-    memory_moved = any(
-        _move_missing_memory(src.parent, dst_project, [src]) for src in sources
-    )
+    memory_moved = any(_move_missing_memory(src.parent, dst_project, [src]) for src in sources)
     appended, offset, _ = _merge_jsonl(sources, dst_project / f"{session_id}.jsonl")
     moved_dirs: list[tuple[str, str]] = []
     for src in sources:
-        moved_dirs.extend(
-            _move_session_dir(src.parent / session_id, dst_project / session_id)
-        )
+        moved_dirs.extend(_move_session_dir(src.parent / session_id, dst_project / session_id))
     _record_journal(
         {
             "session_id": session_id,
@@ -326,7 +322,9 @@ def _repos_below(root: Path) -> list[Path]:
 
 def _bash_paths(command: str, cwd: Path) -> list[Path]:
     paths: list[Path] = []
-    for match in re.finditer(r"(?:^|[;&|]\s*)(?:cd|git\s+-C)\s+([^\s;&|\"']+|\"[^\"]+\"|'[^']+')", command):
+    for match in re.finditer(
+        r"(?:^|[;&|]\s*)(?:cd|git\s+-C)\s+([^\s;&|\"']+|\"[^\"]+\"|'[^']+')", command
+    ):
         raw = match.group(1).strip("\"'")
         paths.append(_normalize_path(raw, cwd))
     for token in re.findall(r"(?:~|/)[A-Za-z0-9._/-]+", command):

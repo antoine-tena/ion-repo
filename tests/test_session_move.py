@@ -99,8 +99,16 @@ def test_guess_repo_from_tools_and_bash_and_skips_multi_repo(
                 "cwd": str(code_dir),
                 "message": {
                     "content": [
-                        {"type": "tool_use", "name": "Edit", "input": {"file_path": "Polytech/mobilite/a.py"}},
-                        {"type": "tool_use", "name": "Bash", "input": {"command": "cd Polytech/mobilite && ls"}},
+                        {
+                            "type": "tool_use",
+                            "name": "Edit",
+                            "input": {"file_path": "Polytech/mobilite/a.py"},
+                        },
+                        {
+                            "type": "tool_use",
+                            "name": "Bash",
+                            "input": {"command": "cd Polytech/mobilite && ls"},
+                        },
                     ]
                 },
             },
@@ -118,8 +126,16 @@ def test_guess_repo_from_tools_and_bash_and_skips_multi_repo(
                 "cwd": str(code_dir),
                 "message": {
                     "content": [
-                        {"type": "tool_use", "name": "Read", "input": {"file_path": str(repo / "a.py")}},
-                        {"type": "tool_use", "name": "Read", "input": {"file_path": str(other / "b.py")}},
+                        {
+                            "type": "tool_use",
+                            "name": "Read",
+                            "input": {"file_path": str(repo / "a.py")},
+                        },
+                        {
+                            "type": "tool_use",
+                            "name": "Read",
+                            "input": {"file_path": str(other / "b.py")},
+                        },
                     ]
                 },
             }
@@ -142,7 +158,11 @@ def test_guess_repo_remaps_old_paths(env: tuple[Path, Path, Path]) -> None:
                 "cwd": str(code_dir),
                 "message": {
                     "content": [
-                        {"type": "tool_use", "name": "Read", "input": {"file_path": str(old_repo / "x.py")}}
+                        {
+                            "type": "tool_use",
+                            "name": "Read",
+                            "input": {"file_path": str(old_repo / "x.py")},
+                        }
                     ]
                 },
             }
@@ -196,7 +216,11 @@ def test_offer_moves_and_undo(env: tuple[Path, Path, Path]) -> None:
                 "cwd": str(code_dir),
                 "message": {
                     "content": [
-                        {"type": "tool_use", "name": "Write", "input": {"file_path": str(repo / "f.py")}}
+                        {
+                            "type": "tool_use",
+                            "name": "Write",
+                            "input": {"file_path": str(repo / "f.py")},
+                        }
                     ]
                 },
             }
