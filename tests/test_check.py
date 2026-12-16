@@ -64,3 +64,22 @@ def test_an_env_kept_or_a_database_started_says_nothing(
     check.run_checks(tmp_path)
     printed = capsys.readouterr()
     assert "up -d" not in printed.out + printed.err
+
+
+@pytest.mark.parametrize(
+    ("with_tests", "message"),
+    [(False, "All checks pass (tests not run: --tests)."), (True, "All checks pass.")],
+)
+def test_the_verdict_says_when_no_test_was_run(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    with_tests: bool,
+    message: str,
+) -> None:
+    monkeypatch.setattr(check, "run_checks", lambda *_: [])
+    monkeypatch.setattr(check, "_needs_compose_databases", lambda _root: False)
+    monkeypatch.setattr(check, "_relay_rulesets", lambda _root: None)
+    check.check_project(tmp_path, with_tests=with_tests, is_all=True)
+    printed = capsys.readouterr()
+    assert message in printed.out + printed.err
