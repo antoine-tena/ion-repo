@@ -30,7 +30,7 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path, Pa
     monkeypatch.setattr(session_move, "CLAUDE_DIR", claude_dir)
     monkeypatch.setattr(
         config,
-        "load",
+        "load_config",
         lambda: config.UserConfig(code_dir=code_dir),
     )
     return code_dir, repo, claude_dir
