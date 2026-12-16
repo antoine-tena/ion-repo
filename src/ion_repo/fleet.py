@@ -12,6 +12,7 @@ import subprocess
 import time
 from collections import Counter
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -24,7 +25,7 @@ from ion_repo.check import run_checks
 from ion_repo.config import load_config
 from ion_repo.install import install_project
 from ion_repo.shell import KilnError, capture, output_to, require_tools, run, step
-from ion_repo.stack import ANSWERS_FILE, answers_if_any, load_stack, read_answers
+from ion_repo.stack import ANSWERS_FILE, Stack, answers_if_any, load_stack, read_answers
 from ion_repo.update import conflicted_files, update_project
 from ion_repo.versions import is_beta, latest_release, release_version
 
@@ -60,6 +61,15 @@ FROZEN_MARKER = ".ion-repo-frozen"
 class ManagedRepo:
     root: Path
     template_commit: str
+
+
+@dataclass(frozen=True)
+class _RepoSnapshot:
+    waivers: Waivers
+    branch: str
+    is_dirty: bool
+    stack: Stack
+    size: object
 
 
 def find_repos(code_dir: Path) -> list[ManagedRepo]:
@@ -134,15 +144,29 @@ STATUS_COLUMNS = (
 def show_status(code_dir: Path) -> None:
     header = " ".join(f"{title:<{width}}" for title, width in STATUS_COLUMNS) + " stack"
     print(" ", ui.paint(header.upper(), ui.STONE, bold=True))
-    latest = latest_release()
-    waived: Counter[str] = Counter()
-    for repo in find_repos(code_dir):
-        state = template_state(repo.template_commit, latest)
-        waived.update(_print_status(code_dir, repo.root, state))
-    # On the beta channel, an adopted repo follows ion-repo's develop (`ion repo update`).
-    public = adopted.BETA_REF if is_beta() else latest_release(candidates=False)
-    for root in find_adopted(code_dir):
-        waived.update(_print_status(code_dir, root, adopted_state(root, public)))
+    beta = is_beta()
+    with ThreadPoolExecutor(max_workers=32) as pool:
+        latest_future = pool.submit(latest_release)
+        repos = find_repos(code_dir)
+        adopted_roots = find_adopted(code_dir)
+        public_future = (
+            pool.submit(latest_release, candidates=False) if adopted_roots and not beta else None
+        )
+        repo_futures = [(repo, pool.submit(_inspect_repo, repo.root)) for repo in repos]
+        adopted_futures = [
+            (root, pool.submit(_inspect_repo, root), pool.submit(adopted.quoted_refs, root))
+            for root in adopted_roots
+        ]
+        latest = latest_future.result()
+        waived: Counter[str] = Counter()
+        for repo, future in repo_futures:
+            state = template_state(repo.template_commit, latest)
+            waived.update(_print_status(code_dir, repo.root, state, future.result()))
+        # On the beta channel, an adopted repo follows ion-repo's develop (`ion repo update`).
+        public = adopted.BETA_REF if beta else (public_future.result() if public_future else None)
+        for root, future, refs_future in adopted_futures:
+            state = _format_adopted_state(refs_future.result(), public)
+            waived.update(_print_status(code_dir, root, state, future.result()))
     if waived:
         # A rule waived in several repos probably needs another look in ion-repo.
         counts = ", ".join(f"{target} ({n})" for target, n in waived.most_common())
@@ -151,13 +175,26 @@ def show_status(code_dir: Path) -> None:
 
 def adopted_state(root: Path, public: str | None) -> str:
     """`adopted v0.4.0`, `adopted v0.3.4 → v0.4.0` when its workflows quote an older release."""
-    refs = adopted.quoted_refs(root)
+    return _format_adopted_state(adopted.quoted_refs(root), public)
+
+
+def _format_adopted_state(refs: set[str], public: str | None) -> str:
     if not refs:
         return "adopted"
     quoted = ", ".join(sorted(refs))
     if public is not None and refs != {public}:
         return f"adopted {quoted} → {public}"
     return f"adopted {quoted}"
+
+
+def _inspect_repo(root: Path) -> _RepoSnapshot:
+    return _RepoSnapshot(
+        waivers=load(root),
+        branch=capture(["git", "branch", "--show-current"], root),
+        is_dirty=bool(capture(["git", "status", "--porcelain"], root)),
+        stack=load_stack(root),
+        size=answers_if_any(root).get("size", "?"),
+    )
 
 
 def _state_color(state: str) -> ui.Color:
@@ -167,25 +204,23 @@ def _state_color(state: str) -> ui.Color:
     return ui.FIRE if "→" in state else ui.STONE
 
 
-def _print_status(code_dir: Path, root: Path, state: str) -> set[str]:
+def _print_status(
+    code_dir: Path, root: Path, state: str, snapshot: _RepoSnapshot | None = None
+) -> set[str]:
     """Line of the repo; returns the rules and files it waives."""
-    waivers = load(root)
-    branch = capture(["git", "branch", "--show-current"], root)
-    is_dirty = bool(capture(["git", "status", "--porcelain"], root))
-    stack = load_stack(root)
-    size = answers_if_any(root).get("size", "?")
-    tree_state = "dirty" if is_dirty else "clean"
+    info = snapshot if snapshot is not None else _inspect_repo(root)
+    tree_state = "dirty" if info.is_dirty else "clean"
     print(
         " ",
         ui.paint(f"{root.relative_to(code_dir)!s:<30}", bold=True),
-        ui.paint(f"{branch:<22}", ui.STONE_LIGHT),
-        ui.paint(f"{tree_state:<8}", ui.FIRE if is_dirty else ui.MOSS),
+        ui.paint(f"{info.branch:<22}", ui.STONE_LIGHT),
+        ui.paint(f"{tree_state:<8}", ui.FIRE if info.is_dirty else ui.MOSS),
         ui.paint(f"{state:<18}", _state_color(state)),
-        ui.paint(f"{size!s:<6}", ui.STONE),
-        ui.paint(f"{_waiver_count(waivers):<6}", ui.FIRE if waivers.errors else ui.STONE),
-        f"{stack.backend} + {stack.frontend}{' + podman' if stack.has_podman else ''}",
+        ui.paint(f"{info.size!s:<6}", ui.STONE),
+        ui.paint(f"{_waiver_count(info.waivers):<6}", ui.FIRE if info.waivers.errors else ui.STONE),
+        f"{info.stack.backend} + {info.stack.frontend}{' + podman' if info.stack.has_podman else ''}",
     )
-    return {w.rule or f"file {w.file}" for w in waivers.actives}
+    return {w.rule or f"file {w.file}" for w in info.waivers.actives}
 
 
 def _waiver_count(waivers: Waivers) -> str:
