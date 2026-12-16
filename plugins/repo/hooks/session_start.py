@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import agent_io
 import ion_tools
 import look
 import others
@@ -895,8 +896,7 @@ def main() -> None:
     shown = "\n\n".join(part for part in (found.notice if found else "", waiting) if part)
     if shown:
         save_notice(session_id, shown)
-    hook_output = {"hookEventName": "SessionStart", "additionalContext": context}
-    print(json.dumps({"hookSpecificOutput": hook_output}, ensure_ascii=False))
+    print(agent_io.session_context(payload, context))
 
 
 def paused_sessions(payload: dict[str, Any]) -> str:

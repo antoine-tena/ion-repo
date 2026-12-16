@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PostToolUse (Edit/Write): checks the edited file, to see the violation right away.
+"""PostToolUse (Edit/Write, apply_patch): checks each edited file, to see the violation right away.
 
 ruff for a .py (the nearest `.venv/bin/ruff` going up), ESLint with cache for a .ts/.vue/.js
 (the nearest `node_modules/.bin/eslint`), then the repo's charter: `charter file`, the bans on
@@ -12,13 +12,14 @@ report is sent back to the agent; without the tool installed, stay quiet.
 """
 
 import hashlib
-import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+import agent_io
 
 ESLINT_SUFFIXES = (".ts", ".vue", ".js", ".mjs")
 CHARTER_SUFFIXES = (".py", ".ts", ".vue", ".js", ".mjs", ".css")
@@ -113,18 +114,21 @@ def is_new_charter_report(report: str, edited: Path) -> bool:
     return signature != previous
 
 
-file_path = json.load(sys.stdin).get("tool_input", {}).get("file_path", "")
-if not file_path or "node_modules" in file_path or not os.path.isfile(file_path):
-    sys.exit(0)
-path = Path(file_path)
-charter = charter_command(path)
-charter_report = failure_report(charter)
-if charter and not is_new_charter_report(charter_report, path.resolve()):
-    charter_report = ""
-reports = [report for report in (failure_report(lint_command(path)), charter_report) if report]
-if reports:
-    print(
-        f"Check failed after editing {file_path}:\n\n" + "\n\n".join(reports),
-        file=sys.stderr,
-    )
-    sys.exit(2)
+def checked(file_path: str) -> str:
+    """The report of one edited file, "" when it has nothing to say."""
+    if "node_modules" in file_path or not os.path.isfile(file_path):
+        return ""
+    path = Path(file_path)
+    charter = charter_command(path)
+    charter_report = failure_report(charter)
+    if charter and not is_new_charter_report(charter_report, path.resolve()):
+        charter_report = ""
+    reports = [r for r in (failure_report(lint_command(path)), charter_report) if r]
+    if not reports:
+        return ""
+    return f"Check failed after editing {file_path}:\n\n" + "\n\n".join(reports)
+
+
+call = agent_io.read()
+if found := [text for path in call.paths if (text := checked(path))]:
+    agent_io.report(call, "\n\n".join(found))

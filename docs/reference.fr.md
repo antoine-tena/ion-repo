@@ -81,7 +81,7 @@ Les plugins Claude Code vivent dans [`plugins/`](../plugins/), catalogue `ion-re
   par `reminders.py` : une note de bienveillance du poste monte à chaque « oui » et baisse à
   chaque « non », et étire ou raccourcit tous les délais (doublés au plus méfiant, de moitié au
   plus enthousiaste) ; `git config ion-repo.update-check false` pour s'en passer, sorties de commandes condensées par [rtk](https://github.com/rtk-ai/rtk) (`rtk.py`) quand il
-  est installé (`mise use -g github:rtk-ai/rtk`, sans `rtk init` : le hook est fourni ici) ; MCP context7 ; status line commune (`plugins/repo/scripts/statusline.py`,
+  est installé (`mise use -g github:rtk-ai/rtk`, sans `rtk init` : le hook est fourni ici ; Claude Code seulement) ; Codex et agy exécutent les mêmes hooks Python quand le plugin y est installé (`agent_io.py` lit le format de chacun et répond dans le sien) : chez les deux, les protections de commit et de fichiers refusent, les fichiers modifiés sont vérifiés (chaque fichier d'un `apply_patch` de Codex) et le contexte de début de session arrive ; rtk s'y tait, car une commande réécrite échappe aux règles de Codex (une règle qui interdit `git log` a laissé passer `rtk git log`) ; la barre du chat (`chat.tsx`) reste propre à Claude Code ; MCP context7 ; status line commune (`plugins/repo/scripts/statusline.py`,
   en anglais, aux couleurs d'ion-repo), qui montre le contexte en jetons, d'autant plus coloré qu'un message
   coûte cher, et en rouge une fois le cache expiré (le message suivant réécrit tout), posée par `ion repo install` dans `~/.claude/settings.json`, relancée toutes les 5 secondes (`refreshInterval`) ; son
   style se choisit par poste : `ion repo set statusline=plain|band|classic|classic-band`,
