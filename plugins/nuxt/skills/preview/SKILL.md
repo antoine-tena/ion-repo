@@ -5,14 +5,15 @@ argument-hint: "<path or URL>... [--sweep] [account]"
 ---
 
 The `preview.mjs` script is in the plugin's `scripts/` directory, two levels above this skill
-(`${CLAUDE_SKILL_DIR}/../../scripts/preview.mjs`). It uses the project's Playwright Chromium; a
-project without `@playwright/test` gets the command that adds it, to run with the user's yes.
+(`${CLAUDE_SKILL_DIR}/../../scripts/preview.mjs`). It uses the project's `@playwright/test` if
+present; otherwise it installs `playwright` and Chromium in `~/.cache/ion-repo/playwright` on first
+run without touching the project.
 
 1. **The site must answer**: the base is `url=` of `.playwright/config` (otherwise
    `http://localhost:3000`). If it does not answer (`curl -s -o /dev/null -w '%{http_code}'`),
    start it with the project's dev server skill if it has one (`dev`), otherwise `pnpm dev` in
    the background, and wait until it answers.
-2. **Capture**, from the frontend directory (the one with `@playwright/test`):
+2. **Capture**, from the frontend directory:
    ```bash
    node <scripts>/preview.mjs /account/profile --account member --wait-for '[role=dialog]' --name whats-new
    node <scripts>/preview.mjs / /about /pricing --sweep
@@ -38,3 +39,14 @@ project without `@playwright/test` gets the command that adds it, to run with th
 
 The accounts of `.playwright/config` can act on production when the frontend talks to the
 production API: buy nothing, send nothing, only look.
+
+## If using Playwright MCP instead
+
+- **Write only under `.playwright/captures/` of the project**: Playwright MCP refuses `/tmp`
+  (`"outside allowed roots"`), both for screenshots and for helper scripts.
+- **Read using the absolute path in the main tree**: when the session sits in a worktree
+  (`.claude/worktrees/<name>`), the MCP server still runs in the main repo tree and writes to
+  `<main-repo>/.playwright/captures/...`. Pass that absolute path (`<main-repo>/.playwright/captures/...`)
+  to `Read`, not the worktree's `.playwright/captures/...`.
+- **`browser_run_code_unsafe` has no `require` or dynamic `import()`**: use only the `page` /
+  Playwright API already in scope, or run `preview.mjs` instead.
