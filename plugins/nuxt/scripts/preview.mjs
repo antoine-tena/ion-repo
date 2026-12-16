@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Preview of a page on three phones and a computer: one screenshot per device, taken by the
-// project's Playwright Chromium (no extra browser to install), so that Claude "sees" a page or
-// a dialog the way users do.
+// Preview of a page on three phones and a computer: one screenshot per device, taken by
+// Playwright Chromium (the project's `@playwright/test`, or `playwright` installed in the user
+// cache without touching the project), so that Claude "sees" a page or a dialog the way users do.
 //
 // Usage, from the frontend directory:
 //   node <this script> <path or URL>... [--sweep] [--account member] [--wait-for '[role=dialog]']
@@ -19,9 +19,10 @@
 //   ready=html[data-hydrated]        element set when the app has taken over (hydration);
 //                                    without it, a form submitted too early sends a native GET
 // Screenshots go to `.playwright/captures/preview/` by default.
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
+import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 // Chosen devices: the best-selling ranges worldwide and the most common screen widths. Presets
@@ -255,41 +256,70 @@ function formatDetails(result) {
   return parts.join(' ; ')
 }
 
-// The Chromium expected by the project's Playwright version installs on first run (a few
+// The Chromium expected by the loaded Playwright version installs on first run (a few
 // seconds afterwards): a new machine or a Playwright upgrade has nothing to do.
-async function launchChromium(chromium) {
+async function launchChromium(chromium, binDir) {
   try {
     return await chromium.launch()
   } catch (error) {
     if (!String(error.message).includes('Executable doesn')) throw error
-    execFileSync('npx', ['playwright', 'install', 'chromium'], { stdio: 'ignore' })
+    const cli = binDir ? join(binDir, 'playwright') : null
+    if (cli && existsSync(cli)) {
+      execFileSync(cli, ['install', 'chromium'], { stdio: 'ignore' })
+    } else {
+      execFileSync('npx', ['playwright', 'install', 'chromium'], { stdio: 'ignore' })
+    }
     return chromium.launch()
   }
 }
 
+function playwrightCacheDir() {
+  if (process.env.ION_PLAYWRIGHT_CACHE) return resolve(process.env.ION_PLAYWRIGHT_CACHE)
+  const base = process.env.XDG_CACHE_HOME || join(homedir(), '.cache')
+  return join(base, 'ion-repo', 'playwright')
+}
+
 function loadPlaywright() {
   try {
-    return createRequire(join(process.cwd(), 'package.json'))('@playwright/test')
+    const playwright = createRequire(join(process.cwd(), 'package.json'))('@playwright/test')
+    return { playwright, binDir: join(process.cwd(), 'node_modules', '.bin') }
   } catch (error) {
     if (error.code !== 'MODULE_NOT_FOUND') throw error
-    console.error('@playwright/test is not in this project. From the frontend directory:')
-    console.error('  pnpm add -D @playwright/test && pnpm exec playwright install chromium')
-    process.exit(1)
   }
+
+  const cacheDir = playwrightCacheDir()
+  mkdirSync(cacheDir, { recursive: true })
+  const cachePkg = join(cacheDir, 'package.json')
+  if (!existsSync(cachePkg)) writeFileSync(cachePkg, '{"private":true}\n')
+
+  try {
+    const playwright = createRequire(cachePkg)('playwright')
+    return { playwright, binDir: join(cacheDir, 'node_modules', '.bin') }
+  } catch (error) {
+    if (error.code !== 'MODULE_NOT_FOUND') throw error
+  }
+
+  execFileSync(
+    'npm',
+    ['install', '--prefix', cacheDir, '--no-save', '--no-package-lock', '--no-audit', '--no-fund', '--silent', 'playwright'],
+    { stdio: 'inherit' }
+  )
+  const playwright = createRequire(cachePkg)('playwright')
+  return { playwright, binDir: join(cacheDir, 'node_modules', '.bin') }
 }
 
 async function main() {
   const options = readArguments(process.argv.slice(2))
   const root = repoRoot(process.cwd())
   const config = readConfig(root)
-  const { chromium, devices } = loadPlaywright()
+  const { playwright: { chromium, devices }, binDir } = loadPlaywright()
   const base = config.url ?? 'http://localhost:3000'
   const output = resolve(options.output ?? join(root, '.playwright', 'captures', 'preview'))
   mkdirSync(output, { recursive: true })
   const devicesList = options.sweep ? SWEEP_DEVICES : DEVICES
   const filterFaults = options.sweep || options.targets.length > 1
   let faultCount = 0
-  const browser = await launchChromium(chromium)
+  const browser = await launchChromium(chromium, binDir)
   try {
     // No size imposed by Playwright: the emulation of each device gives it.
     const context = await browser.newContext({ locale: config.locale ?? Intl.DateTimeFormat().resolvedOptions().locale, viewport: null })

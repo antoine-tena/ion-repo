@@ -1,6 +1,7 @@
 """Tests for the nuxt preview script (`plugins/nuxt/scripts/preview.mjs`)."""
 
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -136,10 +137,14 @@ def _setup_fake_frontend(root: Path) -> None:
     (pw_dir / "index.js").write_text(FAKE_PLAYWRIGHT, encoding="utf-8")
 
 
-def _run_preview(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
+def _run_preview(
+    cwd: Path, *args: str, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
+    run_env = {**os.environ, **env} if env else None
     return subprocess.run(
         ["node", str(PREVIEW_SCRIPT), *args],
         cwd=cwd,
+        env=run_env,
         capture_output=True,
         text=True,
         check=False,
@@ -198,6 +203,32 @@ def test_sweep_prints_ok_when_no_faults(tmp_path: Path) -> None:
     _setup_fake_frontend(tmp_path)
 
     result = _run_preview(tmp_path, "/clean", "--sweep", "--output", str(tmp_path / "out"))
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip().startswith("OK: 0 faults")
+
+
+def test_falls_back_to_cache_when_project_lacks_playwright(tmp_path: Path) -> None:
+    if shutil.which("node") is None:
+        pytest.skip("node not installed")
+    front = tmp_path / "front"
+    front.mkdir()
+    (front / "package.json").write_text('{"name": "fresh-nuxt"}\n', encoding="utf-8")
+
+    cache = tmp_path / "pw-cache"
+    pw_dir = cache / "node_modules" / "playwright"
+    pw_dir.mkdir(parents=True)
+    (cache / "package.json").write_text('{"private": true}\n', encoding="utf-8")
+    (pw_dir / "index.js").write_text(FAKE_PLAYWRIGHT, encoding="utf-8")
+
+    result = _run_preview(
+        front,
+        "/clean",
+        "--sweep",
+        "--output",
+        str(tmp_path / "out"),
+        env={"ION_PLAYWRIGHT_CACHE": str(cache)},
+    )
 
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip().startswith("OK: 0 faults")
