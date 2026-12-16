@@ -59,7 +59,7 @@ requires = ["hatchling", "hatch-fancy-pypi-readme"]
 build-backend = "hatchling.build"
 
 # PyPI shows the README away from the repo: each relative image and link points at the release's
-# tag on GitHub, where `pypi.yml` publishes from (`tests/test_docs.py` checks they all resolve).
+# tag on GitHub, where the GitHub Release is made from (`tests/test_docs.py` checks they all resolve).
 [tool.hatch.metadata.hooks.fancy-pypi-readme]
 content-type = "text/markdown"
 

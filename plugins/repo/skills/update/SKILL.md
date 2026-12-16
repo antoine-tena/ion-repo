@@ -11,8 +11,8 @@ Talk to the user in their language.
 
 ## Tool
 
-1. `<hook> tool` prints `up to date`, or the command that updates the installed tool (from PyPI
-   or GitHub: `uv tool install --force ion-repo==…` or `…git+…@<tag>`, preceded by
+1. `<hook> tool` prints `up to date`, or the command that updates the installed tool (from GitHub,
+   never PyPI: `uv tool install --force "git+…@<tag>"`, preceded by
    `uv tool uninstall kiln` when the tool still has its oldest name, and replacing `kiln-cli` when
    it is still that one, then ion-repo's marketplace and the
    `ion-repo` plugin installed for every repo of the machine; a tool installed from an ion-repo checkout

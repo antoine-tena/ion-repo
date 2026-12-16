@@ -10,7 +10,6 @@
 
 ion-repo donne à Claude Code de quoi construire des repos de qualité production, remettre les vôtres à ce niveau, et les garder ainsi.
 
-[![PyPI](https://img.shields.io/pypi/v/ion-repo.svg?color=c2551f)](https://pypi.org/project/ion-repo/)
 [![CI](https://github.com/antoine-tena/ion-repo/actions/workflows/kiln.yml/badge.svg?branch=develop)](https://github.com/antoine-tena/ion-repo/actions/workflows/kiln.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/antoine-tena/ion-repo/badge)](https://scorecard.dev/viewer/?uri=github.com/antoine-tena/ion-repo)
 [![Licence : MIT](https://img.shields.io/badge/licence-MIT-4c4c4c.svg)](LICENSE)
@@ -96,9 +95,9 @@ ion repo install             # hors d'un repo : le plugin Claude Code d'ion-repo
 En venant de kiln : le dernier `kiln-cli` vous fait passer à son premier lancement
 (`uv tool install kiln-cli@latest`, puis lancez-le une fois).
 
-Avec Homebrew : `brew install antoine-tena/ion/ion-repo`. Ou pour essayer sans rien installer :
-`uvx ion-repo new mon-app` pour un nouveau repo, `uvx ion-repo adopt` dans un repo que vous
-avez déjà. macOS, Linux et Windows par WSL ;
+ion-repo est un dépôt privé, sur aucun index de paquets (ni PyPI, ni Homebrew) : `ion add repo` et
+`uv tool install git+https://github.com/antoine-tena/ion-repo@<tag>` le lisent avec votre compte
+GitHub (`gh auth login`). macOS, Linux et Windows par WSL ;
 [pnpm](https://pnpm.io/) pour les fronts JavaScript, [podman](https://podman.io/) pour les
 conteneurs.
 

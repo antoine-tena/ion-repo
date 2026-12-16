@@ -10,7 +10,6 @@
 
 Make Claude Code build production-grade repos, bring yours up to that grade, and keep them that way.
 
-[![PyPI](https://img.shields.io/pypi/v/ion-repo.svg?color=c2551f)](https://pypi.org/project/ion-repo/)
 [![CI](https://github.com/antoine-tena/ion-repo/actions/workflows/kiln.yml/badge.svg?branch=develop)](https://github.com/antoine-tena/ion-repo/actions/workflows/kiln.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/antoine-tena/ion-repo/badge)](https://scorecard.dev/viewer/?uri=github.com/antoine-tena/ion-repo)
 [![License: MIT](https://img.shields.io/badge/license-MIT-4c4c4c.svg)](LICENSE)
@@ -89,9 +88,9 @@ ion repo install             # outside a repo: ion-repo's Claude Code plugin in 
 Coming from kiln: the last `kiln-cli` moves you at its first run (`uv tool install kiln-cli@latest`, then
 run it once).
 
-With Homebrew: `brew install antoine-tena/ion/ion-repo`. Or try it without installing anything:
-`uvx ion-repo new my-app` for a new repo, `uvx ion-repo adopt` in one you already have. macOS,
-Linux and Windows through WSL;
+ion-repo is a private repository, on no package index (no PyPI, no Homebrew): `ion add repo` and
+`uv tool install git+https://github.com/antoine-tena/ion-repo@<tag>` read it with your GitHub
+login (`gh auth login`). macOS, Linux and Windows through WSL;
 [pnpm](https://pnpm.io/) for JavaScript fronts, [podman](https://podman.io/) for containers.
 
 ## Quick start

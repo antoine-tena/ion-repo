@@ -12,7 +12,7 @@ Read first the project's `CLAUDE.md` (`[RELEASES]` or "Releases"): announcement 
 No production: the tag publishes. These replace the steps below.
 1. `ion repo version`: candidates, proposed number, plan tickets still open.
 2. `ion repo version cut` (`--minor` for a milestone decided by its owner): branch `release/vX.Y.Z` in `.claude/worktrees/release-vX.Y.Z`, `CHANGELOG.md` drafted, numbers bumped. Rewrite the entry for users (breaking first, each with its conversion by `ion repo update`; keep `- **After updating**: …` lines, which become backlog tickets), delete the draft line, commit; `ion repo version cut` again: full checks, tag `-rc.N` pushed. Candidate fix: `fix:` commit, `cut` again.
-3. `ion repo version promote` when `ion repo version` says ready (`--urgent` only if its owner asks: no soak nor repo, green CI still required): tag on its exact commit, merged into `main` and `develop`; `pypi.yml` publishes package and GitHub Release.
+3. `ion repo version promote` when `ion repo version` says ready (`--urgent` only if its owner asks: no soak nor repo, green CI still required): tag on its exact commit, merged into `main` and `develop`; `pypi.yml` makes the GitHub Release (ion-repo is on no package index).
 4. `ion repo update --all` only with the user's yes.
 
 ## 1. Choose
