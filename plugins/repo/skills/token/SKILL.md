@@ -18,14 +18,19 @@ conversation, never read it back, never print it, never commit it.
 3. Give the direct link of the page that creates the token (e.g.
    https://pypi.org/manage/account/token/), the account to be signed in to when the service has
    several, the scope to pick, then this command, to run in their own terminal (not with Claude
-   Code's `!`: it waits for keyboard input):
+   Code's `!`: stdin must be a terminal):
 
-       read -rs -p "<Service> token: " t && printf '%s' "$t" > <root>/.<service>/token && chmod 600 <root>/.<service>/token && unset t && echo " ok"
+       ion repo token <service>
 
-   Nothing shows while pasting: the token stays hidden and out of the shell history. When the
-   machine has the `secrets` command (`command -v secrets`), append
+   It asks hidden, shows a mask and length once pasted, refuses an empty paste or a command,
+   writes `.<service>/token` (chmod 600), and adds `.<service>/` to `.git/info/exclude`.
+   When the machine has the `secrets` command (`command -v secrets`), append
    `&& cd <root> && secrets push .<service>/token && rm .<service>/token`: Bitwarden keeps the
    only copy.
+   Use `--to "<command>"` to pipe the secret directly into another tool (`wrangler secret put NAME`,
+   `gh secret set NAME`) without writing to disk, or `--generate [LENGTH]` to generate a secret on
+   the machine, save it in `.<service>/token`, and optionally push it with `--to` without showing
+   it to Claude.
    For a two-part credential (key and secret), give **one command per block**, and tell the user
    to run it alone and say "done" before giving the next one — pasting two at once feeds the
    second command as the first one's secret.
