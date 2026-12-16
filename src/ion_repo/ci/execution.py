@@ -104,11 +104,17 @@ def wsl_chrome_launcher(chrome: str) -> str:
     return str(WSL_CHROME)
 
 
-def run_lanes(plans: list[Plan], workspace: Workspace) -> list[JobOutcome]:
-    """Runs each lane in its thread; returns the outcomes in the order of the plans."""
+def group_lanes(plans: list[Plan]) -> dict[str, list[Plan]]:
+    """Groups plans by lane, keeping file order and putting after-build jobs last."""
     lanes: dict[str, list[Plan]] = {}
     for plan in sorted(plans, key=lambda plan: plan.is_after_build):  # stable: file order kept
         lanes.setdefault(plan.lane, []).append(plan)
+    return lanes
+
+
+def run_lanes(plans: list[Plan], workspace: Workspace) -> list[JobOutcome]:
+    """Runs each lane in its thread; returns the outcomes in the order of the plans."""
+    lanes = group_lanes(plans)
     workspace = replace(workspace, budget=Budget())
     with ThreadPoolExecutor(max_workers=len(lanes) or 1) as executor:
         futures = [executor.submit(_run_lane, lane, workspace) for lane in lanes.values()]
@@ -123,6 +129,8 @@ def _run_lane(plans: list[Plan], workspace: Workspace) -> list[JobOutcome]:
 def run_job(plan: Plan, workspace: Workspace) -> JobOutcome:
     name = plan.job.name
     log_path = workspace.log_dir / f"{name}.log"
+    if workspace.progress:
+        workspace.progress.start_job(name)
     say(f"[{name}] started (log: {log_path})")
     failed_step, uncounted = "", len(plan.steps)
     try:
@@ -141,6 +149,8 @@ def run_job(plan: Plan, workspace: Workspace) -> JobOutcome:
     except Exception as error:  # a service that does not start fails the job, not the CI
         _append(log_path, f"\n!! {error}\n")
         failed_step = failed_step or f"services : {error}"
+    if workspace.progress:
+        workspace.progress.finish_job(name, is_success=not failed_step)
     workspace.advance(uncounted)
     if not failed_step:
         _save_job_caches(plan, workspace)

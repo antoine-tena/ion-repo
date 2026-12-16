@@ -550,7 +550,9 @@ def _add_new_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
 
 def _add_ci_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
     ci_parser = commands.add_parser("ci", help="replay a commit's CI on this machine")
-    ci_parser.add_argument("revision", nargs="?", default="HEAD", help="commit (default: HEAD)")
+    ci_parser.add_argument(
+        "revision", nargs="?", default="HEAD", help="commit (default: HEAD), or 'status'"
+    )
     ci_parser.add_argument(
         "--skip", action="append", default=[], metavar="JOB", help="job of ci.yml to leave out"
     )
@@ -953,6 +955,10 @@ def _dispatch_ci(root: Path, arguments: argparse.Namespace) -> None:
 
     if arguments.status:
         if not ci.show_verdict(root, arguments.revision):
+            sys.exit(EXIT_FAILURE)
+        return
+    if arguments.revision == "status":
+        if not ci.show_running_status(root):
             sys.exit(EXIT_FAILURE)
         return
     skipped_jobs = frozenset(arguments.skip)
