@@ -16,7 +16,9 @@ def test_worktree_copies_ignored_env_and_skips_tracked_example(
     repo = tmp_path / "repo"
     repo.mkdir()
     _git(repo, "init", "-q", "-b", "develop")
-    (repo / ".gitignore").write_text(".env\n.env.*\n!.env.example\nbackend/.env\n", encoding="utf-8")
+    (repo / ".gitignore").write_text(
+        ".env\n.env.*\n!.env.example\nbackend/.env\n", encoding="utf-8"
+    )
     backend = repo / "backend"
     backend.mkdir()
     (backend / ".env.example").write_text("SECRET_KEY=changeme\n", encoding="utf-8")

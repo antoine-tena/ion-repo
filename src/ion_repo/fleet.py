@@ -257,7 +257,8 @@ def _print_status(
         ui.paint(f"{state:<18}", _state_color(state)),
         ui.paint(f"{info.size!s:<6}", ui.STONE),
         ui.paint(f"{_waiver_count(info.waivers):<6}", ui.FIRE if info.waivers.errors else ui.STONE),
-        f"{info.stack.backend} + {info.stack.frontend}{' + podman' if info.stack.has_podman else ''}",
+        f"{info.stack.backend} + {info.stack.frontend}"
+        f"{' + podman' if info.stack.has_podman else ''}",
     )
     return {w.rule or f"file {w.file}" for w in info.waivers.actives}
 

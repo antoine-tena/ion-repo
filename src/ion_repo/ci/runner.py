@@ -142,7 +142,7 @@ def show_running_status(root: Path) -> bool:
                     if isinstance(data, dict):
                         print(read_progress_line(data))
                         return True
-                except (OSError, ValueError):
+                except OSError, ValueError:
                     pass
             print("0 % · starting")
             return True

@@ -29,7 +29,7 @@ def load_durations(path: Path) -> dict[str, float]:
         return {}
     try:
         raw = json.loads(path.read_text())
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return {}
     if not isinstance(raw, Mapping):
         return {}
@@ -80,11 +80,18 @@ def read_progress_line(data: Mapping[str, object], now: float | None = None) -> 
         t = time.time() if now is None else now
         elapsed = max(0.0, t - float(updated_at))
         remaining = max(0.0, float(remaining_at_update) - elapsed)
-        pct = min(99, max(0, round(100.0 * (float(total_expected) - remaining) / float(total_expected))))
-        return format_progress_line(int(data.get("done", 0)), int(data.get("total", 0)), (pct, remaining))
+        pct = min(
+            99, max(0, round(100.0 * (float(total_expected) - remaining) / float(total_expected)))
+        )
+        return format_progress_line(_count(data, "done"), _count(data, "total"), (pct, remaining))
     if isinstance(line := data.get("line"), str) and line:
         return line
-    return format_progress_line(int(data.get("done", 0)), int(data.get("total", 0)), None)
+    return format_progress_line(_count(data, "done"), _count(data, "total"), None)
+
+
+def _count(data: Mapping[str, object], key: str) -> int:
+    value = data.get(key, 0)
+    return int(value) if isinstance(value, (int, float, str)) else 0
 
 
 class Estimator:

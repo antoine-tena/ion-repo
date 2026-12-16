@@ -76,7 +76,7 @@ def _resolve_repo(cwd: Path, repo_arg: str) -> Path:
         candidate = cwd / candidate
     if candidate.is_dir():
         return candidate.resolve()
-    under_code = config.load().code_dir / repo_arg
+    under_code = config.load_config().code_dir / repo_arg
     if under_code.is_dir():
         return under_code.resolve()
     raise KilnError(f"Repository folder not found: {repo_arg}")

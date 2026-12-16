@@ -872,16 +872,19 @@ def test_show_running_status_prints_live_progress_line(
     assert show_running_status(repo)
     assert capsys.readouterr().out.strip() == "50 % · ~2 min left"
 
-    assert read_progress_line(
-        {
-            "done": 2,
-            "total": 4,
-            "total_expected": 240.0,
-            "remaining_at_update": 120.0,
-            "updated_at": 1000.0,
-        },
-        now=1060.0,
-    ) == "75 % · ~1 min left"
+    assert (
+        read_progress_line(
+            {
+                "done": 2,
+                "total": 4,
+                "total_expected": 240.0,
+                "remaining_at_update": 120.0,
+                "updated_at": 1000.0,
+            },
+            now=1060.0,
+        )
+        == "75 % · ~1 min left"
+    )
 
 
 def test_show_running_status_when_idle(
