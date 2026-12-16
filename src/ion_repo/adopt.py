@@ -20,10 +20,9 @@ import shutil
 import tempfile
 from pathlib import Path
 
-import copier
 from ion_score import ui
 
-from ion_repo import adopted
+from ion_repo import adopted, engine
 from ion_repo.charter.config import LEGACY_CHARTER_FILE
 from ion_repo.dev.processes import node_manager
 from ion_repo.migrations import ci_runner_for
@@ -206,7 +205,7 @@ def _say_stack(root: Path, stack: Stack) -> None:
 
 
 def _render(source: str, destination: Path, answers: dict[str, object]) -> None:
-    copier.run_copy(
+    engine.copy(
         source,
         destination,
         data=answers,

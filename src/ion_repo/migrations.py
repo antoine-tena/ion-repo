@@ -18,11 +18,10 @@ import tempfile
 from collections.abc import Mapping
 from pathlib import Path
 
-import copier
 import yaml  # brought by copier
 from ion_score.waivers import waivers_path
 
-from ion_repo import renames
+from ion_repo import engine, renames
 from ion_repo.dev.processes import node_manager
 from ion_repo.shell import KilnError, capture
 from ion_repo.stack import FRONTEND_DIR, NO_FRAMEWORK
@@ -121,7 +120,7 @@ def convert(
 
 def render(source: str, ref: str | None, answers: Mapping[str, object], destination: Path) -> Path:
     data = {key: value for key, value in answers.items() if not key.startswith("_")}
-    copier.run_copy(
+    engine.copy(
         source, destination, data=data, vcs_ref=ref, defaults=True, quiet=True, unsafe=False
     )
     return destination

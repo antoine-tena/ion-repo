@@ -8,9 +8,7 @@ from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 
-import copier
-
-from ion_repo import github, install, questions
+from ion_repo import engine, github, install, questions
 from ion_repo.config import load_config
 from ion_repo.contract import generate_api_contract
 from ion_repo.deps import lock_dependencies
@@ -71,7 +69,7 @@ def create_project(request: NewProjectRequest) -> Path:
     # the questionnaire, logs and `ION_REPO_VERBOSE` keep Copier's own output.
     quiet = shows_spinner() and not asks_everything
     with spinner_line("copier copy") if quiet else nullcontext():
-        copier.run_copy(
+        engine.copy(
             source,
             request.destination,
             data=request.answers,

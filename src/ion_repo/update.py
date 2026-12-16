@@ -8,13 +8,12 @@ import tempfile
 from collections.abc import Mapping
 from pathlib import Path
 
-import copier
 from copier.errors import UserMessageError
 from ion_score import ui
 from ion_score.fix import convert_in_place
 from plumbum import ProcessExecutionError
 
-from ion_repo import done_archive, migrations, release_files, session_runners
+from ion_repo import done_archive, engine, migrations, release_files, session_runners
 from ion_repo.backlog import (
     add_after_update_ticket,
     migrate_legacy_backlog,
@@ -174,7 +173,7 @@ def apply_template(root: Path, answers: Mapping[str, object] | None = None) -> N
     previous_answers = migrations.raw_answers(root)
     try:
         with quiet_git():
-            copier.run_update(
+            engine.update(
                 root,
                 # Under today's names: a project of kiln 0.3 wrote its answers in French.
                 data=migrations.answers_for_update(root, answers or {}),
