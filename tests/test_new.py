@@ -1,12 +1,13 @@
 """What `ion repo new` says while it generates the project and once it exists."""
 
+import sys
 from pathlib import Path
 
 import copier
 import pytest
 from ion_score import ui
 
-from ion_repo import new
+from ion_repo import engine, new
 from ion_repo.new import NewProjectRequest, create_project, next_steps
 
 
@@ -108,13 +109,13 @@ def test_new_passes_piece_answers_and_defaults_to_apply_pieces(
         seen.update(kwargs)
         raise GenerationStoppedError
 
-    monkeypatch.setattr(new.engine, "copy", fake_copy)
+    monkeypatch.setattr(engine, "copy", fake_copy)
     monkeypatch.setattr(new, "apply_pieces", fake_apply_pieces)
     monkeypatch.setattr(new, "require_tools", lambda *tools: None)
     monkeypatch.setattr(new, "template_source", lambda template: "gh:antoine-tena/ion-repo")
     monkeypatch.setattr(new, "template_revision", lambda source: "v0.4.1")
     monkeypatch.setattr(new, "follows_candidates", lambda: False)
-    monkeypatch.setattr(new.sys.stdin, "isatty", lambda: isatty)
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: isatty)
     request = NewProjectRequest(
         tmp_path / "demo",
         {},

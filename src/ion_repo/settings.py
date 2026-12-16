@@ -116,7 +116,8 @@ def show_settings(root: Path) -> None:
 
 def split_assignments(assignments: list[str]) -> tuple[list[str], list[str]]:
     """Separate ion-repo's own `key=value` from `<tool>.<question>=value`."""
-    template, piece = [], []
+    template: list[str] = []
+    piece: list[str] = []
     for assignment in assignments:
         key, _, _ = assignment.partition("=")
         (piece if "." in key else template).append(assignment)
