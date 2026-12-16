@@ -7,6 +7,10 @@ its permission decision (`allow`): the rewritten command goes through the usual 
 like the original. A repo opts out with `git config ion-repo.rtk false` (`kiln.rtk false` before
 ion-repo 0.4.15, `rtk.desactive true` before kiln 0.4).
 
+Claude Code only. Codex applies a rewrite only along with `allow`, and its rules then read the
+rewritten command: one that forbids `git log` lets `rtk git log` through (measured on 0.177.4).
+The hook says nothing there, nor in agy.
+
 In a worktree of `.claude/worktrees/`, git commands stay as typed: Claude Code's worktree
 isolation refuses any git it cannot read as targeting the worktree, and `rtk git …` is one.
 """
@@ -18,10 +22,13 @@ import subprocess
 import sys
 from pathlib import Path
 
-raw = sys.stdin.read()
-cwd = json.loads(raw).get("cwd") or "."
+import agent_io
 
-if not shutil.which("rtk"):
+raw = sys.stdin.read()
+payload = json.loads(raw)
+cwd = payload.get("cwd") or "."
+
+if agent_io.agent_of(payload) != agent_io.CLAUDE or not shutil.which("rtk"):
     sys.exit(0)
 
 

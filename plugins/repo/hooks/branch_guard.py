@@ -14,13 +14,13 @@ A repo where commits go straight to the main branch opts out with
 """
 
 import contextlib
-import json
 import os
 import re
 import subprocess
-import sys
 import tomllib
 from pathlib import Path
+
+import agent_io
 
 PROTECTED_BRANCHES = {"main", "master"}
 INTEGRATION_BRANCHES = {"develop"}
@@ -77,9 +77,8 @@ def trailers_choice() -> str:
     return "disclose"
 
 
-data = json.load(sys.stdin)
-cmd = data.get("tool_input", {}).get("command", "")
-cwd = data.get("cwd") or "."
+call = agent_io.read()
+cmd, cwd = call.command, call.cwd
 
 # Each subcommand (separated by ; && || | or a newline) is read in order: a `cd` changes the
 # current directory, a `git [-C dir] switch|checkout` changes the branch of its directory, a
@@ -134,12 +133,11 @@ if targets:
         with contextlib.suppress(OSError):
             message += Path(cwd, path.strip("'\"")).read_text()
     if SIGNATURE.search(message):
-        print(
+        agent_io.refuse(
+            call,
             "Commit refused: no Claude-Session: in a commit message, and no "
             "Co-Authored-By: Claude on this machine (ion repo set ai_trailers=never). Remove them.",
-            file=sys.stderr,
         )
-        sys.exit(2)
 
 for target, switched in targets:
     try:
@@ -176,8 +174,6 @@ for target, switched in targets:
     integration = answered or INTEGRATION_BRANCHES
     is_protected = branch in PROTECTED_BRANCHES | integration
     if is_protected and not is_disabled and not is_merging and not is_first:
-        print(
-            f"Commit refused: never commit on {branch}. Create a branch (worktree) first.",
-            file=sys.stderr,
+        agent_io.refuse(
+            call, f"Commit refused: never commit on {branch}. Create a branch (worktree) first."
         )
-        sys.exit(2)
