@@ -1,7 +1,7 @@
 # ion-repo#T-167 · The branch guard reads the session's folder, not the command's
 - **Type**: bug
 - **Priority**: 🟠 important
-- **Status**: todo
+- **Status**: in progress — branch fix/t167-branch-guard-reads-session-folder, since 2026-12-16
 - **Opened**: 2026-10-21
 - **Effort**: S · **Owner**: @antoine-tena · **Due**: —
 - **Origin**: ion-repo#T-05 probe, 2026-10-21
