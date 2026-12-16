@@ -1264,3 +1264,14 @@ def test_a_released_fleet_scores_100_on_the_grid(
     result = score.score_repo(project_dir)
     # The lockfile is written by `ion repo new` right after the template.
     assert {gap.rule for gap in result.gaps} <= {"LOCKED-DEPENDENCIES"}
+
+
+def test_astro_without_backend_keeps_no_backend_constants(tmp_path: Path) -> None:
+    without_backend = generate(tmp_path / "site", frontend="astro", backend="none")
+    with_backend = generate(tmp_path / "app", frontend="astro", backend="django")
+
+    site_constants = (without_backend / "frontend/src/constants.ts").read_text()
+    app_constants = (with_backend / "frontend/src/constants.ts").read_text()
+    assert "BACKEND_" not in site_constants
+    assert "SITE_LOCALE" in site_constants
+    assert "BACKEND_DOWN" in app_constants
