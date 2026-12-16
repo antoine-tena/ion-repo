@@ -2,7 +2,7 @@
 
 The `debrief` output style of ion-repo's `repo` plugin, alone: no skills, hooks or status line.
 The message that closes a piece of work opens with the result in bold, then only what counts:
-**◆ Done**, **◆ Critical**, **◆ To do** and **◆ Blocked:**, titled in your language, a part with
+**· Done**, **! Critical**, **› To do** and **× Blocked:**, titled in your language, a part with
 nothing in it left out. `detail` gives the rest.
 
 ```

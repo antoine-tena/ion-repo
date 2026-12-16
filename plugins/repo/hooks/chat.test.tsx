@@ -206,3 +206,20 @@ test("each line of the person's message is pushed right on its own", async ($, o
   expect((await ui.find({ type: 'Text', text: /^second$/ }))?.text).toBe('second')
   await ui.unmount()
 })
+
+test('a debrief report is drawn in color, part by part', async ($, on) => {
+  on('clock.now', () => ({ value: NOON }))
+  on('process.run', GIT_NAME)
+  const ui = await $.ui.mount({
+    plugin: 'repo',
+    component: 'AssistantMessage',
+    requestId: 'r6',
+    surface: 'terminal',
+    props: { text: '**Done.**\n\n**! Critical**\n- broken\n\nwrite `detail`', isFirstOfReply: false },
+  })
+  const color = async (text: RegExp) => (await ui.find({ type: 'Text', text }))?.props?.color
+  expect(await color(/^Done\.$/)).toBeDefined()
+  expect(await color(/^- broken$/)).toBe('#f87171')
+  expect(await color(/^detail$/)).toBe('#22d3ee')
+  await ui.unmount()
+})
