@@ -1,7 +1,7 @@
 # ion-repo#T-376 · `ion repo check` ran no test on emberstudio, and left a `.env` towards a stopped PostgreSQL
 - **Type**: bug
 - **Priority**: 🟡 normal
-- **Status**: todo
+- **Status**: in progress — branch fix/t376-check-ran-no-test, since 2026-12-16
 - **Opened**: 2026-10-30
 - **Effort**: S · **Owner**: — · **Due**: —
 - **Origin**: emberstudio session `feat/auth`, 30 October 2026
