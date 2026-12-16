@@ -111,9 +111,7 @@ def show_settings(root: Path) -> None:
     for key, value in pieces.piece_answers(root, _template_source(root)):
         print(f"{ui.paint(f'{key:<{width}}', ui.STONE)}  {value}")
     print()
-    ui.note(
-        "Change: ion repo set key=value [<tool>.<question>=value…], on a branch, clean tree."
-    )
+    ui.note("Change: ion repo set key=value [<tool>.<question>=value…], on a branch, clean tree.")
 
 
 def split_assignments(assignments: list[str]) -> tuple[list[str], list[str]]:

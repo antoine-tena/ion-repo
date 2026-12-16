@@ -158,7 +158,9 @@ def test_the_check_scopes_root_pytest_too(tmp_path: Path) -> None:
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text(text)
     stack = Stack(backend="cli", frontend="none", has_podman=False, backend_dir=".")
-    commands = check._check_commands(tmp_path, stack, with_tests=True, changed=["src/tool/check.py"])
+    commands = check._check_commands(
+        tmp_path, stack, with_tests=True, changed=["src/tool/check.py"]
+    )
     pytest_command = next(command for command in commands if command.label == "root pytest")
     assert pytest_command.argv == ("uv", "run", "pytest", "-q", "tests")
 

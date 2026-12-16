@@ -100,11 +100,11 @@ def test_new_passes_piece_answers_and_defaults_to_apply_pieces(
 
     def fake_copy(source: str, destination: Path, **options: object) -> None:
         destination.mkdir(parents=True, exist_ok=True)
-        (destination / ".copier-answers.yml").write_text("name: demo\nbackend: none\nfrontend: none\n")
+        (destination / ".copier-answers.yml").write_text(
+            "name: demo\nbackend: none\nfrontend: none\n"
+        )
 
-    def fake_apply_pieces(
-        root: Path, source: str, spared: list[str], **kwargs: object
-    ) -> None:
+    def fake_apply_pieces(root: Path, source: str, spared: list[str], **kwargs: object) -> None:
         seen.update(kwargs)
         raise GenerationStoppedError
 

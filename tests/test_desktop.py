@@ -52,7 +52,9 @@ def test_wsl_opens_url_in_default_browser(monkeypatch: pytest.MonkeyPatch) -> No
 
     desktop.open_target("http://localhost:3000", system="wsl")
 
-    assert calls == [(["rundll32.exe", "url.dll,FileProtocolHandler", "http://localhost:3000"], True)]
+    assert calls == [
+        (["rundll32.exe", "url.dll,FileProtocolHandler", "http://localhost:3000"], True)
+    ]
 
 
 def test_wsl_translates_file_path_and_opens_with_windows(

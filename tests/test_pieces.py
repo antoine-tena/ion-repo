@@ -194,9 +194,10 @@ def test_set_piece_answer_then_update_keeps_the_value(tmp_path: Path) -> None:
     _git(tool, "tag", "v0.3.0")
     pieces.apply_pieces(project, template, [])
     assert "# v2 cloudflare=True" in (project / "Caddyfile").read_text()
-    assert yaml.safe_load((project / ".copier-answers.ion-host.yml").read_text())[
-        "behind_cloudflare"
-    ] is True
+    assert (
+        yaml.safe_load((project / ".copier-answers.ion-host.yml").read_text())["behind_cloudflare"]
+        is True
+    )
 
 
 def test_refused_piece_answer_leaves_file_unchanged(tmp_path: Path) -> None:
@@ -219,7 +220,7 @@ def test_unknown_piece_question_or_tool_names_the_pieces_questions(tmp_path: Pat
     pieces.apply_pieces(project, template, [])
     _commit(project, "laid")
 
-    with pytest.raises(KilnError, match="behind_cloudflare.*reboot_at"):
+    with pytest.raises(KilnError, match=r"behind_cloudflare.*reboot_at"):
         pieces.set_piece_answers(project, template, {"ion-host": {"bogus": True}})
     with pytest.raises(KilnError, match="ion-host"):
         pieces.set_piece_answers(project, template, {"unknown-tool": {"x": 1}})
@@ -235,8 +236,7 @@ def test_update_defaults_new_piece_question_and_names_it_in_note(
     _commit(project, "laid")
 
     (tool / "copier.yml").write_text(
-        (tool / "copier.yml").read_text()
-        + "new_option:\n  type: str\n  default: auto\n"
+        (tool / "copier.yml").read_text() + "new_option:\n  type: str\n  default: auto\n"
     )
     _commit(tool, "add new_option")
     _git(tool, "tag", "v0.3.0")

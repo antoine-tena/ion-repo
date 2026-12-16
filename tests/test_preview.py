@@ -72,7 +72,9 @@ const chromium = {
       async evaluate(fn) {
         if (fn.toString().includes('navigator.userAgent')) return 'FakeUA';
         const overflowRoute = currentRoute === '/overflow' && currentWidth < 900;
-        const wideCard = makeElement('div', 'wide-card', { left: 0, right: 900, width: 900, height: 80 });
+        const wideCard = makeElement(
+          'div', 'wide-card', { left: 0, right: 900, width: 900, height: 80 }
+        );
         const body = {
           querySelectorAll: () => (overflowRoute ? [wideCard] : []),
         };
@@ -162,8 +164,7 @@ def test_sweep_lists_only_faulty_routes_and_sizes(tmp_path: Path) -> None:
         for line in lines
     )
     assert any(
-        line.startswith("/overflow\t820x1180\t") and "HORIZONTAL OVERFLOW" in line
-        for line in lines
+        line.startswith("/overflow\t820x1180\t") and "HORIZONTAL OVERFLOW" in line for line in lines
     )
     assert all(
         not (line.startswith("/overflow\t") and size in line)
@@ -171,8 +172,7 @@ def test_sweep_lists_only_faulty_routes_and_sizes(tmp_path: Path) -> None:
         for size in ("1440x900", "1920x1080", "2560x1440", "3840x2160")
     )
     assert any(
-        line.startswith("/console-err\tgalaxy-s24\t") and "Boom on mobile" in line
-        for line in lines
+        line.startswith("/console-err\tgalaxy-s24\t") and "Boom on mobile" in line for line in lines
     )
 
     seen_sizes = json.loads((tmp_path / "seen-sizes.json").read_text(encoding="utf-8"))
