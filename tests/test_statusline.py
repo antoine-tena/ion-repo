@@ -894,3 +894,18 @@ def test_the_claude_processes_are_scanned_again_after_their_delay(
     assert mine in script.claude_pids()
     assert mine in kept.read_text().split()
     assert time.time() - kept.stat().st_mtime < 30
+
+
+def test_the_status_line_shows_the_progress_of_a_running_ci(home: Path) -> None:
+    script = load_script()
+    cache = home / ".cache" / "ion-repo" / "ci"
+    cache.mkdir(parents=True)
+    progress = cache / "annski-1e83175b4ffa.progress"
+    progress.write_text(json.dumps({"pid": os.getpid(), "sha": "0", "done": 21, "total": 50}))
+    assert script.ci_progress("/code/annski") == 42
+    progress.write_text(json.dumps({"pid": 2**22 + 1, "sha": "0", "done": 1, "total": 2}))
+    assert script.ci_progress("/code/annski") is None  # its ion repo ci is dead
+    other = cache / "annski-assets-1e83175b4ffa.progress"
+    other.write_text(json.dumps({"pid": os.getpid(), "sha": "0", "done": 1, "total": 2}))
+    progress.unlink()
+    assert script.ci_progress("/code/annski") is None
