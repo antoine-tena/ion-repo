@@ -16,14 +16,14 @@ No production: the tag publishes. These replace the steps below.
 4. `ion repo update --all` only with the user's yes.
 
 ## 1. Choose
-- `git fetch origin --tags`. Previous: `git describe --tags --abbrev=0 origin/main`.
+- `git fetch origin --tags --prune`. Previous: `git describe --tags --abbrev=0 origin/main`. In-flight releases: `git branch -r --list 'origin/release/*' 'origin/hotfix/*'`.
 - Candidate: argument, else `origin/develop`. Urgent fix: latest tag plus only the fix's commits (`git cherry-pick`).
-- Number: argument, else project's `CLAUDE.md` (ion-repo: next patch, breaking included, minor only for an owner-decided milestone; `ion repo version` proposes), else semver as `vX.Y.Z`, never `v2`: next minor with `feat`, next patch with only fixes, next major only for a breaking change after 1.0; the first release is `v0.1.0`.
+- Number: argument, else project's `CLAUDE.md` (ion-repo: next patch, breaking included, minor only for an owner-decided milestone; `ion repo version` proposes), else semver as `vX.Y.Z`, never `v2`: next minor with `feat`, next patch with only fixes, next major only for a breaking change after 1.0; the first release is `v0.1.0`. Must be free: not an existing tag and not an `origin/release/*` or `origin/hotfix/*` branch (if one is already open, bump past it).
 - Changes: `git log --first-parent --format='%h %s' <previous>..<candidate>`. Work left out: take an older candidate, don't undo code on the release.
 - `/repo:review --repo`. The release note says clearly what a poor subject hides.
 
 ## 2. Cut
-`git worktree add .claude/worktrees/release-vX.Y.Z -b release/vX.Y.Z <candidate>`, `git push -u origin release/vX.Y.Z`. Then only `fix:` commits, never a feature.
+`git worktree add .claude/worktrees/release-vX.Y.Z -b release/vX.Y.Z <candidate>`, then push at once (`git push -u origin release/vX.Y.Z`, or `hotfix/vX.Y.Z`) to reserve the version number before step 3; if the push is rejected because the branch already exists on `origin`, another session just claimed it — remove the worktree/branch and pick the next free number. Then only `fix:` commits, never a feature.
 
 ## 3. Risks since previous release
 - **Migrations** (`*/migrations/`): schema, data, reversible? Deployment applies after backup; flag irreversible.
