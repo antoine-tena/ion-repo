@@ -446,7 +446,8 @@ uv run ruff check . && uv run mypy src tests
 
 `src/ion_repo/charter/` lit le `charter.toml` à la racine du repo. Interdictions (`[bans]` :
 `django-signals`, `logging`, `django-migrations`, `constant-time`, `personal-data`, `vue-style`,
-`audit-references`, `forbidden-files`, `identical-copies`, `compose-profiles`,
+`audit-references`, `forbidden-files`, `identical-copies`, `compose-profiles`, `adblock-names`
+([ADBLOCK-NAMES] : `id`, classe ou ancre masqués par les bloqueurs de publicité),
 `forbidden-tools` : jamais pip ni docker, ni leurs fichiers, `stack-versions` [VERSIONS] : une version par composant
 (Python, Node.js, PostgreSQL, Redis), la même dans les Containerfiles, compose, CI, `.nvmrc`,
 `.python-version`, `engines` et le tableau de `docs/versions.md`, rejoué avant chaque commit par
@@ -629,8 +630,10 @@ la rejoue sur le poste, depuis le même `ci.yml` :
 
 `--skip <job>` écarte un job (noté dans le verdict), `--no-push` garde la note en local,
 `--keep` laisse le worktree pour enquêter. Avec `git config statusline.ci locale`, la status
-line affiche ce verdict pour la branche d'intégration. `ion repo ci` ne tourne plus à chaque fusion
-dans `develop` : seulement sur la branche `release/vX.Y.Z` d'une version (skill `repo:release`), dont
-le verdict vaut pour le commit de fusion dans `main` (mêmes fichiers). Entre deux versions, seuls
-les linters rapides tournent, sur les fichiers modifiés ; la CI de GitHub (`ci.yml`) ne se
-déclenche que sur les branches `release/**`.
+line affiche ce verdict pour la branche d'intégration. Pendant qu'un `ion repo ci` tourne dans le
+repo, elle affiche sa progression (`CI 42%`, étapes faites sur le total), lue dans
+`~/.cache/ion-repo/ci/<repo>-<commit>.progress` qu'il réécrit après chaque étape et efface à la fin.
+`ion repo ci` ne tourne plus à chaque fusion dans `develop` : seulement sur la branche
+`release/vX.Y.Z` d'une version (skill `repo:release`), dont le verdict vaut pour le commit de fusion
+dans `main` (mêmes fichiers). Entre deux versions, seuls les linters rapides tournent, sur les
+fichiers modifiés ; la CI de GitHub (`ci.yml`) ne se déclenche que sur les branches `release/**`.

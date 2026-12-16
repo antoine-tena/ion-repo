@@ -1057,6 +1057,27 @@ def plural(n: int, word: str) -> str:
 # ---------------------------------------------------------------------------- collection
 
 
+def ci_progress(main: str) -> int | None:
+    """Percentage of the steps done by the `ion repo ci` running in the repo (the slowest when
+    several do), None if none runs."""
+    cache = os.path.expanduser("~/.cache/ion-repo/ci")
+    # the whole name: `annski-*` would also take the runs of `annski-assets`
+    wanted = re.compile(re.escape(os.path.basename(main)) + r"-[0-9a-f]{12}\.progress")
+    percents = []
+    try:
+        names = os.listdir(cache)
+    except OSError:
+        return None
+    for name in filter(wanted.fullmatch, names):
+        try:
+            data = json.loads(read(os.path.join(cache, name)))
+            os.kill(int(data["pid"]), 0)
+            percents.append(min(100, 100 * int(data["done"]) // max(1, int(data["total"]))))
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return min(percents, default=None)
+
+
 def repo_options(main: str, common_dir: str, key: str) -> dict[str, str]:
     """The repo settings, set by `git config statusline.<key> …` (`ci false`, `prod-url …`): kept
     until a git config file moves."""
@@ -1465,8 +1486,11 @@ def collect_repo(status: Status, cwd: str, top: str, gitdir: str = "", common_di
 
     # CI of the integration branch: replayed on the machine by `ion repo ci` (`statusline.ci
     # locale`, verdict in the git note refs/notes/ci, ⏳ while its worktree exists), else GitHub
-    # (unless `statusline.ci false`)
-    if options.get("ci") == "locale":
+    # (unless `statusline.ci false`). While `ion repo ci` runs in the repo, its progress instead:
+    # steps done over all, from the file it rewrites after each step.
+    if (progress := ci_progress(main)) is not None:
+        status.env.append([Item(f"CI {progress}%")])
+    elif options.get("ci") == "locale":
         sha = integ_sha
         notes_sha = refs.get("refs/notes/ci", ("", ""))[0]
         note = ""
