@@ -16,7 +16,12 @@ def git_identity(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.M
     """Tests à l'abri de la config git du poste, avec une identité comme sur la CI de GitHub
     qui n'en a pas : sinon un test qui passe ici échoue là-bas."""
     config = Path(tmp_path_factory.mktemp("git")) / "gitconfig"
-    config.write_text("[user]\n\tname = Test\n\temail = test@example.com\n")
+    config.write_text(
+        "[user]\n\tname = Test\n\temail = test@example.com\n"
+        # No background `git gc --auto` after Copier's `remote update`: its `worktree prune` removes
+        # the mirror's empty `worktrees/` folder while the next `worktree add` creates it.
+        "[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n"
+    )
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     # Copier mirrors each remote template in a cache keyed by URL: a test never fills the
@@ -59,7 +64,7 @@ def _memoize_jinja_compile() -> None:
     at each render (1,813 compilations for 591 paths on a Django + Nuxt render)."""
     from jinja2 import Environment
 
-    original = Environment.compile
+    original: Callable[..., Any] = Environment.compile  # its overloads reject a plain bool
 
     def compile_cached(
         self: Environment,
@@ -115,12 +120,12 @@ def render_cache(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
     real = copier.run_copy
     repo = Path(__file__).resolve().parent.parent
 
-    def run_copy(  # noqa: ANN202
+    def run_copy(
         src_path: str,
         dst_path: str | Path = ".",
-        *args: object,
+        *args: Any,  # noqa: ANN401
         **options: Any,  # noqa: ANN401
-    ):
+    ) -> Any:  # noqa: ANN401
         destination = Path(dst_path)
         plain = (
             not args

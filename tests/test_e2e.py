@@ -248,6 +248,8 @@ def released_kiln(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
     # The frozen witness still has kiln's address as its template (GitHub redirects it).
     gitconfig.write_text(
         "[user]\n\tname = Test\n\temail = test@example.com\n"
+        # No background `git gc --auto` (its `worktree prune` raced Copier's `worktree add`).
+        "[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n"
         f'[url "{clone}"]\n\tinsteadOf = {GITHUB_TEMPLATE}.git\n\tinsteadOf = {GITHUB_TEMPLATE}\n'
         f"\tinsteadOf = {LEGACY_GITHUB_TEMPLATE}.git\n\tinsteadOf = {LEGACY_GITHUB_TEMPLATE}\n"
     )
@@ -359,7 +361,7 @@ def test_the_rehearsal_repo_updates_on_a_clone_and_stays_untouched(
     assert_succeeded(updated)
     assert_updated_cleanly(project, "v0.3.3-rc.2", name="kiln-rehearsal")
     assert "## Notes du projet" in (project / "CLAUDE.md").read_text()
-    ticket = project / "docs/backlog/tickets/kiln-rehearsal-T-02.md"  # the backlog split
+    ticket = project / "docs/backlog/tickets/kiln-rehearsal-T-02-annuler-reservation.md"
     assert "T-02 · Annuler une réservation" in ticket.read_text()
     assert not (project / "docs/backlog/backlog.md").exists()
     assert "Bash(./backend/mvnw -q test)" in (project / ".claude/settings.json").read_text()

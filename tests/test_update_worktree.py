@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 
 from ion_repo import update
+from ion_repo.stack import ANSWERS_FILE
 
 
 def _git(root: Path, *args: str) -> str:
@@ -13,7 +14,7 @@ def _git(root: Path, *args: str) -> str:
 
 def _repo(tmp_path: Path, branch: str) -> Path:
     _git(tmp_path, "init", "-q", "-b", branch)
-    (tmp_path / update.ANSWERS_FILE).write_text("_src_path: x\n")
+    (tmp_path / ANSWERS_FILE).write_text("_src_path: x\n")
     _git(tmp_path, "add", "-A")
     _git(tmp_path, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "init")
     return tmp_path

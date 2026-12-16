@@ -392,9 +392,9 @@ def split_into_folder(root: Path) -> bool:
     if plan_notes:
         notes = "\n\n".join(["# Releases", *plan_notes]) + "\n"
         written[root / tracker.RELEASES_DIR / "README.md"] = _links(notes, anchors, 1)
-    for file, (title, body) in extras.items():
+    for name, (title, body) in extras.items():
         promoted = re.sub(r"^#(#{2,}) ", r"\1 ", body, flags=re.M)
-        written[root / tracker.BACKLOG_DIR / file] = f"# {title}\n{promoted.rstrip()}\n"
+        written[root / tracker.BACKLOG_DIR / name] = f"# {title}\n{promoted.rstrip()}\n"
     index = _index(header, releases, bool(plan_notes), extras, loose)
     written[root / tracker.INDEX] = _links(index, anchors, 0) + _former_readme(root)
     for file, content in written.items():

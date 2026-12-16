@@ -206,7 +206,7 @@ ion-repo's workflows work from any repository, ion-repo-generated or not:
 ```yaml
 jobs:
   backend:
-    uses: antoine-tena/ion-repo/.github/workflows/django.yml@v0.4.15   # an ion-repo release tag
+    uses: antoine-tena/ion-repo/.github/workflows/django.yml@v0.4.17   # an ion-repo release tag
 ```
 
 `django.yml`, `python.yml`, `maven.yml`, `pnpm.yml` (with `fetch_tags`, the git tags are fetched too: a fleet builds a site pinned to an older core from its tag), `tauri.yml` (a Tauri app on Windows and macOS runners: rustfmt, Clippy, `cargo test` over the whole workspace, the same tests on Linux beside them, then its installers as artifacts; with the `linux_sidecar_bin` input, a Linux job first builds that binary for musl and the installers embed it), `charter.yml`, `security.yml` (`uv audit`,
@@ -234,7 +234,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-    uses: antoine-tena/ion-repo/.github/workflows/bot.yml@v0.4.15
+    uses: antoine-tena/ion-repo/.github/workflows/bot.yml@v0.4.17
     secrets:
       token: ${{ secrets.KILN_BOT_TOKEN }}  # optional, see below
 ```

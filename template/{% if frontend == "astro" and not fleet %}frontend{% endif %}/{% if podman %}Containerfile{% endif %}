@@ -2,7 +2,7 @@
 # Built from the root of the repo (compose.yaml, or podman build -f frontend/Containerfile .).
 # pnpm through corepack, never a global npm install of pnpm; a non-root user
 # ([HARDENED-CONTAINERS]).
-FROM docker.io/library/node:24-trixie-slim@sha256:0820eaa85e07d0490446dd01d14707e17e6108a36988cf374899cd057eb3812d
+FROM docker.io/library/node:24-trixie-slim@sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7
 # Node 25 and later ship without corepack: installed from npm, pinned, once the image's yarn
 # shims, which it would overwrite, are removed.
 RUN rm -f /usr/local/bin/yarn /usr/local/bin/yarnpkg \

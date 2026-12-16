@@ -42,8 +42,8 @@ def quote_offline() -> None:
         values = params if isinstance(params, tuple | list) else (params,)
         return statement % tuple(sql.quote(value) for value in values)
 
-    DatabaseSchemaEditor.quote_value = quote_value  # type: ignore[method-assign]
-    DatabaseOperations.compose_sql = compose_sql  # type: ignore[method-assign]
+    DatabaseSchemaEditor.quote_value = quote_value
+    DatabaseOperations.compose_sql = compose_sql
 
 
 def refuse_the_database() -> None:
@@ -53,7 +53,7 @@ def refuse_the_database() -> None:
     def cursor(_connection: object) -> Any:  # noqa: ANN401
         raise RuntimeError("this operation reads the database, which this command never opens")
 
-    BaseDatabaseWrapper.cursor = cursor  # type: ignore[method-assign]
+    BaseDatabaseWrapper.cursor = cursor
 
 
 def app_label(path: Path) -> str:

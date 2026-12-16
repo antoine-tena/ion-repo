@@ -9,6 +9,12 @@ import pytest
 from test_deployment import VPS_ANSWERS
 from test_template import generate
 
+# deploy-remote.sh runs on the Linux server only: macOS ships Bash 3.2, without `local -A`.
+needs_bash_4 = pytest.mark.skipif(
+    subprocess.run(["bash", "-c", "declare -A probe"], capture_output=True, check=False).returncode
+    != 0,
+    reason="start_extra_services needs Bash 4, the server's",
+)
 SHA = "a" * 40
 PREVIOUS_SHA = "b" * 40
 EXTRA_COMPOSE = """\
@@ -178,6 +184,7 @@ def test_a_folder_without_compose_extra_yaml_is_not_an_extra_image(server: Serve
     assert not (server.root / "compose.extra.yaml").exists()
 
 
+@needs_bash_4
 def test_the_switch_retags_extra_images_and_recreates_the_services(server: Server) -> None:
     server.add_extra()
 
@@ -198,6 +205,7 @@ def test_the_switch_retags_extra_images_and_recreates_the_services(server: Serve
     assert "owner -o 10001" in server.calls
 
 
+@needs_bash_4
 def test_an_extra_service_without_its_env_file_is_not_started(server: Server) -> None:
     server.add_extra(env_files=False)
 
@@ -211,6 +219,7 @@ def test_an_extra_service_without_its_env_file_is_not_started(server: Server) ->
     assert not (server.root / "work").exists()
 
 
+@needs_bash_4
 def test_the_rollback_brings_back_the_previous_extra_files_and_images(server: Server) -> None:
     server.add_extra()
     previous = "localhost/demo_publisher:" + PREVIOUS_SHA[:12]
@@ -276,6 +285,7 @@ def test_the_switch_script_passes_shellcheck(tmp_path: Path) -> None:
     subprocess.run(["shellcheck", "-x", str(script)], check=True)
 
 
+@needs_bash_4
 def test_a_failing_extra_service_leaves_the_version_in_service_recorded(server: Server) -> None:
     server.add_extra()
     (server.fake / "images").write_text(f"localhost/demo_backend:{PREVIOUS_SHA[:12]}\n")
@@ -300,6 +310,7 @@ def test_deploy_records_the_version_before_starting_the_extra_services(server: S
     assert deploy.index("> DEPLOYED.previous") < deploy.index("start_extra_services")
 
 
+@needs_bash_4
 def test_the_folders_of_a_skipped_service_are_not_created_but_the_others_are(
     server: Server,
 ) -> None:
