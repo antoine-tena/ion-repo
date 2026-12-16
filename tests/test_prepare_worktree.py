@@ -17,7 +17,7 @@ def test_worktree_copies_ignored_env_and_skips_tracked_example(
     repo.mkdir()
     _git(repo, "init", "-q", "-b", "develop")
     (repo / ".gitignore").write_text(
-        ".env\n.env.*\n!.env.example\nbackend/.env\n", encoding="utf-8"
+        ".env\n.env.*\n!.env.example\nbackend/.env\n.vercel/\n", encoding="utf-8"
     )
     backend = repo / "backend"
     backend.mkdir()
@@ -27,6 +27,9 @@ def test_worktree_copies_ignored_env_and_skips_tracked_example(
 
     env_content = "SECRET_KEY=real-local-secret\n"
     (backend / ".env").write_text(env_content, encoding="utf-8")
+    link = repo / "frontend" / ".vercel" / "project.json"
+    link.parent.mkdir(parents=True)
+    link.write_text("{}\n", encoding="utf-8")
     # Modify tracked .env.example locally without committing: the ignore rule must not copy it.
     (backend / ".env.example").write_text("SECRET_KEY=dirty-main-tree\n", encoding="utf-8")
 
@@ -38,4 +41,5 @@ def test_worktree_copies_ignored_env_and_skips_tracked_example(
     assert (created / "backend" / ".env.example").read_text(encoding="utf-8") == (
         "SECRET_KEY=changeme\n"
     )
+    assert (created / "frontend" / ".vercel" / "project.json").read_text(encoding="utf-8") == "{}\n"
     assert capsys.readouterr().out.strip().splitlines()[-1] == str(created)
