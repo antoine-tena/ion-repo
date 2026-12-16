@@ -35,6 +35,9 @@ Run: `ion repo dev`; check: `ion repo check` (ESLint, `tsc`).
   stays visible.
 - **[TEST-DENSITY]** The front's test density never drops: its floor in `charter.toml` is raised
   as it goes up (floor).
+- **[ADBLOCK-NAMES]** No `id`, class or anchor that ad-blocker filter lists hide (such as
+  `adhesion`, `ad-banner`, `ad-container`; checked by the charter). When a block is missing for
+  some visitors only, look at ad blockers first.
 
 ## Styling
 

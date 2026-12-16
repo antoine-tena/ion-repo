@@ -168,6 +168,13 @@ files = ["{{ bp }}src/main/**/*.java"]
 pattern = "Token.equals("
 budget = 0
 {%- endif %}
+{%- if front_files and frontend != 'tauri' %}
+
+# Names that ad-blocker filter lists hide (such as #adhesion, .ad-banner).
+[bans.adblock-names]
+id = "ADBLOCK-NAMES"
+files = {{ front_files | tojson }}
+{%- endif %}
 {%- if front_files %}
 
 # The front is where tests go missing first: its density only goes up.
