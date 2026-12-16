@@ -63,6 +63,11 @@ app per business domain. Run: `ion repo dev`; check: `ion repo check`.
   `.select_for_update(nowait=True)` or `.select_for_update(skip_locked=True)` (ratchet). A
   blocking lock is only allowed under the connection's `lock_timeout`, justified where it is
   taken (`# Blocking lock: <reason>`).
+- **[EXCLUSION-CONSTRAINTS]** Overlapping reservations for the same resource are refused by
+  PostgreSQL, not only checked in Python: declare `slot_exclusion_constraint` (`{{ bp }}config/slots.py`,
+  `ExclusionConstraint` on `tstzrange` `[)` and the resource, with `BtreeGistExtension()` in the
+  migration) and wrap the write in `guard_slot_conflict` (`{{ bp }}config/errors.py`) so a
+  conflict (`23P01`) returns `409` with a machine error code, never `500`.
 - **[LOCAL-TIME]** Instants are stored in UTC ([TIME-ZONE]). "Today" is `timezone.localdate()`,
   never `.date()` on a UTC instant. A wall-clock time typed by a person becomes an instant only
   through `local_to_utc` (`{{ bp }}config/timeutils.py`): the hour skipped in spring (02:30 on the
@@ -85,8 +90,9 @@ app per business domain. Run: `ion repo dev`; check: `ion repo check`.
   (or a schema), not a tuple.
 - **[MYPY]** Internal variables are typed where inference falls short; mypy passes (as a ratchet:
   `charter types`).
-- **[ERRORS]** Every business exception derives from one base exception, carries a unique
-  machine code in `UPPER_SNAKE_CASE`, and is translated by the central middleware into
+- **[ERRORS]** Every business exception derives from one base exception (`AppError` in
+  `{{ bp }}config/errors.py`), carries a unique machine code in `UPPER_SNAKE_CASE`, and is
+  translated by the central handler into
   `{"status": "fail", "code": "…", "message": "…", "timestamp": "…", "meta": {…}}`. No
   hand-made error dict in services or views. The `message` speaks to the user, in the project's
   language; no technical detail (trace, SQL, class name) leaves in production.

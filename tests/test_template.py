@@ -154,6 +154,23 @@ def test_a_django_backend_without_celery_ships_the_outbox_the_scheduler_and_mail
     assert charter["types"]["packages"] == ["config", "jobs", "privacy", "tests"]
 
 
+def test_a_django_backend_refuses_double_bookings_with_an_exclusion_constraint_and_409(
+    tmp_path: Path,
+) -> None:
+    project_dir = generate(tmp_path / "demo", backend="django", frontend="none")
+    backend = project_dir / "backend"
+
+    settings = (backend / "config/settings.py").read_text()
+    assert '"django.contrib.postgres",' in settings
+    assert (backend / "config/slots.py").is_file()
+    assert (backend / "config/errors.py").is_file()
+    assert "add_exception_handler(AppError" in (backend / "config/api.py").read_text()
+    for test in ("errors", "slots"):
+        assert (backend / f"tests/test_{test}.py").is_file()
+    rules = (project_dir / ".claude/rules/ion-repo/django.md").read_text()
+    assert "[EXCLUSION-CONSTRAINTS]" in rules
+
+
 @pytest.mark.parametrize("worker", ["none", "celery"])
 def test_a_django_project_passes_its_own_charter(tmp_path: Path, worker: str) -> None:
     project_dir = generate(tmp_path / "demo", backend="django", frontend="none", worker=worker)
