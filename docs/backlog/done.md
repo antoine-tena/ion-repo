@@ -6,6 +6,7 @@ The closed tickets of kiln, most recent first, one line each:
 
 Earlier months: [done/](done/).
 
+- **2026-12-16** · ion-repo#T-431 · `/repo:release` merge-back: a lockfile conflict is regenerated, never sided — step 9 of the skill relocks and audits (fix/t431-merge-back-lockfiles) · opened 2026-11-03
 - **2026-12-16** · ion-repo#T-444 · Optional files make worktree and merge steps look failed — the setup script's check went with ion-repo#T-467; `/repo:merge` now tests for the plugin catalog without `ls` (fix/t444-merge-plugin-test) · opened 2026-11-09
 - **2026-12-16** · ion-repo#T-383 · `/repo:worktree` reports two false failures — the setup script is run by `ion repo worktree` (ion-repo#T-467); the skill now expects `EnterWorktree`'s refusal above the repo (fix/t383-worktree-skill-false-failures) · opened 2026-10-30
 - **2026-12-16** · ion-repo#T-430 · `/repo:release`: a red CI on an older cut looks for its fixes in `develop` first — steps 5 and 6 of the skill (fix/t430-release-red-ci-older-cut) · opened 2026-11-03

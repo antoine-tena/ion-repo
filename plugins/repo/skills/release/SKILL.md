@@ -74,4 +74,6 @@ git push origin develop
 git worktree remove .claude/worktrees/release-vX.Y.Z
 git branch -d release/vX.Y.Z && git push origin --delete release/vX.Y.Z
 ```
+Lockfile conflict (`uv.lock`, `pnpm-lock.yaml`, `package-lock.json`): never side with one branch, which silently drops the vulnerable packages the release raised. Keep `develop`'s manifest, raised to at least the release's versions of those packages, and relock (`uv lock`, `pnpm install --lockfile-only`, `npm install --package-lock-only`). Then audit before the merge commit (`uvx pip-audit` on `uv export --frozen`, `pnpm audit`, `npm audit`): a high or critical finding the release had fixed refuses the merge-back.
+
 Report in the `repo` plugin's `debrief` format (`output-styles/debrief.md`); a failed health probe or smoke test is a `Broken:` line.
