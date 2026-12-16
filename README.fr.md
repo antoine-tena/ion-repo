@@ -95,9 +95,9 @@ ion repo install             # hors d'un repo : le plugin Claude Code d'ion-repo
 En venant de kiln : le dernier `kiln-cli` vous fait passer à son premier lancement
 (`uv tool install kiln-cli@latest`, puis lancez-le une fois).
 
-ion-repo est un dépôt privé, sur aucun index de paquets (ni PyPI, ni Homebrew) : `ion add repo` et
-`uv tool install git+https://github.com/antoine-tena/ion-repo@<tag>` le lisent avec votre compte
-GitHub (`gh auth login`). macOS, Linux et Windows par WSL ;
+ion-repo est sur aucun index de paquets (ni PyPI, ni Homebrew) : `ion add repo` et
+`uv tool install git+https://github.com/antoine-tena/ion-repo@<tag>` l'installent depuis GitHub.
+macOS, Linux et Windows par WSL ;
 [pnpm](https://pnpm.io/) pour les fronts JavaScript, [podman](https://podman.io/) pour les
 conteneurs.
 

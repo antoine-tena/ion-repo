@@ -48,8 +48,8 @@ pace set by `ion repo set update-reminders` (once a week by default, ion-repo#T-
 make the update free.
 
 **Two stages**, through `/repo:release` (no deployment: the promoted tag makes its GitHub Release
-through `pypi.yml`; ion-repo is private and on no package index since ion-repo#T-482, the tool
-installs through git, the last `kiln-cli` on PyPI stays at v0.4.11):
+through `pypi.yml`; ion-repo is on no package index since ion-repo#T-482, the tool installs
+through git, the last `kiln-cli` on PyPI stays at v0.4.11):
 1. **Candidate**: branch `release/vX.Y.Z` from `develop`, a `## vX.Y.Z — date` entry at the top
    of `CHANGELOG.md`, `version = "X.Y.Z"` in `pyproject.toml`, the template's image digests
    refreshed (`uv run python scripts/refresh_images.py`), the demos re-recorded if what they show

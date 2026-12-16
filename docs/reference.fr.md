@@ -1,6 +1,6 @@
 # Référence d'ion-repo
 
-> **kiln s'appelle désormais ion-repo** (31 octobre 2026), l'outil des repos de la famille Ion : la commande est `ion-repo`, tapée `ion repo …` ; l'outil uv `ion-repo`, installé depuis le dépôt GitHub privé (ni PyPI, ni Homebrew) ; le plugin Claude Code `repo` (skills `/repo:merge`…) dans le catalogue `ion-repo`. La commande `kiln` n'existe plus depuis v0.4.13 ; le dernier `kiln-cli` (v0.4.11) fait passer un testeur en retard à `ion-repo` à son premier lancement. `ion repo update` déplace les anciens noms d'un projet : règles dans `.claude/rules/ion-repo/`, skills `/repo:…`, `[REPORT-TO-ION-REPO]`, variables `ION_REPO_…` (`KILN_…` encore lues), plugins `repo@ion-repo`, dérogations dans `waivers.toml` (`git mv` de `kiln-waivers.toml`, encore lu tant qu'il est seul ; les deux présents, `charter` échoue) ; `ion repo install --machine` passe le catalogue kiln de la machine à `ion-repo`.
+> **kiln s'appelle désormais ion-repo** (31 octobre 2026), l'outil des repos de la famille Ion : la commande est `ion-repo`, tapée `ion repo …` ; l'outil uv `ion-repo`, installé depuis GitHub (ni PyPI, ni Homebrew) ; le plugin Claude Code `repo` (skills `/repo:merge`…) dans le catalogue `ion-repo`. La commande `kiln` n'existe plus depuis v0.4.13 ; le dernier `kiln-cli` (v0.4.11) fait passer un testeur en retard à `ion-repo` à son premier lancement. `ion repo update` déplace les anciens noms d'un projet : règles dans `.claude/rules/ion-repo/`, skills `/repo:…`, `[REPORT-TO-ION-REPO]`, variables `ION_REPO_…` (`KILN_…` encore lues), plugins `repo@ion-repo`, dérogations dans `waivers.toml` (`git mv` de `kiln-waivers.toml`, encore lu tant qu'il est seul ; les deux présents, `charter` échoue) ; `ion repo install --machine` passe le catalogue kiln de la machine à `ion-repo`.
 
 Tout ce qu'ion-repo offre, à la version qu'il est : chaque commande et chaque option, chaque
 réglage, les workflows réutilisables, les plugins Claude Code, le moteur de charte et la façon
@@ -134,8 +134,7 @@ uv tool install ion-sh && ion add repo
 ```
 
 Installe `ion`, puis deux commandes, `ion-repo` et `charter` (`charte`, son nom d'avant 0.4.0, reste accepté),
-à la dernière version, lue sur le dépôt GitHub privé avec le compte GitHub de la machine (ion-repo
-n'est ni sur PyPI ni sur Homebrew). Pour suivre les candidates (canal `internal`) ou un commit précis :
+à la dernière version, installée depuis GitHub (ion-repo n'est ni sur PyPI ni sur Homebrew). Pour suivre les candidates (canal `internal`) ou un commit précis :
 `uv tool install git+https://github.com/antoine-tena/ion-repo@<tag>`. macOS, Linux, et Windows par
 WSL. Quand une version sort, le hook de début de session propose de mettre à jour l'outil, puis
 chaque repo ; à la main : `ion upgrade repo`, puis `ion repo update` dans le repo.
@@ -404,7 +403,7 @@ Le travail s'intègre dans `develop` ; `main` ne reçoit que des versions.
   nouveautés et fait avancer la version (SHA et tag) à laquelle le `ci.yml` du repo cite les
   workflows d'ion-repo.
 - **Outil** : `uv tool install git+https://github.com/antoine-tena/ion-repo@<tag>` prend une version
-  promue ou une candidate, lue avec le compte GitHub de la machine ; le workflow `pypi.yml` ne fait que
+  promue ou une candidate ; le workflow `pypi.yml` ne fait que
   la GitHub Release du tag (ni PyPI ni tap Homebrew, ion-repo#T-482) ; `kiln-cli` et `keramos-kiln` ont eu leur dernière version à v0.4.11 : installé par uv, chacun installe `ion-sh` et `ion-repo` à son premier lancement, se retire et déplace le catalogue Claude Code ; un échec le laisse en état de marche et affiche la commande qui termine ;
   `ion repo status` dit de quelle version part chaque repo (`v0.4.0 → v0.4.2`), la bannière celle
   de l'outil (`v0.4.2 +3 · abc1234` : trois commits après v0.4.2, installé depuis un dossier).

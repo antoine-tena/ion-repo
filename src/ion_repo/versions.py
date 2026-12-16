@@ -4,8 +4,7 @@ In 0.x, each release bumps the patch, breaking ones included (`0.3.4 → 0.3.5`)
 moves for a milestone (CLAUDE.md, Versions). Two channels: a release first ships as a candidate
 (`v0.3.5-rc.1`), followed by the machines on the `internal` channel (`ion repo set
 channel=internal`); it is promoted (`v0.3.5`, merged into `main`) when the next one is ready.
-The `public` channel, the default, only sees promoted releases (read from the private repository
-through the machine's GitHub login). Each release has its entry in
+The `public` channel, the default, only sees promoted releases. Each release has its entry in
 `CHANGELOG.md`, which `ion repo update` shows when moving from one version to the next.
 """
 
@@ -131,7 +130,7 @@ def replacing_legacy(source: str) -> str:
 
 def install_source() -> str:
     """Where the tool comes from: `git` (a GitHub revision, or a copy once installed from PyPI or
-    the Homebrew tap, which ion-repo left for good: ion-repo#T-482, the repository is private) or
+    the Homebrew tap, which ion-repo left for good: ion-repo#T-482) or
     `folder` (a checkout)."""
     dist = _installed_distribution()
     direct_url = (dist.read_text("direct_url.json") or "") if dist else ""
@@ -141,8 +140,8 @@ def install_source() -> str:
 
 
 def upgrade_command(version: str) -> str:
-    """Command that installs version `vX.Y.Z` of the tool: from the private repository on GitHub,
-    through git (the machine's GitHub login), never from PyPI nor Homebrew."""
+    """Command that installs version `vX.Y.Z` of the tool: from GitHub, through git, never from PyPI
+    nor Homebrew."""
     return replacing_legacy(f'"git+{ION_REPO_GIT_URL}@{version}"')
 
 

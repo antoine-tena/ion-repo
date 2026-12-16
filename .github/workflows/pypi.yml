@@ -1,12 +1,12 @@
 name: pypi
 
-# ion-repo is private and never goes on PyPI (ion-repo#T-482): this workflow, kept under its name so that
-# the file disabled on GitHub stays the same, builds the packages at the tag of a promoted release, `vX.Y.Z`
-# (never a candidate `-rc.N`, which only the internal channel follows, through git), and makes the GitHub Release
-# of the tag: its notes taken from the tag's `CHANGELOG.md` entry, the packages attached. Nothing is published
-# anywhere else: no PyPI, no Homebrew tap, no build attestation (private repositories have none without
-# GitHub Enterprise). Enabled again on GitHub once this version is merged: `gh workflow enable pypi.yml`.
-
+# ion-repo goes on PyPI no more, and on no Homebrew tap either (ion-repo#T-482): this workflow, kept under its
+# name so that the file disabled on GitHub stays the same, builds the packages at the tag of a promoted
+# release, `vX.Y.Z` (never a candidate `-rc.N`, which only the internal channel follows, through git), and makes
+# the GitHub Release of the tag: its notes taken from the tag's `CHANGELOG.md` entry, the packages attached,
+# with a build provenance attestation (Sigstore, ion-repo#T-90):
+# `gh attestation verify ion_repo-X.Y.Z-py3-none-any.whl -R antoine-tena/ion-repo`. Nothing is published anywhere
+# else. Enabled again on GitHub once this version is merged: `gh workflow enable pypi.yml`.
 on:
   push:
     tags: [ "v[0-9]+.[0-9]+.[0-9]+" ]
@@ -16,6 +16,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -32,6 +34,9 @@ jobs:
           fi
       - name: Build
         run: uv build
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*
       - name: Release notes from the changelog
         run: |
           version="${GITHUB_REF_NAME#v}"

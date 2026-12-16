@@ -88,9 +88,9 @@ ion repo install             # outside a repo: ion-repo's Claude Code plugin in 
 Coming from kiln: the last `kiln-cli` moves you at its first run (`uv tool install kiln-cli@latest`, then
 run it once).
 
-ion-repo is a private repository, on no package index (no PyPI, no Homebrew): `ion add repo` and
-`uv tool install git+https://github.com/antoine-tena/ion-repo@<tag>` read it with your GitHub
-login (`gh auth login`). macOS, Linux and Windows through WSL;
+ion-repo is on no package index (no PyPI, no Homebrew): `ion add repo` and
+`uv tool install git+https://github.com/antoine-tena/ion-repo@<tag>` install it from GitHub.
+macOS, Linux and Windows through WSL;
 [pnpm](https://pnpm.io/) for JavaScript fronts, [podman](https://podman.io/) for containers.
 
 ## Quick start
