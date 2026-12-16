@@ -15,7 +15,7 @@ Branch: `$ARGUMENTS`, else current. Integration branch: per project `CLAUDE.md`,
 5. Delete worktree and branches now, only if both hold, else delete nothing and say which failed and why:
    - `git fetch -q origin`, then `git merge-base --is-ancestor <branch> origin/<integration>` succeeds;
    - `git -C <wt> status --porcelain` empty.
-   Then `git worktree remove .claude/worktrees/<name>` (never `--force`), `git branch -d <branch>` (never `-D`), and if on GitHub (`git ls-remote --heads origin <branch>`) `git push origin --delete <branch>`.
+   Then `(cd <wt> && ion repo dev stop)` to stop any dev server started from that worktree, `cd <main-tree>` (first worktree of `git worktree list --porcelain`) so the shell leaves `<wt>` before it is deleted, and from the main tree: `git worktree remove <wt>` (never `--force`), `git branch -d <branch>` (never `-D`), and if on GitHub (`git ls-remote --heads origin <branch>`) `git push origin --delete <branch>`.
 6. Repo ships a plugin (`.claude-plugin/marketplace.json` at root; ion-repo and every family tool): update the installed copy, else a just-merged skill stays `Unknown command` in new sessions. For each `<plugin>` listed, under catalog `name` `<market>` (`<tool>@<tool>` for a family tool):
    - `claude plugin list --json`: entries with `id` `<plugin>@<market>`. None: not installed, do nothing.
    - Once, after step 4's push (a GitHub marketplace reclones): `claude plugin marketplace update <market>`.
