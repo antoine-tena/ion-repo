@@ -12,10 +12,13 @@ against the machine's `.env`, which may lack what the CI gives, nor a test datab
 session shares. Without such a job, they get the databases of the compose file.
 """
 
+import configparser
 import datetime
 import os
 import subprocess
 import time
+import tomllib
+from collections.abc import Collection
 from pathlib import Path
 
 import yaml
@@ -46,6 +49,8 @@ from ion_repo.quarantine import quarantine_problems
 from ion_repo.shell import KilnError, run, run_status, step
 from ion_repo.sites import affected_sites, site_command
 from ion_repo.stack import Command, Stack, load_stack, named
+
+MYPY_SCOPE_KEYS = ("files", "packages", "modules")
 
 
 def run_checks(root: Path, with_tests: bool = False, changed: list[str] | None = None) -> list[str]:
@@ -187,8 +192,42 @@ def _check_commands(
         elif missing := _missing_from_repo(root, command):
             ui.note(f"{command.label}: {missing}, check skipped")
             continue
+        if command.label == f"{named(command.directory)} mypy" and command.argv[-1] == ".":
+            command = _as_mypy_is_set(root, command)
         commands.append(through_lock_manager(root, command))
     return commands
+
+
+def _as_mypy_is_set(root: Path, command: Command) -> Command:
+    """mypy alone checks what its config names; `.` would read what the repo keeps out too."""
+    if not _mypy_names_its_scope(root / command.directory):
+        return command
+    return Command(command.label, command.directory, command.argv[:-1])
+
+
+def _mypy_names_its_scope(folder: Path) -> bool:
+    """Whether the config mypy reads in `folder` (the first of its files with a mypy section)
+    names what to check."""
+    for name in ("mypy.ini", ".mypy.ini", "pyproject.toml", "setup.cfg"):
+        section = _mypy_section(folder / name)
+        if section is not None:
+            return any(key in section for key in MYPY_SCOPE_KEYS)
+    return False
+
+
+def _mypy_section(path: Path) -> Collection[str] | None:
+    if not path.is_file():
+        return None
+    try:
+        if path.suffix == ".toml":
+            tool = tomllib.loads(path.read_text(encoding="utf-8")).get("tool", {})
+            section: Collection[str] | None = tool.get("mypy")
+            return section
+        parser = configparser.ConfigParser(interpolation=None)
+        parser.read_string(path.read_text(encoding="utf-8"))
+    except configparser.Error, tomllib.TOMLDecodeError, UnicodeDecodeError:
+        return None
+    return parser["mypy"] if parser.has_section("mypy") else None
 
 
 def _site_commands(root: Path, changed: list[str] | None) -> list[Command]:
