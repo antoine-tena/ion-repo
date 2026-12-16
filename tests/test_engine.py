@@ -4,6 +4,7 @@ import json
 import stat
 from pathlib import Path
 
+import copier
 import pytest
 
 from ion_repo import engine
@@ -16,7 +17,7 @@ def _fake_binary(bin_dir: Path, *, exit_code: int, response: str) -> Path:
     recorded = bin_dir / "request"
     script = bin_dir / "ion-render"
     script.write_text(
-        f'#!/bin/sh\necho "$1" > {recorded}.command\ncat > {recorded}\n'
+        f'#!/bin/sh\necho "$1" > {recorded}.command\n/bin/cat > {recorded}\n'
         f"echo '{response}'\nexit {exit_code}\n"
     )
     script.chmod(script.stat().st_mode | stat.S_IEXEC)
@@ -31,9 +32,27 @@ def use_ion_render(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     return bin_dir
 
 
-def test_copier_is_the_default(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.fixture
+def copier_calls(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[tuple]:
+    """The engine setting unset, on a machine without ion-render: what Copier receives."""
     monkeypatch.delenv(engine.ENGINE_VARIABLE, raising=False)
-    assert not engine.uses_ion_render()
+    monkeypatch.setenv("PATH", str(tmp_path))
+    calls: list[tuple] = []
+    for name in ("run_copy", "run_update"):
+        monkeypatch.setattr(copier, name, lambda *args, **options: calls.append((args, options)))
+    return calls
+
+
+def test_a_copy_goes_to_copier_by_default(copier_calls: list[tuple], tmp_path: Path) -> None:
+    engine.copy("src", tmp_path, data={"name": "demo"}, vcs_ref="v1", quiet=True, unsafe=False)
+    options = {"data": {"name": "demo"}, "vcs_ref": "v1", "user_defaults": {}, "defaults": True}
+    assert copier_calls == [(("src", tmp_path), {**options, "quiet": True, "unsafe": False})]
+
+
+def test_an_update_goes_to_copier_by_default(copier_calls: list[tuple], tmp_path: Path) -> None:
+    engine.update(tmp_path, data={}, vcs_ref="v2", exclude=["frozen.txt"], overwrite=True)
+    options = {"data": {}, "vcs_ref": "v2", "exclude": ["frozen.txt"], "overwrite": True}
+    assert copier_calls == [((tmp_path,), options)]
 
 
 def test_a_copy_sends_the_contract_request(use_ion_render: Path, tmp_path: Path) -> None:

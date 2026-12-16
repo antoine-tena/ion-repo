@@ -193,6 +193,11 @@ un non, la même version revient une semaine plus tard). Pas dans Claude Code, d
 session pose la question, ni dans `ion repo doctor`, ni pour un outil installé depuis un dossier ;
 `ION_REPO_NO_UPDATE_CHECK=1` la coupe.
 
+`ION_REPO_ENGINE=ion-render` (expérimental, tant que la parité d'ion-render n'est pas prouvée) fait
+rendre et mettre à jour le modèle par `ion-render`, alors requis dans le `PATH`, au lieu de Copier,
+le défaut. Le questionnaire complet (`ion repo new --all-questions`) et les pièces des autres outils
+Ion restent sur Copier.
+
 `new`, `install`, `update` et `status` s'ouvrent sur une bannière : un four en pixel art, la
 version d'ion-repo, la commande, le projet (envergure, stack) et son dossier. Hors terminal ou avec
 `NO_COLOR`, une seule ligne de texte à la place. `ion-repo` seul (ou `ion-repo --help`) ouvre l'écran
