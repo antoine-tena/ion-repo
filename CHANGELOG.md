@@ -7,6 +7,7 @@ releases a project crosses; `kiln version cut` drafts the entry of the release i
 entries before v0.4.0 quote kiln's former French names.
 
 ## Unreleased
+- Git hooks run with prek (a Rust rewrite of pre-commit that reads the same `.pre-commit-config.yaml`, much faster to start) when it is installed: `ion repo install` installs it as a uv tool and puts its hook in place, `ion repo update --major` autoupdates through it, and `ion repo doctor` accepts either prek or pre-commit. Where prek cannot be installed, pre-commit stays the fallback.
 - `ion repo preview --site <slug>` (`--json`) builds one site of a fleet and uploads it as a preview version of its Worker, never to production, with the person's own `wrangler login` or `CLOUDFLARE_API_TOKEN`. Generated fleets pin `wrangler` 4.171.1 (`ion repo update` brings it) and ignore `.wrangler/` (ion-repo#T-471).
 - `ion repo update` starts a ratchet it adds to `charter.toml` at the debt the repo already has, with a comment, instead of the template's `budget = 0`: an older repo that already broke the new rule (the constant-name ratchets) no longer turned red at its first full check.
 - `ion repo update` no longer migrates the sample ticket of the former `backlog.md` template (`Ticket title`) into a real 🔴 ticket when it splits the backlog into one file per ticket.

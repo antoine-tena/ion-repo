@@ -24,6 +24,7 @@ from ion_repo.config import (
     detect_system,
     load_config,
 )
+from ion_repo.hook_runner import FALLBACK_RUNNER, hook_runner
 from ion_repo.install import (
     BASE_PLUGIN,
     SYSTEM_HINTS,
@@ -118,7 +119,7 @@ def workstation_findings(config: UserConfig, stack: Stack | None) -> list[Findin
             fix=SYSTEM_HINTS["java"][system],
             version_command=["java", "-version"],
         ),
-        _tool("pre-commit", required=False, fix="ion repo install (in a repo)"),
+        _hook_runner(),
         _kiln_tool(),
         _claude_plugin(),
         _config(config),
@@ -145,6 +146,15 @@ def _tool(
     if completed is not None and completed.returncode != 0:
         return Finding(level, name, f"not working: {first_line or 'no output'}", fix)
     return Finding(Level.OK, name, first_line or "present")
+
+
+def _hook_runner() -> Finding:
+    """Either prek or pre-commit runs the hooks; prek is the faster, so its absence is a hint."""
+    runner = hook_runner()
+    finding = _tool(runner, required=False, fix="ion repo install (in a repo)")
+    if runner == FALLBACK_RUNNER and finding.level is Level.OK:
+        return Finding(Level.OK, runner, f"{finding.detail} (prek is faster: ion repo install)")
+    return finding
 
 
 def _github() -> Finding:
