@@ -4,13 +4,13 @@
 - **Status**: todo
 - **Opened**: 2026-10-25
 - **Effort**: L · **Owner**: — · **Due**: —
-- **Origin**: kiln score ideas of 24 October 2026 (One model of the repo, Rule format v2 and
+- **Origin**: ion-repo score ideas of 24 October 2026 (One model of the repo, Rule format v2 and
   authoring, Speed), made a ticket on 25 October 2026 at antoine's request
 
 Planned in v0.6.11, "Instant the second time": One listing from git, one matcher for every rule, a
 cache keyed by blob SHA: a warm run recomputes nothing unchanged, in under 50 ms.
 
-- [ ] **A34** The model cached by the blob SHAs of the manifests: every kiln command reuses it in
+- [ ] **A34** The model cached by the blob SHAs of the manifests: every ion-repo command reuses it in
   milliseconds.
 - [ ] **G22** `inputs` declared per rule (the path classes it reads): the incremental engine knows
   what to recompute.
@@ -24,7 +24,7 @@ cache keyed by blob SHA: a warm run recomputes nothing unchanged, in under 50 ms
   pure-Python loader.
 - [ ] **J08** All text rules for one file type in a single scan (a combined automaton: a regex set,
   or Hyperscan where a measurement says so).
-- [ ] **J10** A cache keyed by blob SHA, rule hash and engine version in `~/.cache/kiln/score/`: a
+- [ ] **J10** A cache keyed by blob SHA, rule hash and engine version in `~/.cache/ion-repo/score/`: a
   warm run recomputes nothing unchanged, in under 50 ms.
 - [ ] **J22** The repo and CI models cached across commands (score, fix, dev, check) and across
   runs.

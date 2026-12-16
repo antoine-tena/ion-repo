@@ -6,7 +6,7 @@
 - **Effort**: S · **Owner**: @antoine-tena · **Due**: —
 - **Origin**: the README's recorded demo (20 October 2026) shows `git config statusline.ci locale`
 
-kiln moved to English in 0.4.0, but `apply_statusline_settings` (`src/kiln/statusline.py`) still
+ion-repo moved to English in 0.4.0, but `apply_statusline_settings` (`src/ion_repo/statusline.py`) still
 writes `locale` for a CI run on the machine, read by the status line script, the session start
-hook and `/kiln:merge`. Write `local`, keep reading `locale` (hooks and status line are read from
-the main tree by open sessions), convert existing repos in `kiln update`.
+hook and `/repo:merge`. Write `local`, keep reading `locale` (hooks and status line are read from
+the main tree by open sessions), convert existing repos in `ion repo update`.

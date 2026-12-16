@@ -18,22 +18,22 @@ new accounts since March 2026 (https://news.ycombinator.com/showlim) and antoine
 account and no Reddit karma. Proposal: the launch date for the forums that need no history (dev.to,
 Bluesky, X, Mastodon, LinkedIn, the university mail, awesome-claude-code), HN and Reddit on the
 first Wednesday his accounts are accepted, at the latest v0.6.0. Either way, both accounts are
-opened at once and used for real, never about kiln (`urgent.md`).
+opened at once and used for real, never about ion-repo (`urgent.md`).
 
 **The version it waits for: v0.5.0**, and what it has to prove:
 - [ ] `kiln-cli` 0.5.0 or later promoted on PyPI; `uvx kiln-cli score` works from an empty
-  cache on Linux and macOS, on a repo kiln never saw (ion-repo#T-142).
-- [ ] `kiln score` deterministic, offline, without a token, under 5 seconds on a 50,000-line
-  repo (ion-repo#T-46); `kiln fix` closes every scriptable gap of `kiln-demo-legacy`, its checks
+  cache on Linux and macOS, on a repo ion-repo never saw (ion-repo#T-142).
+- [ ] `ion repo score` deterministic, offline, without a token, under 5 seconds on a 50,000-line
+  repo (ion-repo#T-46); `ion repo fix` closes every scriptable gap of `kiln-demo-legacy`, its checks
   still green (ion-repo#T-126 to ion-repo#T-128); kiln-bot runs on a test repo (ion-repo#T-59).
-- [ ] `kiln score` on ten known public repos of other stacks (Go, Rust, Ruby, Java, PHP,
+- [ ] `ion repo score` on ten known public repos of other stacks (Go, Rust, Ruby, Java, PHP,
   TypeScript) says nothing false about tests, CI and linters, and names at the top the language it
   doesn't score yet: a launch's visitors run it on their own repos, not on Django ones. Measured on
   26 October 2026: 8 false alarms in 6 of 10 such repos (no tests found in a Rust and a Ruby repo,
   no linter in CI where clippy, golangci-lint and RuboCop ran), fixed the same day; one class left,
   a linter run by `npm test`'s script, for ion-score#T-14.
 - [ ] The README's first screen and the docs done, with the demos already recorded (ion-repo#T-30, ion-repo#T-33).
-- [ ] kiln passes its own grid, its CI green on `main` (ion-repo#T-90).
+- [ ] ion-repo passes its own grid, its CI green on `main` (ion-repo#T-90).
 - [ ] No open 🔴 ticket.
 - [ ] The Hacker News title, text and every answer written by antoine, by hand: HN's
   guidelines say "Please don't put generated text in HN posts" and, for comments, "Don't
@@ -53,7 +53,7 @@ at work, the US East Coast in its morning, the West Coast waking up.
   links.
 - [ ] 16:00: Show HN, by antoine: https://news.ycombinator.com/submit (rules:
   https://news.ycombinator.com/showhn.html). The title is antoine's (he
-  declined the Dependabot one on 26 October), `kiln score` first. Then antoine's first comment: why, how it works, the
+  declined the Dependabot one on 26 October), `ion repo score` first. Then antoine's first comment: why, how it works, the
   method of the study.
 - [ ] 16:05: the study as a dev.to article and a thread on Bluesky, X and Mastodon, posted by
   Claude (`.devto/`, `.bluesky/`, `.x/`, `.mastodon/`), the AI disclosure only where the platform
@@ -68,9 +68,9 @@ at work, the US East Coast in its morning, the West Coast waking up.
 - [ ] The same day, by Claude: awesome-claude-code, through its issue form only, one
   recommendation: https://github.com/hesreallyhim/awesome-claude-code/issues/new/choose
 - [ ] Until midnight: every comment answered by antoine, with facts from the study, never an
-  argument over taste; pull requests through `/kiln:contribution`; three good first issues open
-  (ion-repo#T-98, ion-repo#T-116, a grid rule to add) by `/kiln:good-first-issues`.
-- [ ] A week later, with the first numbers: Anthropic's plugin directory, one plugin, `kiln`
+  argument over taste; pull requests through `/repo:contribution`; three good first issues open
+  (ion-repo#T-98, ion-repo#T-116, a grid rule to add) by `/repo:good-first-issues`.
+- [ ] A week later, with the first numbers: Anthropic's plugin directory, one plugin, `ion-repo`
   (decision 27): https://clau.de/plugin-directory-submission
 - [ ] Never: asking for votes, posting from several accounts, the same text twice without a
   canonical URL.

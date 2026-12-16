@@ -4,6 +4,7 @@
 - **Status**: todo
 - **Opened**: 2026-11-02
 - **Effort**: S · **Owner**: — · **Due**: —
+- **Release**: v0.5.1
 - **Origin**: `/learn:distill` of the sessions of 2026-11-02, two sessions on a Nuxt site (18:05, 18:18)
 
 `node plugins/nuxt/scripts/preview.mjs` fails with "Cannot find module '@playwright/test'": the

@@ -7,5 +7,5 @@
 - **Origin**: growth review, second batch, 16 October 2026; follows ion-repo#T-20 (bash)
 
 zsh is the default shell on macOS: most newcomers there get no completion today.
-- [ ] `kiln completion zsh` and `kiln completion fish`, built from the parser like bash; the
+- [ ] `ion repo completion zsh` and `ion repo completion fish`, built from the parser like bash; the
   README line for each.

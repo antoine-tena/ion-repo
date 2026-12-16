@@ -4,8 +4,8 @@
 - **Status**: todo
 - **Opened**: 2026-10-25
 - **Effort**: L · **Owner**: — · **Due**: —
-- **Origin**: kiln score ideas of 24 October 2026 (One model of the repo, Every ecosystem, Precision
-  and recall, A grid that stays current, Trust, privacy and safety, Measuring kiln score itself,
+- **Origin**: ion-repo score ideas of 24 October 2026 (One model of the repo, Every ecosystem, Precision
+  and recall, A grid that stays current, Trust, privacy and safety, Measuring ion-repo score itself,
   What the grid doesn't know), made a ticket on 25 October 2026 at antoine's request
 
 Planned in v0.6.53, "What the grid doesn't know, shown": Every tracked file claimed by a fact or
@@ -20,7 +20,7 @@ corrections counted as signals.
 - [ ] **H11** Waivers as signals beyond renewals (reported since v0.4.6): "false positive" in a
   reason, or one rule waived across many repos of a fleet, flags the rule for review.
 - [ ] **Q07** A coverage map, themes by ecosystems with the number of scored rules in each cell,
-  holes visible (`kiln grid --coverage`).
+  holes visible (`ion repo grid --coverage`).
 - [ ] **S05** No silent telemetry: ion-repo#T-38's report, with consent and the exact lines shown, as
   v0.4.6 does, and the opt-in counts of ion-repo#T-348 (antoine reversed "no telemetry, ever" on
   26 October 2026); every later signal (U) goes through one of the two.
@@ -28,7 +28,7 @@ corrections counted as signals.
   (target 0).
 - [ ] **T03** The unclaimed-file rate on the corpus (target under 1 % outside docs and assets).
 - [ ] **U01** Every tracked file claimed by a fact (code, a known tool's config, docs, asset, data);
-  the rest listed as "kiln doesn't know these", with counts.
+  the rest listed as "ion-repo doesn't know these", with counts.
 - [ ] **U02** A fingerprint library as data, seeded from GitHub Linguist (languages, vendored and
   generated patterns), the SchemaStore catalogue (config names to tools), github/gitignore,
   endoflife.date's products, Renovate's managers (⚠ AGPL: facts only, no code), Dependabot's and
@@ -40,4 +40,4 @@ corrections counted as signals.
   `chaos/` folder), named so the grid can learn them.
 - [ ] **U05** ion-repo#T-38's report (v0.4.6: stacks, notable packages, misfiring rules) also carries the
   kinds of unclaimed files (a config's name, never a path) and the corrections users made; the most
-  reported become tickets first, counted by `/kiln:backlog`.
+  reported become tickets first, counted by `/repo:backlog`.

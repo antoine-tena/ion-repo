@@ -4,6 +4,7 @@
 - **Status**: todo
 - **Opened**: 2026-11-02
 - **Effort**: M · **Owner**: — · **Due**: —
+- **Release**: v0.6.0
 - **Origin**: `/learn:distill` of the sessions of 2026-11-02, the session at the root of the family (17:18–18:16)
 
 antoine runs one session per repo in parallel and a "boss" session that does not code: it checks

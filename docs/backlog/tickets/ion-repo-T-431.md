@@ -4,6 +4,7 @@
 - **Status**: todo
 - **Opened**: 2026-11-03
 - **Effort**: S · **Owner**: — · **Due**: —
+- **Release**: v0.5.1
 - **Origin**: `/learn:distill` of the sessions of 2026-11-03, a release merged back into
   `develop` (21:45)
 

@@ -1,4 +1,4 @@
-# ion-repo#T-346 · "The kiln standard": the grid's public name
+# ion-repo#T-346 · "The Ion standard": the grid's public name
 - **Type**: improvement
 - **Priority**: 🟠 important
 - **Status**: todo
@@ -8,9 +8,9 @@
   decision 5
 
 "Grid" says nothing to a stranger; "standard" says what v1.0 promises, the standard others build
-on. `kiln score` keeps its name: it scores a repo against the standard (Q113).
-- [ ] Every text a user reads says "the kiln standard": READMEs, reference, `kiln score`'s report,
+on. `ion repo score` keeps its name: it scores a repo against the standard (Q113).
+- [ ] Every text a user reads says "the Ion standard": READMEs, reference, `ion repo score`'s report,
   the rule pages, ROADMAP.md, the launch texts.
-- [ ] `kiln standard [RULE-ID]`, with `kiln grid` kept as an alias (cited by older docs and
+- [ ] `ion repo standard [RULE-ID]`, with `ion repo grid` kept as an alias (cited by older docs and
   skills).
-- [ ] The code keeps `grid` (`src/kiln/grid/`), one line in the repo map of `CLAUDE.md` saying so.
+- [ ] The code keeps `grid` (`src/ion_score/`), one line in the repo map of `CLAUDE.md` saying so.

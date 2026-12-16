@@ -12,6 +12,6 @@ need to exist, does the repo already have it, the standard library, an installed
 few lines; never cut: validation at the boundaries, security, data loss, accessibility, a test
 for each risky logic. Same pillar as ion-score#T-08 and ion-score#T-09, which remove code that exists; this one
 keeps it from being written.
-- [ ] A few lines in `template/.claude/rules/kiln/` (they are read at every message).
+- [ ] A few lines in `template/.claude/rules/ion-repo/` (they are read at every message).
 - [ ] Measured before it stays, with ion-repo#T-53's method: the same tasks with and without, tokens,
   lines written, tests, bugs caught; dropped if it does not win.

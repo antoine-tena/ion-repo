@@ -9,5 +9,5 @@
   paid"; Q96: people who can't use a terminal), decision 38
 
 Publishing is free (the VS Code Marketplace and Open VSX, which Cursor and VSCodium read).
-- [ ] The score and the findings in the editor, from `kiln score --json` and the SARIF of ion-repo#T-91: a
+- [ ] The score and the findings in the editor, from `ion repo score --json` and the SARIF of ion-repo#T-91: a
   finding on its line, its why and its fix one click away; no logic of its own.

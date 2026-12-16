@@ -9,9 +9,9 @@
 - [ ] On fresh GitHub-hosted runners (Ubuntu, macOS) and in a clean container: the README's
   commands copied as they are, `uvx kiln-cli score` from an empty cache on three public repos of
   the study and three of other stacks (Go, Rust, a JavaScript library), their first screen read
-  for anything false, `kiln fix --dry-run` then `kiln fix`, kiln-bot on a throwaway repo; the time
+  for anything false, `ion repo fix --dry-run` then `ion repo fix`, kiln-bot on a throwaway repo; the time
   of each step.
-- [ ] First with the people around antoine who already use kiln (about ten, four often), each
+- [ ] First with the people around antoine who already use ion-repo (about ten, four often), each
   on a repo of their own; then the runners.
 - [ ] Every stumble fixed in v0.5.1 to v0.5.3, never on the day.
 - [ ] The texts of ion-repo#T-03 checked against each forum's rules.

@@ -4,7 +4,7 @@
 - **Status**: todo
 - **Opened**: 2026-10-25
 - **Effort**: L · **Owner**: — · **Due**: —
-- **Origin**: kiln score ideas of 24 October 2026 (Outputs and integrations, The roadmap for
+- **Origin**: ion-repo score ideas of 24 October 2026 (Outputs and integrations, The roadmap for
   Claude), made a ticket on 25 October 2026 at antoine's request
 
 Planned in v0.5.15, "The roadmap Claude reads without exploring": The input of v0.6.0: each gap a
@@ -25,5 +25,5 @@ session.
   ion-repo#T-137 can turn the recipe into a converter).
 - [ ] **O09** `--roadmap --budget 2h`: the best set of items for one session (a knapsack on points
   and effort).
-- [ ] **O10** `--roadmap --json` with the packs inline: `/kiln:modernize` reads one document and
+- [ ] **O10** `--roadmap --json` with the packs inline: `/repo:modernize` reads one document and
   explores nothing.

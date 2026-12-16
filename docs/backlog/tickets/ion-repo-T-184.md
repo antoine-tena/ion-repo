@@ -1,27 +1,27 @@
-# ion-repo#T-184 · `kiln new` tailored: it starts from what you know, then what the project needs
+# ion-repo#T-184 · `ion repo new` tailored: it starts from what you know, then what the project needs
 - **Type**: improvement
 - **Priority**: 🟡 normal
 - **Status**: todo
 - **Opened**: 2026-10-24
 - **Effort**: L · **Owner**: — · **Due**: —
-- **Origin**: antoine, 24 October 2026: "kiln new should offer two modes: one like today, and
+- **Origin**: antoine, 24 October 2026: "ion-repo new should offer two modes: one like today, and
   another with a ton of questions where the user ticks the languages they use most, the same
   for frameworks".
 
-Two doors at the start of `kiln new`: "Quick: 3 questions, kiln picks the rest" (default, made
+Two doors at the start of `ion repo new`: "Quick: 3 questions, ion-repo picks the rest" (default, made
 better by ion-repo#T-169) and "Tailored: your profile, your project, every setting (~5 min)", which
 replaces `--all-questions` (today Copier's raw questionnaire). Rule for every question: its
 answer changes a generated file, or it is written into a "Project context" section of
-`CLAUDE.md`; none is lost. Each question says what it changes, takes "I don't know" (kiln's
+`CLAUDE.md`; none is lost. Each question says what it changes, takes "I don't know" (ion-repo's
 default and its reason), and each section can be skipped ("later").
 
 Stage 1, on what the template already has (this ticket's effort):
-- [ ] The profile, about the person, kept on the machine (`~/.config/kiln/config.toml`,
+- [ ] The profile, about the person, kept on the machine (`~/.config/ion-repo/config.toml`,
   `machine.py`), never in `.copier-answers.yml` (a team repo is not one person's habits):
   languages, then the frameworks of the ticked languages, then databases, JS package manager,
   container engine; three levels per box (know well / a little / want to learn). Filled once,
-  used by every `kiln new`, the quick one too; changed by `kiln set profile`.
-- [ ] Asked once at install (`kiln install`), at `kiln new` only if never answered (antoine,
+  used by every `ion repo new`, the quick one too; changed by `ion repo set profile`.
+- [ ] Asked once at install (`ion repo install`), at `ion repo new` only if never answered (antoine,
   26 October 2026, Q53); with the agent the person uses (ion-repo#T-357) and the profile of structure
   (ion-repo#T-39).
 - [ ] Pre-ticked from the repos of the code directory (`fleet.py`): "3 Django repos, 1 Nuxt".
@@ -30,7 +30,7 @@ Stage 1, on what the template already has (this ticket's effort):
   each choice, propose before doing).
 - [ ] The profile written for Claude too: "knows Python well, new to TypeScript: detail the
   front, be brief on the back".
-- [ ] Tools kiln does not generate stay tickable (Go, Rust, PHP, Ruby, C#, Kotlin, Svelte,
+- [ ] Tools ion-repo does not generate stay tickable (Go, Rust, PHP, Ruby, C#, Kotlin, Svelte,
   Angular…): "Go: no template yet, report it?", counted with consent like ion-repo#T-38's gap reports,
   to choose the next stacks on facts.
 - [ ] Sections: you (ship or learn, developer or not, Claude's autonomy, languages of talk, code
@@ -39,8 +39,8 @@ Stage 1, on what the template already has (this ticket's effort):
   told, personal data, money); the stack recommended with its reason and alternatives, the last
   word to the user; operations (where it runs, monthly budget, domain, backups); openness
   (public or private, licence, outside contributions → contributor files, `good-first-issues`);
-  kiln's settings (podman, serena, `compact_window`, CI runner, status line, time zone), each
-  shown with kiln's choice and why.
+  ion-repo's settings (podman, serena, `compact_window`, CI runner, status line, time zone), each
+  shown with ion-repo's choice and why.
 - [ ] A numbered recap with the tree about to be generated: Enter generates, a number changes it.
 - [ ] Checkboxes in the terminal (questionary or a small menu of ours), with a "1,3,5" fallback
   outside a terminal; a draft kept on Ctrl-C and offered back.
@@ -52,9 +52,9 @@ Later stages, each its own ticket when planned:
   languages, realtime, search, PWA, accessibility, admin; one at a time, the most ticked first.
   Until one exists, its question only feeds the project context of `CLAUDE.md`.
 - Stage 3, the stacks the "not yet" boxes ask for most (Go, Rust, Hono, SvelteKit, Expo…).
-- Around: `kiln new --answers <file>` replayed without asking, a team profile exported,
-  `kiln new --like <repo>`, `kiln new "<one sentence>"` pre-filling the tailored mode, a local
-  form (`kiln new --web`), later an online configurator printing the command.
+- Around: `ion repo new --answers <file>` replayed without asking, a team profile exported,
+  `ion repo new --like <repo>`, `ion repo new "<one sentence>"` pre-filling the tailored mode, a local
+  form (`ion repo new --web`), later an online configurator printing the command.
 - Watch: every stack × size × feature must render and pass its checks (`test_template.py`), a
-  cost paid at each release; a stack kiln generates but `kiln score` does not grade is said so in
+  cost paid at each release; a stack ion-repo generates but `ion repo score` does not grade is said so in
   the recommendation.

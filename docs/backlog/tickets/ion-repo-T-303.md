@@ -4,7 +4,7 @@
 - **Status**: todo
 - **Opened**: 2026-10-25
 - **Effort**: M · **Owner**: — · **Due**: —
-- **Origin**: kiln score ideas of 24 October 2026 (Every kind of repo, every profile, Docs, teaching
+- **Origin**: ion-repo score ideas of 24 October 2026 (Every kind of repo, every profile, Docs, teaching
   and reach, Community), made a ticket on 25 October 2026 at antoine's request
 
 Planned in v0.6.65, "Coursework and research": A course's repos scored on what a student can act on,

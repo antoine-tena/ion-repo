@@ -1,4 +1,4 @@
-# ion-repo#T-385 · `kiln session move`: a session filed under its repo afterwards
+# ion-repo#T-385 · `ion repo session move`: a session filed under its repo afterwards
 - **Type**: improvement
 - **Priority**: 🟡 normal
 - **Status**: todo
@@ -12,7 +12,7 @@ there. But a session started outside any repo sometimes creates the repo it then
 transcript stays under `~/.claude/projects/-home-antoine-code/`: `claude --resume` in the repo
 does not list it. It had to be copied by hand, and the live session could not be moved, its file
 still being written. Filing it afterwards is the need, not avoiding the restart.
-- [ ] `kiln session move <id> <repo>` moves `~/.claude/projects/<encoded launch folder>/<id>.jsonl`,
+- [ ] `ion repo session move <id> <repo>` moves `~/.claude/projects/<encoded launch folder>/<id>.jsonl`,
   and its `<id>/` folder when there is one, to the repo's project folder (created if missing),
   then prints the line that resumes it: `cd <repo> && claude --resume <id>`.
 - [ ] A session still being written (the current one, or a transcript changed in the last

@@ -4,6 +4,7 @@
 - **Status**: todo
 - **Opened**: 2026-11-03
 - **Effort**: S · **Owner**: — · **Due**: —
+- **Release**: v0.5.1
 - **Origin**: `/learn:distill` of the sessions of 2026-11-03, two releases of a Django + Nuxt
   production repo (16:09, 21:34–21:43)
 

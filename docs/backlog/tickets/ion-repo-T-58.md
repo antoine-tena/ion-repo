@@ -6,7 +6,7 @@
 - **Effort**: M · **Owner**: @antoine-tena · **Due**: —
 - **Origin**: growth review, 16 October 2026
 
-Contributors and users want to see where kiln goes and to weigh in, without reading a Markdown
+Contributors and users want to see where ion-repo goes and to weigh in, without reading a Markdown
 file.
 - [x] `ROADMAP.md` and `ROADMAP.fr.md`, linked from the READMEs: the milestones by hand, the
   releases drawn from `## 🚀 Releases` by `scripts/roadmap.py`, held to it by `tests/test_docs.py`
@@ -14,4 +14,4 @@ file.
 - [ ] `docs/backlog/backlog.md` published one way to a GitHub Project (one card per ticket,
   release as a field) by a workflow at each push on `develop`.
 - [ ] Discussions (already enabled) with categories: ideas, the grid (a rule to add or to
-  challenge), show and tell, questions; linked from the README and from `/kiln:report`.
+  challenge), show and tell, questions; linked from the README and from `/repo:report`.

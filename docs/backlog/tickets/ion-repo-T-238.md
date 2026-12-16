@@ -4,7 +4,7 @@
 - **Status**: todo
 - **Opened**: 2026-10-25
 - **Effort**: M · **Owner**: — · **Due**: —
-- **Origin**: kiln score ideas of 24 October 2026 (Speed), made a ticket on 25 October 2026 at
+- **Origin**: ion-repo score ideas of 24 October 2026 (Speed), made a ticket on 25 October 2026 at
   antoine's request
 
 Planned in v0.6.26, "Only what changed, right after each edit": Tests and score rechecked on the

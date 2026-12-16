@@ -4,6 +4,7 @@
 - **Status**: todo
 - **Opened**: 2026-11-02
 - **Effort**: S · **Owner**: — · **Due**: —
+- **Release**: v0.4.15
 - **Origin**: rehearsal of the Ion family on a made-up salon, `ion-repo-sandbox/neufs/salon/ciseaux-de-lorvane`, 2026-11-02
 
 The site `ion deal new` creates (through `ion repo new`) enables only `repo@ion-repo` in

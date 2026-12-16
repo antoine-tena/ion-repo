@@ -7,7 +7,7 @@
 - **Session**: claude sonnet medium · agy gemini-4-hydrogen medium
 - **Touches**: `template/.claude/rules/ion-repo/` (front rules), the charter's front checks,
   `tests/`, both references; migration no; API contract no
-- **Release**: v0.6.38
+- **Release**: v0.4.18
 - **Origin**: `/learn:distill` of 2026-12-10, a whole section missing in production on a Nuxt site
   (`d95bca9a` 15:08-15:45)
 
