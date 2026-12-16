@@ -6,6 +6,7 @@ The closed tickets of kiln, most recent first, one line each:
 
 Earlier months: [done/](done/).
 
+- **2026-12-16** · ion-repo#T-481 · The `repo` hooks protect in Codex and agy, and rtk works in Codex — one reader of the three payloads (`agent_io.py`): commit on `main` and write of `.env` refused in real Codex 0.177.4 and agy 1.5.32 sessions; rtk stays silent in both, measured in Codex: the sandbox held but a rule forbidding `git log` let `rtk git log` through (fix/t481-hooks-codex-agy) · opened 2026-12-16
 - **2026-12-16** · ion-repo#T-477 · No `id` or class that ad blockers hide — charter ban `adblock-names` (`[ADBLOCK-NAMES]`), web front rules and tests (feat/t477-adblock-names) · opened 2026-12-10
 - **2026-12-16** · ion-repo#T-452 · Nuxt template: images and code split that do not eat a free quota — `experimentalMinChunkSize`, ESLint rule on bare `sizes="100vw"`, CDN/CSP/CORS documented in `nuxt.md` (feat/t452-nuxt-images-chunks) · opened 2026-11-09
 - **2026-12-14** · ion-repo#T-480 · `production=false`: a repo with no production keeps main at its initial commit — `production` answer (true by default, refused with deploy=vps), `Protection main` without admin bypass and with no force push, `publish` puts a drifted ruleset back, doctor warns on a main ahead of its initial commit, a bypass left or a ruleset not enforced, `version cut|promote` and `/repo:release` stop; read paths seen on the real GitHub, the `PUT` only against a fake gh (feat/t480-production-setting) · opened 2026-12-14
