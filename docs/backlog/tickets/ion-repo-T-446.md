@@ -7,5 +7,5 @@
 - **Release**: v0.5.7
 - **Origin**: `/learn:distill` of the sessions of 2026-11-03 to 2026-11-09, `ad19a4c6` 15:02, `11136d12` 15:41, `87254b65` 16:13
 
-- [ ] The post-edit lint fires between two edits of one change (an import added, its use next): false errors more than 15 times in a week.
-- [ ] Report at the end of the turn, or leave out unused-import and undefined-name findings after a single edit.
+- [x] The post-edit lint fires between two edits of one change (an import added, its use next): false errors more than 15 times in a week.
+- [x] Report at the end of the turn, or leave out unused-import and undefined-name findings after a single edit.
