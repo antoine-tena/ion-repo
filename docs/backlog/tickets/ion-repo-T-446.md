@@ -1,7 +1,7 @@
 # ion-repo#T-446 · The lint hook reports only the final state of a change
 - **Type**: improvement
 - **Priority**: 🟠 important
-- **Status**: todo
+- **Status**: in progress — branch fix/t446-lint-hook-final-state, since 2026-12-16
 - **Opened**: 2026-11-09
 - **Effort**: S · **Owner**: — · **Due**: —
 - **Release**: v0.5.7
