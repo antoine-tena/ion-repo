@@ -1,5 +1,6 @@
 """`ion repo ci` : lecture du ci.yml, plans des jobs, exécution et verdict en note git."""
 
+import json
 import os
 import shutil
 import subprocess
@@ -13,6 +14,7 @@ import yaml
 from ion_repo.ci import cache, execution
 from ion_repo.ci.execution import Workspace, run_job
 from ion_repo.ci.jobs import BACK_LANE, DEFAULTS, PLANNERS, Step, plan_job
+from ion_repo.ci.progress import Progress
 from ion_repo.ci.runner import _own_gaps
 from ion_repo.ci.verdict import (
     FAILURE_LINE,
@@ -225,6 +227,18 @@ def test_a_job_stops_at_its_first_failed_step(tmp_path: Path) -> None:
     assert outcome == JobOutcome("demo", is_success=False, failed_step="step 1")
     assert not (tmp_path / "reached").exists()
     assert "$ false" in (tmp_path / "demo.log").read_text()
+
+
+@pytest.mark.parametrize("commands", [("false", "true", "true"), ("true", "true", "true")])
+def test_progress_counts_every_step_the_skipped_ones_too(
+    tmp_path: Path, commands: tuple[str, ...]
+) -> None:
+    progress = Progress(tmp_path / "repo.progress", "0" * 40, total=4)
+    workspace = Workspace(tmp_path, tmp_path, "ion-repo-ci-test", progress=progress)
+    run_job(plan_job(Job("demo", INLINE_KIND, commands=commands)), workspace)
+    assert json.loads((tmp_path / "repo.progress").read_text())["done"] == 3
+    progress.close()
+    assert not (tmp_path / "repo.progress").exists()
 
 
 def test_a_gap_in_an_own_workflow_fails_the_verdict() -> None:

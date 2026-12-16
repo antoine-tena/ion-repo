@@ -21,6 +21,7 @@ from pathlib import Path
 from ion_repo.ci import cache
 from ion_repo.ci.jobs import PLAYWRIGHT_BROWSERS, Plan, Step
 from ion_repo.ci.parallel import Budget, batches, run_side_by_side, step_slots
+from ion_repo.ci.progress import Progress
 from ion_repo.ci.services import running_services
 from ion_repo.ci.verdict import JobOutcome
 
@@ -58,6 +59,11 @@ class Workspace:
     container_prefix: str
     cache_dir: Path | None = None  # the repo's tool caches; None: cold run, none read or written
     budget: Budget | None = None  # cores shared by the run's steps; None: steps in series
+    progress: Progress | None = None  # None: nothing for the status line to read
+
+    def advance(self, count: int = 1) -> None:
+        if self.progress:
+            self.progress.advance(count)
 
 
 def say(message: str) -> None:
@@ -118,7 +124,7 @@ def run_job(plan: Plan, workspace: Workspace) -> JobOutcome:
     name = plan.job.name
     log_path = workspace.log_dir / f"{name}.log"
     say(f"[{name}] started (log: {log_path})")
-    failed_step = ""
+    failed_step, uncounted = "", len(plan.steps)
     try:
         with running_services(plan.services, f"{workspace.container_prefix}-{name}") as urls:
             cache_env = _job_cache_env(plan, workspace)
@@ -130,9 +136,12 @@ def run_job(plan: Plan, workspace: Workspace) -> JobOutcome:
                 runnable = [step for step in batch if not failed_step or step.should_always_run]
                 failed_in_batch = _run_batch(runnable, workspace, env, log_path, name)
                 failed_step = failed_step or failed_in_batch
+                workspace.advance(len(batch) - len(runnable))  # skipped steps are done too
+                uncounted -= len(batch)
     except Exception as error:  # a service that does not start fails the job, not the CI
         _append(log_path, f"\n!! {error}\n")
         failed_step = failed_step or f"services : {error}"
+    workspace.advance(uncounted)
     if not failed_step:
         _save_job_caches(plan, workspace)
     say(f"[{name}] {'FAILED at "' + failed_step + '"' if failed_step else 'ok'}")
@@ -177,6 +186,7 @@ def _run_held(
     try:
         return run_step(step, workspace.root, env, log_path, job)
     finally:
+        workspace.advance()  # each step as it ends, those run side by side included
         if budget is not None and held:
             budget.give(held)
 
