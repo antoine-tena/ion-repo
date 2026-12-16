@@ -37,6 +37,7 @@ COMMAND_GROUPS = (
         "Day to day",
         (
             "dev",
+            "open",
             "check",
             "preview",
             "clones",
@@ -84,6 +85,7 @@ NO_RECAP_COMMANDS = frozenset(
         "score",
         "fix",
         "pause",
+        "open",
         "frame",
         "eval-skills",
         "bot",
@@ -247,6 +249,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_fix_command(commands)
     _add_bot_command(commands)
     _add_pause_command(commands)
+    _add_open_command(commands)
     _add_frame_command(commands)
     _add_eval_skills_command(commands)
     status_parser = commands.add_parser(
@@ -395,6 +398,16 @@ def _add_pause_command(commands: argparse._SubParsersAction[_KilnParser]) -> Non
         "name", nargs="?", default="", help="the session in a few words (none: names proposed)"
     )
     pause_parser.add_argument("--next", default="", help="the next step")
+
+
+def _add_open_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
+    open_parser = commands.add_parser(
+        "open", help="open a page, file or folder on the person's desktop (WSL included)"
+    )
+    open_parser.add_argument("target", help="URL, file or folder to open")
+    open_parser.add_argument(
+        "--with", dest="browser", metavar="BROWSER", help="open in a named browser (e.g. firefox)"
+    )
 
 
 def _add_frame_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
@@ -702,6 +715,10 @@ def dispatch(arguments: argparse.Namespace) -> list[str]:
         from ion_repo import pause
 
         pause.pause(Path.cwd(), arguments.name, arguments.next)
+    elif arguments.command == "open":
+        from ion_repo import desktop
+
+        desktop.open_target(arguments.target, browser=arguments.browser)
     elif arguments.command == "frame":
         from ion_repo import frame
 
