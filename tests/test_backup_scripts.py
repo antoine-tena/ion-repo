@@ -16,9 +16,17 @@ from test_template import generate
 pytestmark = pytest.mark.skipif(shutil.which("restic") is None, reason="restic is not installed")
 
 PODMAN = """#!/usr/bin/env bash
+if [ -n "${PODMAN_LOG:-}" ]; then
+  printf '%s\\n' "$*" >> "$PODMAN_LOG"
+fi
+if [ -n "${PODMAN_FAIL_PATTERN:-}" ] && [[ "$*" == *"$PODMAN_FAIL_PATTERN"* ]]; then
+  echo "simulated failure: $PODMAN_FAIL_PATTERN" >&2
+  exit 1
+fi
 case "$*" in
   *pg_dump*) date +%s%N ;;
   *psql*) echo 3 ;;
+  *inspect*) echo "docker.io/library/postgres:16-alpine" ;;
 esac
 """
 
@@ -58,8 +66,13 @@ class Server:
         self.opt = folder / "opt"
         self.buckets = folder / "buckets"
         stubs = folder / "stubs"
-        for made in (self.root, self.opt / "demo", self.buckets, stubs):
+        for made in (self.root, self.opt / "demo/backend", self.buckets, stubs):
             made.mkdir(parents=True)
+        (self.opt / "demo/backend/.env").write_text(
+            "DJANGO_SECRET_KEY=test-secret\n"
+            "DATABASE_URL=postgres://prod:secret@127.0.0.1:5432/prod\n"
+            "REDIS_URL=redis://127.0.0.1:6379/0\n"
+        )
         for name, content in (("podman", PODMAN), ("rclone", RCLONE)):
             (stubs / name).write_text(content)
             (stubs / name).chmod(0o755)
@@ -221,3 +234,38 @@ def test_the_restore_test_fails_on_an_object_missing_from_the_copy(server: Serve
 
     assert done.returncode == 1
     assert "forgotten.jpg" in done.stderr
+
+
+def test_the_restore_test_runs_migrate_check_and_business_row_check(
+    server: Server, tmp_path: Path
+) -> None:
+    assert server.run("backup").returncode == 0
+    podman_log = tmp_path / "podman.log"
+    server.environment["PODMAN_LOG"] = str(podman_log)
+
+    done = server.run("restore-test")
+
+    assert done.returncode == 0, done.stderr
+    calls = podman_log.read_text()
+    assert "python manage.py migrate --check" in calls
+    assert "python manage.py shell -c" in calls
+    assert "get_user_model()" in calls
+    assert "Restore of " in done.stdout
+
+
+def test_the_restore_test_fails_when_migrate_check_fails(server: Server) -> None:
+    assert server.run("backup").returncode == 0
+    server.environment["PODMAN_FAIL_PATTERN"] = "migrate --check"
+
+    done = server.run("restore-test")
+
+    assert done.returncode == 1
+
+
+def test_the_restore_test_fails_when_business_row_check_fails(server: Server) -> None:
+    assert server.run("backup").returncode == 0
+    server.environment["PODMAN_FAIL_PATTERN"] = "manage.py shell"
+
+    done = server.run("restore-test")
+
+    assert done.returncode == 1

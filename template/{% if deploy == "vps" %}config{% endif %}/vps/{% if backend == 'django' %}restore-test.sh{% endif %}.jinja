@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Restore test, as root, every week (timer {{ name }}-restore-test): a backup never restored does
-# not exist ([TESTED-BACKUPS]). The latest backup is restored into a throwaway PostgreSQL, then its
-# tables are checked. The restore time is logged: `journalctl -u {{ name }}-restore-test`.
+# not exist ([TESTED-BACKUPS]). The latest backup is restored into a throwaway PostgreSQL, then the
+# running backend image checks that no migration is missing and counts the business rows (users and
+# any model listed in RESTORE_CHECK_MODELS). The restore time is logged:
+# `journalctl -u {{ name }}-restore-test`.
 # Each bucket of /opt/{{ name }}/backup.env too: its latest snapshot is restored from off the server
 # into a throwaway folder, where every object the bucket held at that time must be.
 set -euo pipefail
@@ -10,29 +12,12 @@ NAME={{ name }}
 DB_USER={{ name | replace('-', '_') }}
 {% raw -%}
 CONTAINER="$NAME-restore-test"
+IMAGE="${IMAGE:-localhost/${DB_USER}_backend:latest}"
+PORT="${RESTORE_TEST_PORT:-55433}"
+BACKEND_ENV="/opt/$NAME/backend/.env"
 LATEST="$(find /root/backups -maxdepth 1 -name "$NAME-*.dump" -printf '%T@ %p\n' | sort -rn | head -1 | cut -d' ' -f2-)"
 [ -n "$LATEST" ] || { echo "FAILED: no backup in /root/backups." >&2; exit 1; }
-
-TARGET=""
-cleanup() {
-  podman rm -f "$CONTAINER" > /dev/null 2>&1 || true
-  [ -z "$TARGET" ] || rm -rf "$TARGET"
-  TARGET=""
-}
-trap cleanup EXIT
-cleanup
-START=$SECONDS
-podman run -d --name "$CONTAINER" -e POSTGRES_USER="$DB_USER" -e POSTGRES_DB="$DB_USER" \
-  -e POSTGRES_HOST_AUTH_METHOD=trust docker.io/library/postgres:16-alpine > /dev/null
-for _ in $(seq 1 30); do
-  podman exec "$CONTAINER" pg_isready -U "$DB_USER" > /dev/null 2>&1 && break
-  sleep 2
-done
-podman exec -i "$CONTAINER" pg_restore -U "$DB_USER" -d "$DB_USER" --no-owner < "$LATEST"
-TABLES="$(podman exec "$CONTAINER" psql -U "$DB_USER" -d "$DB_USER" -tAc \
-  "select count(*) from information_schema.tables where table_schema = 'public'")"
-[ "$TABLES" -gt 0 ] || { echo "FAILED: $LATEST restored without any table." >&2; exit 1; }
-echo "Restore of $LATEST: $TABLES tables in $((SECONDS - START)) s."
+[ -f "$BACKEND_ENV" ] || { echo "FAILED: $BACKEND_ENV missing." >&2; exit 1; }
 
 set -a
 # shellcheck source=/dev/null
@@ -40,6 +25,58 @@ set -a
 # shellcheck source=/dev/null
 [ ! -f "/opt/$NAME/backup.env" ] || . "/opt/$NAME/backup.env"
 set +a
+
+TARGET=""
+ENV_FILE=""
+cleanup() {
+  # -v: remove the anonymous PostgreSQL data volume along with the container.
+  podman rm -f -v "$CONTAINER" > /dev/null 2>&1 || true
+  [ -z "$TARGET" ] || rm -rf "$TARGET"
+  [ -z "$ENV_FILE" ] || rm -f "$ENV_FILE"
+  TARGET=""
+  ENV_FILE=""
+}
+trap cleanup EXIT
+cleanup
+START=$SECONDS
+PASSWORD="$(openssl rand -hex 16)"
+POSTGRES_IMAGE="$(podman inspect "$NAME-db" --format '{{.ImageName}}' 2>/dev/null || true)"
+POSTGRES_IMAGE="${POSTGRES_IMAGE:-docker.io/library/postgres:16-alpine}"
+podman run -d --name "$CONTAINER" --network host \
+  -e POSTGRES_USER="$DB_USER" -e POSTGRES_DB="$DB_USER" -e POSTGRES_PASSWORD="$PASSWORD" \
+  "$POSTGRES_IMAGE" -c "port=$PORT" -c listen_addresses=localhost > /dev/null
+for _ in $(seq 1 30); do
+  podman exec "$CONTAINER" pg_isready -h 127.0.0.1 -p "$PORT" -U "$DB_USER" > /dev/null 2>&1 && break
+  sleep 2
+done
+podman exec -i "$CONTAINER" pg_restore --no-owner --exit-on-error \
+  -h 127.0.0.1 -p "$PORT" -U "$DB_USER" -d "$DB_USER" < "$LATEST"
+
+ENV_FILE="$(mktemp)"
+grep -vE '^(DATABASE_URL|REDIS_URL)=' "$BACKEND_ENV" > "$ENV_FILE" || [ $? -eq 1 ]
+printf 'DATABASE_URL=postgres://%s:%s@127.0.0.1:%s/%s\n' "$DB_USER" "$PASSWORD" "$PORT" "$DB_USER" >> "$ENV_FILE"
+check() {
+  podman run --rm --network host --env-file "$ENV_FILE" \
+    -e REDIS_URL=redis://127.0.0.1:1/0 \
+    -e "RESTORE_CHECK_MODELS=${RESTORE_CHECK_MODELS:-}" \
+    "$IMAGE" "$@"
+}
+check python manage.py migrate --check
+check python manage.py shell -c "
+import os
+from django.apps import apps
+from django.contrib.auth import get_user_model
+
+User = get_user_model()
+counts = [f'{User._meta.label_lower}={User.objects.count()}']
+assert User.objects.exists(), 'no user in the restored backup'
+for label in os.environ.get('RESTORE_CHECK_MODELS', '').split():
+    model = apps.get_model(label)
+    counts.append(f'{label}={model.objects.count()}')
+print('Restore verified:', ', '.join(counts))
+"
+echo "Restore of $LATEST verified in $((SECONDS - START)) s."
+
 [ -n "${BACKUP_BUCKETS:-}" ] || exit 0
 export RESTIC_CACHE_DIR="${RESTIC_CACHE_DIR:-/root/.cache/restic}"
 export RCLONE_CONFIG=/dev/null RCLONE_CONFIG_SOURCE_TYPE=s3 RCLONE_CONFIG_SOURCE_PROVIDER=Cloudflare
