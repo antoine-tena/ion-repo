@@ -14,5 +14,5 @@ hundreds of times a session.
 - [ ] The old script names stay as relays: open sessions call the hooks in the main tree
   (`CLAUDE.md`, "Contrôles"), and `tests/test_plugins.py` checks the relays.
 - [ ] Left as they are, measured that day: the status line (140 ms, 16 commands in sequence,
-  never blocks Claude), `check_file.py` (70 ms), the CLI start (120 ms), `kiln score` (0.4 s),
-  `kiln check` (0.8 s), `charter` (0.6 s).
+  never blocks Claude), `check_file.py` (70 ms), the CLI start (120 ms), `ion repo score` (0.4 s),
+  `ion repo check` (0.8 s), `charter` (0.6 s).

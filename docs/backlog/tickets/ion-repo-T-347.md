@@ -8,7 +8,7 @@
   it; maybe a small animal, Claude has its crab"), decision 9
 
 The stone-and-fire palette stays. Claude's proposal: a fire salamander, the creature legend puts
-in the fire of a kiln. Once chosen:
+in the fire of a ion-repo. Once chosen:
 - [ ] A still logo (SVG, the README, the social preview, the favicon of the docs site) and an
-  animated one (the banner of `kiln new`, the GIFs), drawn by `scripts/screenshots.py` like the
+  animated one (the banner of `ion repo new`, the GIFs), drawn by `scripts/screenshots.py` like the
   other images.

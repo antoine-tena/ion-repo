@@ -4,14 +4,14 @@
 - **Status**: todo
 - **Opened**: 2026-10-25
 - **Effort**: L · **Owner**: — · **Due**: —
-- **Origin**: kiln score ideas of 24 October 2026 (One model of the repo, One measure drives every
+- **Origin**: ion-repo score ideas of 24 October 2026 (One model of the repo, One measure drives every
   command), made a ticket on 25 October 2026 at antoine's request
 
 Planned in v0.6.6, "One answer to "what is this repo"": Score, fix, adopt, dev and check read one
 model: components with their roles, so a Django rule never reads `frontend/` and one helper script
 doesn't make a repo Python.
 
-- [ ] **A01** One module answers "what is this repo" (`kiln.repo`), replacing `grid/facts.py`,
+- [ ] **A01** One module answers "what is this repo" (`ion-repo.repo`), replacing `grid/facts.py`,
   `stack.py:detect_stack` and `grid/fix.py:check_commands`; score, fix, adopt, dev, check and update
   all read it.
 - [ ] **A02** Components: every folder holding a manifest is one (pyproject.toml, package.json,
@@ -27,6 +27,6 @@ doesn't make a repo Python.
   repo a Python repo (today one `.py` file turns every Python rule on).
 - [ ] **A24** Findings per component, paths still relative to the repo: a Django rule never reads
   `frontend/`.
-- [ ] **A37** `kiln dev` and `kiln check` read the model: ion-repo#T-159's "checks found beyond the root"
+- [ ] **A37** `ion repo dev` and `ion repo check` read the model: ion-repo#T-159's "checks found beyond the root"
   falls out of it.
-- [ ] **P12** `kiln dev`, `kiln doctor` and `kiln check` read the repo model (A).
+- [ ] **P12** `ion repo dev`, `ion repo doctor` and `ion repo check` read the repo model (A).

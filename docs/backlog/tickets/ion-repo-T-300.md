@@ -4,12 +4,12 @@
 - **Status**: todo
 - **Opened**: 2026-10-25
 - **Effort**: L · **Owner**: — · **Due**: —
-- **Origin**: kiln score ideas of 24 October 2026 (One model of the repo, Every kind of repo, every
+- **Origin**: ion-repo score ideas of 24 October 2026 (One model of the repo, Every kind of repo, every
   profile, Nothing to do, Application security), made a ticket on 25 October 2026 at antoine's
   request
 
 Planned in v0.6.62, "Every kind of repo": A library, an awesome list, a template, a fork or an
-archive each held to what it needs; the kind and what kiln assumed on the report's first lines, with
+archive each held to what it needs; the kind and what ion-repo assumed on the report's first lines, with
 their evidence.
 
 Rule notation: the detector's rung (`L0` to `L7`; `≈` when Claude confirms), `fix S` when a
@@ -33,7 +33,7 @@ rule ships with its passing and failing examples.
   component.
 - [ ] **D07** Thresholds that scale: a 200-line script isn't held to a monorepo's architecture
   rules; ratchets on a big repo start from its own numbers.
-- [ ] **D11** Kind and profile on the report's first lines with their evidence; `kiln set
+- [ ] **D11** Kind and profile on the report's first lines with their evidence; `ion repo set
   kind=library` exists, is never needed, and each use is a ion-repo#T-38 signal.
 - [ ] **D12** The forge's topics and description read with `--online` as hints (`homework`,
   `tutorial`, `template`, `awesome`).

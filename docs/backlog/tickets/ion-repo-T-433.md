@@ -4,6 +4,7 @@
 - **Status**: todo
 - **Opened**: 2026-11-03
 - **Effort**: XS · **Owner**: — · **Due**: —
+- **Release**: v0.5.7
 - **Origin**: `/learn:distill` of the sessions of 2026-11-03, four refusals in two sessions on
   Ion tools (16:25, 21:20, 21:24, 21:27)
 

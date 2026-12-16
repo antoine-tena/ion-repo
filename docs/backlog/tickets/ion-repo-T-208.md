@@ -4,7 +4,7 @@
 - **Status**: todo
 - **Opened**: 2026-10-25
 - **Effort**: M · **Owner**: — · **Due**: —
-- **Origin**: kiln score ideas of 24 October 2026 (Rule format v2 and authoring, Nothing to do,
+- **Origin**: ion-repo score ideas of 24 October 2026 (Rule format v2 and authoring, Nothing to do,
   Docs, teaching and reach), made a ticket on 25 October 2026 at antoine's request
 
 Planned in v0.6.5, "For more people": Tutorials that keep bringing visitors, the roadmap as a GitHub
@@ -12,8 +12,8 @@ Project, a page per rule where searches land, the study every quarter, a folder 
 well as a repo.
 
 - [ ] **G15** A Markdown page per rule beside its file (why, bad and good code, the fix,
-  references), as ruff documents its rules; `kiln grid ID --doc` shows it, the site publishes it.
-- [ ] **K07** No config, no question, no `kiln adopt` needed to score; a plain folder, a zip or a
+  references), as ruff documents its rules; `ion repo grid ID --doc` shows it, the site publishes it.
+- [ ] **K07** No config, no question, no `ion repo adopt` needed to score; a plain folder, a zip or a
   tarball scored too.
 - [ ] **V01** A web page per rule generated from its file (why, bad and good, the fix, sources,
   prevalence, precision, standards): the pages people land on when they search "pin GitHub Actions",

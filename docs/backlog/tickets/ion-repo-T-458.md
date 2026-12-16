@@ -6,6 +6,7 @@
 - **Effort**: S · **Owner**: @antoine-tena · **Due**: —
 - **Session**: sonnet, medium
 - **Touches**: `ion repo ci` (runner, logs dir), no migration, no API contract, no front
+- **Release**: v0.5.8
 - **Origin**: annski release v3.5.0: a 40-minute run gave no way to tell how far it was
 
 - [ ] Each job's duration is kept per repo after a run (beside `~/.cache/ion-repo/ci/logs/`).

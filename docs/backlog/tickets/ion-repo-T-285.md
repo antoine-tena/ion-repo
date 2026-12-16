@@ -4,7 +4,7 @@
 - **Status**: todo
 - **Opened**: 2026-10-25
 - **Effort**: L · **Owner**: — · **Due**: —
-- **Origin**: kiln score ideas of 24 October 2026 (Mature tools as detectors, Deep checks, opt-in
+- **Origin**: ion-repo score ideas of 24 October 2026 (Mature tools as detectors, Deep checks, opt-in
   and sandboxed, Trust, privacy and safety, Developer experience), made a ticket on 25 October 2026
   at antoine's request
 

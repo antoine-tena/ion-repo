@@ -6,6 +6,7 @@
 - **Effort**: M · **Owner**: — · **Due**: —
 - **Session**: sonnet, medium
 - **Touches**: `src/ion_repo/pieces.py`, the `set` command, `new` (questions asked when a terminal is there); migration no; API contract no; docs `reference.md` ("Pieces of other Ion tools")
+- **Release**: v0.4.15
 - **Origin**: planning of `ion-blocks` (`~/code/Ion/blocks-idee.md`, 2026-12-10): its sign-in brick has options (TOTP, passkeys, invitation…) that must be the piece's own questions
 
 Today a piece's questions (`reboot_at`, `behind_cloudflare` in ion-host) always take their

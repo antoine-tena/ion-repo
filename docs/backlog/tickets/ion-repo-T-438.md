@@ -4,6 +4,7 @@
 - **Status**: todo
 - **Opened**: 2026-11-09
 - **Effort**: M · **Owner**: — · **Due**: —
+- **Release**: v0.5.17
 - **Origin**: `/learn:distill` of the sessions of 2026-11-03 to 2026-11-09, about twenty requests in one week (`c2c71dc7` 23:09, `782aab61` 22:18, `84c464f5` 22:35, `c32f0fa0` 17:03)
 
 - [ ] `ion repo dev status --all`: port, worktree, RAM, age, for this repo's worktrees.

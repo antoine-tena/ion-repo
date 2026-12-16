@@ -4,6 +4,7 @@
 - **Status**: todo
 - **Opened**: 2026-11-02
 - **Effort**: S · **Owner**: — · **Due**: —
+- **Release**: v0.4.15
 - **Origin**: `/learn:distill` of the sessions of 2026-11-02, a site's session after its release (19:00)
 
 Two variables the server code reads (`NUXT_*` in `.env.example`) had never been set as secrets of

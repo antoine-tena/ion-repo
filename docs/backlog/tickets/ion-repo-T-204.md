@@ -4,7 +4,7 @@
 - **Status**: todo
 - **Opened**: 2026-10-25
 - **Effort**: S · **Owner**: — · **Due**: —
-- **Origin**: kiln score ideas of 24 October 2026 (The roadmap for Claude), made a ticket on 25
+- **Origin**: ion-repo score ideas of 24 October 2026 (The roadmap for Claude), made a ticket on 25
   October 2026 at antoine's request
 
 Planned in v0.6.0, "Claude closes the gaps alone": Milestone decided by antoine (16 October 2026:

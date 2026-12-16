@@ -4,7 +4,7 @@
 - **Status**: todo
 - **Opened**: 2026-10-25
 - **Effort**: L · **Owner**: — · **Due**: —
-- **Origin**: kiln score ideas of 24 October 2026 (Deep checks, opt-in and sandboxed, Performance),
+- **Origin**: ion-repo score ideas of 24 October 2026 (Deep checks, opt-in and sandboxed, Performance),
   made a ticket on 25 October 2026 at antoine's request
 
 Planned in v0.6.52, "`--deep`: the app built and probed": Images built and scanned, migrations
@@ -29,8 +29,8 @@ rule ships with its passing and failing examples.
   redirects; the production that the repo describes.
 - [ ] **N14** N+1 queries caught while the tests run (nplusone, django-zeal), query counts per view.
 - [ ] **N18** The backup script run against a throwaway database and restored (TESTED-BACKUPS
-  proven) for repos whose scripts kiln knows.
-- [ ] **N19** `kiln dev`'s own launch reused as a probe: if the stack starts with `kiln dev`, its
+  proven) for repos whose scripts ion-repo knows.
+- [ ] **N19** `ion repo dev`'s own launch reused as a probe: if the stack starts with `ion repo dev`, its
   servers are probed while they run, with no second setup.
 - [ ] **PE18** `IMAGE-SIZE-BUDGET`: the final container image's size tracked; `--deep` builds it. L7
   · ratchet · assess.

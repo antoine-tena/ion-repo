@@ -4,6 +4,7 @@
 - **Status**: todo
 - **Opened**: 2026-11-04
 - **Effort**: S · **Owner**: — · **Due**: —
+- **Release**: v0.5.4
 - **Origin**: antoine, 4 November 2026: the new logo (an ion in flight) kept static for now, its
   animation set aside "to see later"
 

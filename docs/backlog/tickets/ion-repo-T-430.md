@@ -4,6 +4,7 @@
 - **Status**: todo
 - **Opened**: 2026-11-03
 - **Effort**: XS · **Owner**: — · **Due**: —
+- **Release**: v0.5.1
 - **Origin**: `/learn:distill` of the sessions of 2026-11-03, the same release run twice
   (16:03–16:27, 21:05)
 

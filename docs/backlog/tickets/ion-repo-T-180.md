@@ -6,10 +6,10 @@
 - **Effort**: M · **Owner**: — · **Due**: —
 - **Session**: claude sonnet medium · agy gemini-4-hydrogen medium
 - **Touches**: no backend; migration no; API contract no; tests/
-- **Origin**: antoine, 24 October 2026: how to make kiln much faster without changing a single
+- **Origin**: antoine, 24 October 2026: how to make ion-repo much faster without changing a single
   feature?
 
-Measured that day on 16 cores: `uv run pytest -q` takes 56 s, every `kiln version cut` waits
+Measured that day on 16 cores: `uv run pytest -q` takes 56 s, every `ion repo version cut` waits
 for it, and copier's renders are 696 s of the ~900 s the workers spend (77 %). The suite renders
 223 times for 164 distinct sets of answers; one render takes 1.0 s alone, 3 to 4 s under the
 load of 16 workers.
@@ -30,8 +30,8 @@ clone of the repo for the first. The one red test, which stopped `-x`, was a sta
 - [x] Tests that only read the default render share one, per module.
 - [ ] Upstream fix in copier: `Worker._sync_git_index_executable_bit` (`copier/_main.py`, 9.18.2)
   runs `git config --type=bool --get core.fileMode` once per rendered file, 62 times per render (132 on 7 December);
-  read once per worker. Measured: 1.01 s → 0.84 s per render (−17 %), which `kiln new` and
-  `kiln update` gain too. A pull request to copier, then the version bumped here.
+  read once per worker. Measured: 1.01 s → 0.84 s per render (−17 %), which `ion repo new` and
+  `ion repo update` gain too. A pull request to copier, then the version bumped here.
 - [x] Suite time before and after written in the merge commit.
 
 Status notes (2026-12-07, branch work):

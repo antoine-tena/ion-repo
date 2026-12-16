@@ -4,6 +4,7 @@
 - **Status**: todo
 - **Opened**: 2026-11-02
 - **Effort**: S · **Owner**: — · **Due**: —
+- **Release**: v0.4.13
 - **Origin**: `/learn:distill` of the sessions of 2026-11-02, a site's release v0.4.0 (18:23–18:34)
 
 After the merge into `main` and the tag, the release waited ten minutes before seeing that the host

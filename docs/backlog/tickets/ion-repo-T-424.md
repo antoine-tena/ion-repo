@@ -4,6 +4,7 @@
 - **Status**: todo
 - **Opened**: 2026-11-02
 - **Effort**: XS · **Owner**: — · **Due**: —
+- **Release**: v0.4.13
 - **Origin**: `/learn:distill` of the sessions of 2026-11-02, ion-repo (18:10) and a Nuxt site (22:15)
 
 Two endings went wrong: removing the worktree that was still the shell's directory ("The current

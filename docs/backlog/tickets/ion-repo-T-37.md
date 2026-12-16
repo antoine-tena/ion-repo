@@ -10,6 +10,6 @@
 
 Many strangers on macOS have Docker Desktop or OrbStack: refusing them is friction at the first
 try. The grid's container rules are engine-neutral already (ion-repo#T-125).
-- [ ] `kiln dev`'s backing services and `kiln ci`'s throwaway databases run on podman or Docker,
-  whichever the machine has, podman first; `kiln doctor` says podman is recommended, and why
+- [ ] `ion repo dev`'s backing services and `ion repo ci`'s throwaway databases run on podman or Docker,
+  whichever the machine has, podman first; `ion repo doctor` says podman is recommended, and why
   (rootless, no daemon), without failing on Docker.

@@ -6,6 +6,7 @@
 - **Effort**: S · **Owner**: — · **Due**: —
 - **Session**: claude sonnet low · agy gemini-4-hydrogen low
 - **Touches**: plugins/repo/skills/release/, plugins/repo/skills/backlog/, template/docs/backlog/; migration no; API contract no; front —
+- **Release**: v0.4.18
 - **Origin**: note `~/code/Ion/bilan-livraison-idee.md`, decisions taken 2026-12-10
 
 The review of a delivered site (`/learn:retro`, ion-learn#T-13) must depend neither on the user

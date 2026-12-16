@@ -8,5 +8,5 @@
 
 - [ ] Schemathesis on the Django Ninja API, Hypothesis for the pure computations (prices,
   dates) with CrossHair as its engine, snapshot tests to freeze behaviour before a modernization, the Playwright recorder for
-  the Nuxt journeys; each wired in the template and in `kiln check`, and each a rule of the grid
+  the Nuxt journeys; each wired in the template and in `ion repo check`, and each a rule of the grid
   (ion-score#T-11).

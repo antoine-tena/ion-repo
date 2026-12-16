@@ -10,5 +10,5 @@
 Its only code is constants: a test of them would be filler. The test worth having is a smoke
 test of the built site, the home page carrying the site title, through `node --test` (no
 dependency): Astro's `dist/index.html`, Next's prerendered `.next/server/app/index.html`, Nuxt
-prerendering `/` or its server started. Run after `build` in `ci.yml` and in `kiln check`; then
+prerendering `/` or its server started. Run after `build` in `ci.yml` and in `ion repo check`; then
 drop the exemption.

@@ -4,6 +4,7 @@
 - **Status**: todo
 - **Opened**: 2026-11-04
 - **Effort**: M · **Owner**: — · **Due**: —
+- **Release**: v0.5.4
 - **Origin**: antoine, 4 November 2026, after the Ion logo in flight replaced the stone kiln
 
 The banner now shows a blue-violet ion with cyan text, but the rest still speaks stone and fire

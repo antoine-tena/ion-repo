@@ -4,13 +4,13 @@
 - **Status**: todo
 - **Opened**: 2026-10-25
 - **Effort**: M · **Owner**: — · **Due**: —
-- **Origin**: kiln score ideas of 24 October 2026 (Rule format v2 and authoring, One measure drives
+- **Origin**: ion-repo score ideas of 24 October 2026 (Rule format v2 and authoring, One measure drives
   every command), made a ticket on 25 October 2026 at antoine's request
 
 Planned in v0.7.3, "The charter and the grid, one engine": Decision 4, before the format freezes:
 shared detectors first, then the charter as the grid's rules in strict or ratchet regime, its IDs
 kept as aliases; rule files checked by a published schema. ⚠ breaking: `charter.toml` lists grid
-rule IDs with their regime, converted by `kiln update`.
+rule IDs with their regime, converted by `ion repo update`.
 
 - [ ] **G09** `related`, `supersedes` and `aliases`: old IDs answered forever, the stable-ID promise
   of v1.0.

@@ -4,7 +4,7 @@
 - **Status**: todo
 - **Opened**: 2026-10-25
 - **Effort**: S · **Owner**: — · **Due**: —
-- **Origin**: kiln score ideas of 24 October 2026 (Measuring kiln score itself), made a ticket on 25
+- **Origin**: ion-repo score ideas of 24 October 2026 (Measuring ion-repo score itself), made a ticket on 25
   October 2026 at antoine's request
 
 Planned in v0.6.14, "Precision measured on a thousand repos": A labelled corpus re-scored at every

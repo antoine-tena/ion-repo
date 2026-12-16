@@ -4,7 +4,7 @@
 - **Status**: todo
 - **Opened**: 2026-10-25
 - **Effort**: L · **Owner**: — · **Due**: —
-- **Origin**: kiln score ideas of 24 October 2026 (One model of the repo), made a ticket on 25
+- **Origin**: ion-repo score ideas of 24 October 2026 (One model of the repo), made a ticket on 25
   October 2026 at antoine's request
 
 Planned in v0.6.7, "Rules per component: versions, tools, evidence": Each fact says where it comes
@@ -27,10 +27,10 @@ alone.
   whichever it is.
 - [ ] **A19** Facts declared as data (`facts/*.toml`: file patterns, dependency names, content
   signatures), tested like rules: a new ecosystem is a data change, not code.
-- [ ] **A21** `kiln score --facts`: the model as a tree (components, roles, versions, tools,
+- [ ] **A21** `ion repo score --facts`: the model as a tree (components, roles, versions, tools,
   services) with its evidence, in JSON too. The first thing to read when a rule misapplies.
-- [ ] **A22** `kiln score --why-applies RULE`: the facts that made a rule apply here.
+- [ ] **A22** `ion repo score --why-applies RULE`: the facts that made a rule apply here.
 - [ ] **A25** The repo's score aggregates its components' (weighted by code size); each component
-  scorable alone (`kiln score backend/`).
-- [ ] **A36** A correction exists when detection is wrong (`kiln set components.ignore=…`), is never
+  scorable alone (`ion repo score backend/`).
+- [ ] **A36** A correction exists when detection is wrong (`ion repo set components.ignore=…`), is never
   needed, and each use is a signal for ion-repo#T-38.

@@ -1,4 +1,4 @@
-# ion-repo#T-356 · Strangers may follow the candidates; kiln's `develop` gets a channel of its own
+# ion-repo#T-356 · Strangers may follow the candidates; ion-repo's `develop` gets a channel of its own
 - **Type**: improvement
 - **Priority**: 🟡 normal
 - **Status**: todo
@@ -9,6 +9,6 @@
 
 `develop` takes merges checked by linters only (CI runs at the release): a stranger should get
 early releases that passed the whole CI, which the candidates are.
-- [ ] `beta` = the candidates, open to anyone (today's `internal`); kiln's own development, the
-  editable checkout, moves to `edge`; `kiln update` converts the setting.
-- [ ] The reference and `kiln set channel=…`'s help say what each channel gets and risks.
+- [ ] `beta` = the candidates, open to anyone (today's `internal`); ion-repo's own development, the
+  editable checkout, moves to `edge`; `ion repo update` converts the setting.
+- [ ] The reference and `ion repo set channel=…`'s help say what each channel gets and risks.

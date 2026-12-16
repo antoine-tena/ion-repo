@@ -4,6 +4,7 @@
 - **Status**: todo
 - **Opened**: 2026-11-03
 - **Effort**: XS · **Owner**: — · **Due**: —
+- **Release**: v0.5.1
 - **Origin**: `/learn:distill` of the sessions of 2026-11-03, ion-repo release v0.4.13 (21:34)
 
 `ion-repo-rehearsal` went private with the other Ion repos that afternoon; the e2e job clones it

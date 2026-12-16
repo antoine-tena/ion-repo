@@ -6,7 +6,7 @@
 - **Effort**: S · **Owner**: — · **Due**: —
 - **Origin**: same measurement as ion-repo#T-180, 24 October 2026
 
-`plugins/kiln/hooks/session_start.py` takes 1.3 s at every session start, almost all of it in
+`plugins/repo/hooks/session_start.py` takes 1.3 s at every session start, almost all of it in
 one network call, `gh run list --branch develop --limit 20` (1.5 s, the red CI check), made in
 sequence. Off the `beta` channel, `git ls-remote` of the update check comes on top of it.
 - [ ] The CI verdict read from a cache refreshed in the background (as the status line already

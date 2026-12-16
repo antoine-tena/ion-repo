@@ -4,6 +4,7 @@
 - **Status**: todo
 - **Opened**: 2026-11-02
 - **Effort**: S · **Owner**: — · **Due**: —
+- **Release**: v0.5.1
 - **Origin**: `/learn:distill` of the sessions of 2026-11-02, ion-deal session on a copy in `ion-repo-sandbox` (18:24)
 
 On an Astro site made by `ion repo new`, `ion repo dev` started the server (HTTP 200 on 4321), yet

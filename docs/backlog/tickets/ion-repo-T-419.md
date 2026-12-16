@@ -4,6 +4,7 @@
 - **Status**: todo
 - **Opened**: 2026-11-02
 - **Effort**: XS · **Owner**: — · **Due**: —
+- **Release**: v0.5.1
 - **Origin**: rehearsal of the Ion family on a made-up salon, `ion-repo-sandbox/neufs/salon/ciseaux-de-lorvane`, 2026-11-02
 
 A `--type site --frontend astro` project (backend `none`) gets five `BACKEND_*` constants in
