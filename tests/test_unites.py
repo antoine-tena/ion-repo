@@ -23,12 +23,12 @@ from ion_repo.config import UserConfig
 from ion_repo.deps import _major_bounds
 from ion_repo.dev import read_env_file, service_prefix
 from ion_repo.dev.backing import backing_services
+from ion_repo.dev.processes import pnpm_install_command
 from ion_repo.doctor import Level, repo_findings, workstation_findings
 from ion_repo.install import (
     ensure_env_file,
     moved_from,
     pnpm_behind,
-    pnpm_install_command,
     sync_command,
 )
 from ion_repo.release import (
@@ -1025,10 +1025,11 @@ def test_git_runs_without_background_housekeeping_while_copier_works(
         )
         return found.stdout.strip()
 
+    before = setting("gc.auto")
     with quiet_git():
         assert (setting("gc.auto"), setting("maintenance.auto")) == ("0", "false")
         assert setting("user.name") == "Kept"
-    assert setting("gc.auto") == ""
+    assert setting("gc.auto") == before
     assert os.environ["GIT_CONFIG_COUNT"] == "1"
     assert "GIT_CONFIG_KEY_1" not in os.environ
 

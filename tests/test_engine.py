@@ -3,6 +3,7 @@
 import json
 import stat
 from pathlib import Path
+from typing import Any
 
 import copier
 import pytest
@@ -33,23 +34,27 @@ def use_ion_render(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def copier_calls(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[tuple]:
+def copier_calls(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[tuple[Any, ...]]:
     """The engine setting unset, on a machine without ion-render: what Copier receives."""
     monkeypatch.delenv(engine.ENGINE_VARIABLE, raising=False)
     monkeypatch.setenv("PATH", str(tmp_path))
-    calls: list[tuple] = []
+    calls: list[tuple[Any, ...]] = []
     for name in ("run_copy", "run_update"):
         monkeypatch.setattr(copier, name, lambda *args, **options: calls.append((args, options)))
     return calls
 
 
-def test_a_copy_goes_to_copier_by_default(copier_calls: list[tuple], tmp_path: Path) -> None:
+def test_a_copy_goes_to_copier_by_default(
+    copier_calls: list[tuple[Any, ...]], tmp_path: Path
+) -> None:
     engine.copy("src", tmp_path, data={"name": "demo"}, vcs_ref="v1", quiet=True, unsafe=False)
     options = {"data": {"name": "demo"}, "vcs_ref": "v1", "user_defaults": {}, "defaults": True}
     assert copier_calls == [(("src", tmp_path), {**options, "quiet": True, "unsafe": False})]
 
 
-def test_an_update_goes_to_copier_by_default(copier_calls: list[tuple], tmp_path: Path) -> None:
+def test_an_update_goes_to_copier_by_default(
+    copier_calls: list[tuple[Any, ...]], tmp_path: Path
+) -> None:
     engine.update(tmp_path, data={}, vcs_ref="v2", exclude=["frozen.txt"], overwrite=True)
     options = {"data": {}, "vcs_ref": "v2", "exclude": ["frozen.txt"], "overwrite": True}
     assert copier_calls == [((tmp_path,), options)]

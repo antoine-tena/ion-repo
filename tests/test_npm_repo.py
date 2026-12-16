@@ -17,7 +17,13 @@ from ion_repo.deps import lock_dependencies, sync_dependencies, update_dependenc
 from ion_repo.stack import ROOT_DIR, Stack
 
 LOGGER = '#!/bin/sh\necho "$(basename "$0") $*" >> "$CALLS"\n'
-GH = LOGGER + 'case "$*" in *"--jq"*) echo "Protection main" ;; esac\n'
+# `main` is already protected as it should be: its listing line, then its one bypass actor.
+GH = LOGGER + (
+    'case "$*" in\n'
+    '  *"rulesets --jq"*) printf "7\\tProtection main\\tactive\\n" ;;\n'
+    "  *rulesets/7*length*) echo 1 ;;\n"
+    "esac\n"
+)
 
 
 def _fake_bin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, **scripts: str) -> Path:

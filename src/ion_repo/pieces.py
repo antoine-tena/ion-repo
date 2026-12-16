@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
 from subprocess import CalledProcessError
+from typing import Any
 
 import copier
 import yaml
@@ -45,7 +46,7 @@ class Piece:
         return f".copier-answers.{self.tool}.yml"
 
 
-def template_config(source: str) -> dict:
+def template_config(source: str) -> dict[str, Any]:
     """`copier.yml` of the template at `source`: a local template (ion-repo development, a copy)
     is read as it is; the published one is the tool's own release, whose `copier.yml` ships with
     it."""

@@ -1,6 +1,7 @@
 """`ion repo dev`: the Procfile.dev, the background (`-d`, status, logs, stop) and its arguments."""
 
 import os
+import random
 import socket
 import subprocess
 import sys
@@ -400,10 +401,20 @@ def test_a_stack_kiln_serves_keeps_its_servers_beside_its_compose_file(adopted: 
 @pytest.fixture
 def held_port() -> Iterator[int]:
     """A port another process listens on, as annski's 8000 while SteamLens starts."""
-    with socket.socket() as holder:
-        holder.bind(("127.0.0.1", 0))
-        holder.listen()
-        yield holder.getsockname()[1]
+    # Below the ephemeral range: there, the next port can be some connection's own, which the
+    # probe does not see and the moved server cannot bind.
+    for port in random.sample(range(20_000, 30_000, 2), 100):
+        with socket.socket() as holder, socket.socket() as neighbour:
+            try:
+                holder.bind(("127.0.0.1", port))
+                neighbour.bind(("127.0.0.1", port + 1))
+            except OSError:
+                continue
+            neighbour.close()
+            holder.listen()
+            yield port
+            return
+    pytest.fail("no two free ports in a row")
 
 
 def _listening_server(label: str, port: int) -> Command:

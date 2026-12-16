@@ -122,7 +122,8 @@ def _scan(root: Path, *options: str) -> list[dict[str, Any]]:
         report = Path(output) / REPORT
         if completed.returncode != 0 or not report.is_file():
             raise KilnError(f"jscpd failed: {completed.stderr.strip() or completed.stdout.strip()}")
-        return json.loads(report.read_text(encoding="utf-8"))["duplicates"]
+        found: list[dict[str, Any]] = json.loads(report.read_text(encoding="utf-8"))["duplicates"]
+        return found
 
 
 def ignored(root: Path) -> list[str]:
