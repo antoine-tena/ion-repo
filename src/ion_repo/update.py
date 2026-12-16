@@ -8,7 +8,6 @@ import tempfile
 from collections.abc import Mapping
 from pathlib import Path
 
-from copier.errors import UserMessageError
 from ion_score import ui
 from ion_score.fix import convert_in_place
 from plumbum import ProcessExecutionError
@@ -170,6 +169,8 @@ def apply_template(root: Path, answers: Mapping[str, object] | None = None) -> N
     """Template applied again (latest revision, answers possibly changed), without overwriting
     local changes: conflicts are marked in the files. Frozen files (`waivers.toml`) and
     what an adopted repo keeps as its own (`kept`) are left as they are."""
+    from copier.errors import UserMessageError
+
     previous_answers = migrations.raw_answers(root)
     try:
         with quiet_git():

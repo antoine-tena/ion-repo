@@ -7,13 +7,11 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from copier.errors import CopierError
 from ion_score import ui
 from ion_score.waivers import load, waivers_path
 from packaging.version import Version
 
-from ion_repo import engine, renames
-from ion_repo.pieces import template_config
+from ion_repo import renames
 from ion_repo.stack import read_answers
 from ion_repo.versions import release_version
 
@@ -36,6 +34,8 @@ def frozen_files(root: Path) -> list[str]:
 def deleted_skips(root: Path, source: str) -> list[str]:
     """Files the project owns (`_skip_if_exists`) and has deleted: Copier takes them for never
     written and would bring them back."""
+    from ion_repo.pieces import template_config
+
     owned = template_config(source).get("_skip_if_exists", [])
     missing = [name for name in owned if not (root / name).exists()]
     if not missing:
@@ -66,6 +66,8 @@ def report_frozen_drift(root: Path, source: str, previous: str, current: str) ->
     frozen = frozen_files(root)
     if not frozen or not previous or previous == current:
         return
+    from copier.errors import CopierError
+
     answers = {k: v for k, v in read_answers(root).items() if not k.startswith("_")}
     try:
         with tempfile.TemporaryDirectory() as tmp:
@@ -101,6 +103,8 @@ def answers_for(ref: str, answers: dict[str, object]) -> dict[str, object]:
 
 
 def _render(source: str, ref: str, answers: dict[str, object], destination: Path) -> Path:
+    from ion_repo import engine
+
     engine.copy(
         source,
         destination,
