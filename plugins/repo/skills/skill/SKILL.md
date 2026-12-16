@@ -33,5 +33,6 @@ loop of Claude sessions on the user's quota, run only when the user asks ("check
 4. **One trigger case**, not run: `plugins/<tool>/evals/<name>/prompt.md` with a sentence the
    user would type, and `graders/fires.md`, copied from a neighbour case (`references/cases.md`).
 5. **Finish**: the skill in both references and the READMEs of the plugin's repo, in the same
-   branch, then `/repo:merge`. Code or idea taken from another repo: a line in
-   `~/code/Ion/sources.md`.
+   branch, then `/repo:merge`. If the repo has no `docs/reference.md` (`.fr.md`), the README(s)
+   alone carry the skill; never create a reference for it. Code or idea taken from another repo:
+   a line in `~/code/Ion/sources.md`.
