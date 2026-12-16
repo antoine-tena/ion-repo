@@ -209,6 +209,7 @@ def test_the_rules_describe_each_path_of_the_out_of_request_work(tmp_path: Path)
     celery_rules = (celery / ".claude/rules/ion-repo/django.md").read_text()
     assert "`celery-beat` service dispatches" in celery_rules
     assert "Every mutation (`POST`, `PUT`, `PATCH`) requires" in celery_rules
+    assert "watches only the app folders" in celery_rules
     assert "send_after_commit" not in celery_rules
 
 
