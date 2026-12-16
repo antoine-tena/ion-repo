@@ -195,7 +195,8 @@ session pose la question, ni dans `ion repo doctor`, ni pour un outil installé 
 
 `ION_REPO_ENGINE=ion-render` (expérimental, tant que la parité d'ion-render n'est pas prouvée) fait
 rendre et mettre à jour le modèle par `ion-render`, alors requis dans le `PATH`, au lieu de Copier,
-le défaut. Le questionnaire complet (`ion repo new --all-questions`) et les pièces des autres outils
+le défaut. Il refuse le modèle actuel (`_exclude` pas encore pris en charge) : laisser la variable
+vide pour un vrai travail. Le questionnaire complet (`ion repo new --all-questions`) et les pièces des autres outils
 Ion restent sur Copier.
 
 `new`, `install`, `update` et `status` s'ouvrent sur une bannière : un four en pixel art, la
