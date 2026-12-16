@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from ion_repo import tool_update
+from ion_repo import tool_update, versions
 
 DAY = tool_update.CHECK_INTERVAL
 
@@ -97,10 +97,40 @@ def test_no_offer_in_claude_code_when_opted_out_or_in_doctor(
 ) -> None:
     monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
     monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
-    monkeypatch.setattr(tool_update, "install_source", lambda: "pypi")
+    monkeypatch.setattr(tool_update, "install_source", lambda: "git")
     for name in ("CLAUDECODE", "ION_REPO_NO_UPDATE_CHECK"):
         monkeypatch.delenv(name, raising=False)
     if variable:
         monkeypatch.setenv(variable, "1")
 
     assert not tool_update.should_check(command)
+
+
+class _Dist:
+    def __init__(self, direct_url: str) -> None:
+        self._direct_url = direct_url
+
+    def read_text(self, name: str) -> str | None:
+        return self._direct_url if name == "direct_url.json" else None
+
+
+@pytest.mark.parametrize(
+    ("direct_url", "source"),
+    [
+        ("", "git"),  # a copy from PyPI, from before ion-repo#T-482: replaced by a git install
+        ('{"url": "https://github.com/antoine-tena/ion-repo", "vcs_info": {}}', "git"),
+        ('{"url": "file:///home/me/ion-repo", "dir_info": {}}', "folder"),
+    ],
+)
+def test_ion_repo_is_only_installed_from_git_or_a_folder(
+    monkeypatch: pytest.MonkeyPatch, direct_url: str, source: str
+) -> None:
+    monkeypatch.setattr("ion_repo.versions._installed_distribution", lambda: _Dist(direct_url))
+    monkeypatch.setattr("ion_repo.versions.is_legacy_install", lambda: False)
+
+    assert versions.install_source() == source
+    for version in ("v0.5.0", "v0.5.1-rc.1"):
+        command = versions.upgrade_command(version)
+        assert command == f'uv tool install --force "git+{versions.ION_REPO_GIT_URL}@{version}"'
+        assert "pypi" not in command.lower()
+        assert "brew" not in command

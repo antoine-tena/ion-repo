@@ -150,8 +150,8 @@ def run(*command: str, cwd: Path | None = None) -> subprocess.CompletedProcess[s
     return subprocess.run(command, capture_output=True, text=True, timeout=TIMEOUT_SECONDS, cwd=cwd)
 
 
-# --- Tool: ion-repo installed by uv, from PyPI, from GitHub (commit) or from a directory (checkout)
-# ---
+# --- Tool: ion-repo installed by uv, from GitHub (commit), from a directory (checkout) or, before
+# ion-repo#T-482, from PyPI ---
 
 # uv tools that carry ion-repo: `ion-repo` (PyPI package name), `kiln-cli` (kiln's) and
 # `keramos-kiln` (its planned name), last published at v0.4.11, `kiln` (before PyPI).
@@ -318,15 +318,9 @@ def tool_update_command(install: tuple[str, str] | None, tag: str) -> str:
         checkout = kiln_checkout()
         source = f"--editable {checkout}" if checkout else f'"git+{ION_REPO_GIT_URL}@develop"'
         return f"{legacy}{replacing_tool(source)} && {plugins}"
-    key = release_key(tag)
-    final = key is not None and key[3] == FINAL
-    # PyPI only has promoted releases: a candidate (internal channel) comes from GitHub.
-    if final and (install is None or install[0] == "pypi"):
-        version = tag.removeprefix("v")
-        source = f'"{PYPI_NAME}=={version}"'
-        return f"{legacy}{replacing_tool(source)} && {plugins}"
-    # A copy of a checkout is replaced by the release itself: ion-repo's own work runs with
-    # `uv run ion-repo` in a worktree, never through the installed tool.
+    # Never from PyPI (ion-repo#T-482): the release tag on GitHub. A copy of a checkout is
+    # replaced by the release itself: ion-repo's own work runs with `uv run ion-repo` in a
+    # worktree, never through the installed tool.
     source = f'"git+{ION_REPO_GIT_URL}@{tag}"'
     return f"{legacy}{replacing_tool(source)} && {plugins}"
 

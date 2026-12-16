@@ -25,7 +25,7 @@ from ion_repo.stack import (
 )
 from ion_repo.statusline import apply_statusline_settings, ensure_palette, ensure_statusline
 from ion_repo.trailers import ensure_trailers
-from ion_repo.versions import PYPI_NAME
+from ion_repo.versions import ION_REPO_GIT_URL
 
 CLAUDE_DIR = Path.home() / ".claude"
 CLAUDE_SETTINGS = CLAUDE_DIR / "settings.json"
@@ -145,7 +145,7 @@ def install_machine() -> None:
     # A late tester's `kiln-cli` tool, its last release (v0.4.11), moves itself to `ion-repo`.
     if shutil.which("ion-repo") is None and shutil.which("kiln") is None:
         step("ion-repo command (uv tool)")
-        run(["uv", "tool", "install", PYPI_NAME], Path.cwd())
+        run(["uv", "tool", "install", f"git+{ION_REPO_GIT_URL}"], Path.cwd())
     if shutil.which("claude") is None:
         ui.note("Claude Code not found: install it, then ion repo install again for the plugins.")
     else:

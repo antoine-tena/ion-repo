@@ -22,9 +22,10 @@ from packaging.version import InvalidVersion, Version
 from ion_repo.config import BETA_CHANNEL, INTERNAL_CHANNEL, load_config
 
 ION_REPO_GIT_URL = "https://github.com/antoine-tena/ion-repo"
-# Package name on PyPI, in the Ion family's `ion-<tool>`; `kiln-cli` (kiln's name until 31 October
-# 2026) and `keramos-kiln` (its planned name) had their last release at v0.4.11, which moved their
-# testers at its first run, `kiln` came before PyPI.
+# The tool's package name, in the Ion family's `ion-<tool>`, never published on PyPI again
+# (ion-repo#T-482); `kiln-cli` (kiln's name until 31 October 2026) and `keramos-kiln` (its planned
+# name) had their last release at v0.4.11, which moved their testers at its first run, `kiln` came
+# before PyPI. The family's own `ion-sh` stays on PyPI.
 PYPI_NAME = "ion-repo"
 LEGACY_PYPI_NAMES = ("kiln-cli", "keramos-kiln")
 FAMILY_PYPI_NAME = "ion-sh"
@@ -35,8 +36,6 @@ CHANGELOG_FILE = "CHANGELOG.md"
 # Written into the package by `hatch_build.py`: what a copy of a checkout was built from.
 BUILD_INFO_FILE = "_build.json"
 DIRTY_SUFFIX = "-dirty"
-# Folder where Homebrew installs its formulas: a tool under it came from the tap.
-HOMEBREW_CELLAR = "Cellar"
 # `v0.4.0`, `v0.4.0-rc.2`, and what `git describe` appends (`v0.4.0-3-gabc1234`).
 RELEASE_TAG = re.compile(r"^v(\d+\.\d+\.\d+(?:-rc\.\d+)?)(?:-(\d+)-g([0-9a-f]+))?$")
 RELEASE_HEADING = re.compile(r"^## (v\d+\.\d+\.\d+)(?:\s+[-—·]\s+(.+))?$")
@@ -130,27 +129,19 @@ def replacing_legacy(source: str) -> str:
 
 
 def install_source() -> str:
-    """Where the tool comes from: `pypi`, `homebrew` (the tap's formula, ion-repo#T-12), `git` (a
-    GitHub
-    revision) or `folder` (a checkout)."""
-    if HOMEBREW_CELLAR in Path(sys.prefix).resolve().parts:
-        return "homebrew"
+    """Where the tool comes from: `git` (a GitHub revision, or a copy once installed from PyPI or
+    the Homebrew tap, which ion-repo left for good: ion-repo#T-482) or
+    `folder` (a checkout)."""
     dist = _installed_distribution()
     direct_url = (dist.read_text("direct_url.json") or "") if dist else ""
-    if not direct_url:
-        return "pypi"
-    return "folder" if _source_dir(direct_url) is not None else "git"
+    if direct_url and _source_dir(direct_url) is not None:
+        return "folder"
+    return "git"
 
 
 def upgrade_command(version: str) -> str:
-    """Command that installs version `vX.Y.Z` of the tool, the way it was installed: PyPI only
-    has promoted releases, a candidate goes through GitHub."""
-    release = release_version(version)
-    source = install_source()
-    if source == "homebrew" and release is not None and not release.is_prerelease:
-        return "brew upgrade ion-repo"
-    if source == "pypi" and release is not None and not release.is_prerelease:
-        return replacing_legacy(f'"{PYPI_NAME}=={release}"')
+    """Command that installs version `vX.Y.Z` of the tool: from GitHub, through git, never from PyPI
+    nor Homebrew."""
     return replacing_legacy(f'"git+{ION_REPO_GIT_URL}@{version}"')
 
 
@@ -196,7 +187,8 @@ def installed_build() -> str | None:
     """What the installed tool is built from, as `git describe` says it: `v0.4.0-rc.1`, or
     `v0.3.4-105-gd800ca1` (105 commits after v0.3.4), `-dirty` for uncommitted changes.
 
-    - PyPI: `v` + the package version (a PEP 440 pre-release `0.4.0rc1` is `v0.4.0-rc.1`);
+    - a copy installed from PyPI (before ion-repo#T-482): `v` + the package version (a PEP 440
+      pre-release `0.4.0rc1` is `v0.4.0-rc.1`);
     - GitHub (`uv tool install git+…@<ref>`): the requested tag, otherwise the installed commit;
     - folder (`uv tool install <checkout>`): a copy taken at install time, which recorded its
       commit (`ion_repo/_build.json`, by `hatch_build.py`); editable (`uv run` in a checkout): the

@@ -1,6 +1,6 @@
 # ion-repo reference
 
-> **kiln is now ion-repo** (31 October 2026), the repo tool of the Ion family: the command is `ion-repo`, typed `ion repo …`; the package `ion-repo` on PyPI; the Claude Code plugin `repo` (skills `/repo:merge`…) in the `ion-repo` catalogue. The `kiln` command is gone since v0.4.13; the last `kiln-cli` (v0.4.11) moves a late tester to `ion-repo` at its first run. `ion repo update` moves a project's old names: rules in `.claude/rules/ion-repo/`, skills `/repo:…`, `[REPORT-TO-ION-REPO]`, variables `ION_REPO_…` (`KILN_…` still read), plugins `repo@ion-repo`, waivers in `waivers.toml` (`git mv` of `kiln-waivers.toml`, still read while alone; both present is an error of `charter`); `ion repo install --machine` moves the machine's kiln catalogue to `ion-repo`.
+> **kiln is now ion-repo** (31 October 2026), the repo tool of the Ion family: the command is `ion-repo`, typed `ion repo …`; the uv tool `ion-repo`, installed from GitHub (on neither PyPI nor Homebrew); the Claude Code plugin `repo` (skills `/repo:merge`…) in the `ion-repo` catalogue. The `kiln` command is gone since v0.4.13; the last `kiln-cli` (v0.4.11) moves a late tester to `ion-repo` at its first run. `ion repo update` moves a project's old names: rules in `.claude/rules/ion-repo/`, skills `/repo:…`, `[REPORT-TO-ION-REPO]`, variables `ION_REPO_…` (`KILN_…` still read), plugins `repo@ion-repo`, waivers in `waivers.toml` (`git mv` of `kiln-waivers.toml`, still read while alone; both present is an error of `charter`); `ion repo install --machine` moves the machine's kiln catalogue to `ion-repo`.
 
 Everything ion-repo offers, at the release it is: every command and option, every setting, the
 reusable workflows and the Claude Code plugins. The [README](../README.md) shows what ion-repo is
@@ -355,8 +355,7 @@ minor only moves for a milestone. Strict semver starts at 1.0. Each release is f
 it has soaked (24 hours since its tag and at least one repo updated to it; 2 hours, no repo
 required, for a candidate of fixes only), its CI green (macOS and end-to-end tests included) and its update
 rehearsed on a copy of each repo, so a release never needs an emergency fix. A promoted release
-reaches PyPI (`uv tool install ion-repo`) and the Homebrew tap (`brew install
-antoine-tena/ion/ion-repo`, then `brew upgrade ion-repo`; from the old `kiln` formula, Homebrew first asks for `brew trust antoine-tena/kiln`, then `brew upgrade kiln` follows the rename). `kiln-cli` and `keramos-kiln` had their last release at v0.4.11:
+reaches the tool through git from GitHub (`uv tool install git+https://github.com/antoine-tena/ion-repo@vX.Y.Z`; the `pypi` workflow only makes its GitHub Release; neither PyPI nor the Homebrew tap carries it, ion-repo#T-482). `kiln-cli` and `keramos-kiln` had their last release at v0.4.11:
 at its first run as a uv tool each installs `ion-sh` and `ion-repo`, removes itself and moves the Claude
 Code catalogue; a failure leaves it working and prints the command that finishes. Projects are generated and updated from the latest release, pin ion-repo's workflows to
 that exact tag, and `ion repo update` shows what changed in each release it applies (see
