@@ -1,7 +1,7 @@
 # ion-repo#T-367 · No bulk staging: `git add -A`, `git add .` and `git commit -a` refused
 - **Type**: improvement
 - **Priority**: 🟡 normal
-- **Status**: todo
+- **Status**: in progress — branch feat/t367-no-bulk-staging, since 2026-12-16
 - **Opened**: 2026-10-27
 - **Effort**: S · **Owner**: — · **Due**: —
 - **Origin**: review of similar public projects, 26 October 2026
