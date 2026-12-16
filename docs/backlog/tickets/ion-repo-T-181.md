@@ -9,7 +9,9 @@
 `plugins/repo/hooks/session_start.py` takes 1.3 s at every session start, almost all of it in
 one network call, `gh run list --branch develop --limit 20` (1.5 s, the red CI check), made in
 sequence. Off the `beta` channel, `git ls-remote` of the update check comes on top of it.
-- [ ] The CI verdict read from a cache refreshed in the background (as the status line already
+- [x] The CI verdict read from a cache refreshed in the background (as the status line already
   does with `Popen`), with a short lifetime; the first session of the day may say nothing.
-- [ ] Otherwise, at least the network calls run at the same time, not one after the other.
-- [ ] Same messages, same cases: `tests/test_session_start.py` unchanged.
+  Cache per repository in `~/.local/state/ion-repo/ci/`, said for an hour at most.
+- [x] Otherwise, at least the network calls run at the same time, not one after the other.
+  Not needed: the first box is done, the update check is the only network call left to wait for.
+- [x] Same messages, same cases: `tests/test_session_start.py` unchanged.
