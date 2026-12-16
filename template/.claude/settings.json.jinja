@@ -90,7 +90,14 @@
   "permissions": {
     "deny": [
       "Read(./.env)",
-      "Read(./.env.*)",
+      "Read(./.env.local)",
+      "Read(./.env.dev)",
+      "Read(./.env.development)",
+      "Read(./.env.staging)",
+      "Read(./.env.production)",
+      "Read(./.env.prod)",
+      "Read(./.env.test)",
+      "Read(./.env.*.local)",
       "Read(./**/.env)",
       "Read(./**/*.pem)",
       "Read(./**/*.key)",
