@@ -17,7 +17,7 @@ from ion_repo.deps import lock_dependencies
 from ion_repo.pieces import apply_pieces
 from ion_repo.rules import write_unverified_rules
 from ion_repo.shell import KilnError, require_tools, run, shows_spinner, spinner_line, step
-from ion_repo.stack import load_stack, read_answers
+from ion_repo.stack import NO_FRAMEWORK, load_stack, read_answers
 from ion_repo.statusline import apply_statusline_settings
 from ion_repo.template import template_revision, template_source
 from ion_repo.versions import follows_candidates
@@ -46,7 +46,10 @@ FIRST_PROMPTS = {
     "dashboard": "add a chart of a sample CSV, with a date filter",
     "analysis": "load a sample CSV and plot its main trend in a notebook",
     "cli": "add a --verbose option that logs each step",
+    "desktop": "add a settings window that remembers its values between launches, with tests",
 }
+# A repo without code: a Claude Code plugin alone.
+PLUGIN_FIRST_PROMPT = "write the plugin's first skill, then remove the example one"
 
 
 # The stacks ion-repo brings to the top of the grid first (ion-repo#T-133, 17 October 2026); the
@@ -87,6 +90,8 @@ def create_project(request: NewProjectRequest) -> Path:
     stack = load_stack(root)
     if stack.pnpm_dir is not None:
         require_tools("pnpm")
+    if stack.cargo_dir is not None:
+        require_tools("cargo")
     run(["git", "init", "-q", "-b", "main"], root)
     apply_statusline_settings(root)
     lock_dependencies(root, stack)
@@ -110,6 +115,8 @@ def next_steps(request: NewProjectRequest, root: Path) -> list[str]:
     lines.append("claude")
     project_type = str(read_answers(root).get("project_type", "app"))
     prompt = FIRST_PROMPTS.get(project_type, FIRST_PROMPTS["app"])
+    if stack.backend == stack.frontend == NO_FRAMEWORK:
+        prompt = PLUGIN_FIRST_PROMPT
     lines += ["", f'A first prompt to try: "{prompt}"']
     if shutil.which("claude") is None:
         lines.append(f"Claude Code is not installed: {CLAUDE_CODE_INSTALL} ({CLAUDE_CODE_DOCS})")
@@ -180,7 +187,7 @@ def team_logins(root: Path) -> list[str]:
 
 def publish_project(root: Path) -> None:
     """`ion repo publish`: the private GitHub repo of a project made without (`--no-github`, no
-    gh)."""
+    gh); for a repo already on GitHub (an adopted one), develop, the rulesets and Dependabot."""
     require_tools("git", "gh")
     remote = subprocess.run(
         ["git", "remote", "get-url", "origin"],
@@ -189,8 +196,13 @@ def publish_project(root: Path) -> None:
         text=True,
         check=False,
     )
-    if remote.returncode == 0:
-        raise KilnError(f"already published: origin = {remote.stdout.strip()}")
     if not github.can_publish():
         raise KilnError(f"gh is not logged in: gh auth login ({github.LOGIN_URL})")
+    if remote.returncode == 0:
+        url = remote.stdout.strip()
+        found = github.GITHUB_REPOSITORY.search(url)
+        if not found:
+            raise KilnError(f"already published elsewhere than GitHub: origin = {url}")
+        github.protect_existing(root, found["repository"])
+        return
     github.publish(root, repository_name(root), team_logins(root))

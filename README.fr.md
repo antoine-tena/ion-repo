@@ -17,6 +17,8 @@ ion-repo donne à Claude Code de quoi construire des repos de qualité productio
 
 [**Référence**](docs/reference.fr.md) · [Journal des versions](CHANGELOG.md) · [Contribuer](CONTRIBUTING.md) · [English](README.md)
 
+*ion-repo est l'un des outils de la famille Ion : les outils qui accompagnent chaque projet, de sa naissance à sa lumière.*
+
 <img src="docs/assets/kiln-new.gif" alt="ion repo new my-app pose trois questions (ce que l'on construit, sa taille, la langue de l'équipe), crée une application Django et Nuxt avec son premier commit, puis ion repo check passe ruff, mypy, pytest, ESLint, les types et charter, et ion repo score lui donne 100/100" width="820">
 
 <i>Une vraie exécution, jouée en 1,5× et coupée pendant les attentes : <code>ion repo new</code>, puis <code>ion repo check</code> et <code>ion repo score</code> dans le nouveau repo.</i>
@@ -74,7 +76,11 @@ aucune IA et ne demande aucune clé d'API.
 
 `ion repo score` lui donne 23/100. `ion repo adopt` pose les règles, les contrôles et les consignes de
 ion-repo sans écraser un fichier (39), `ion repo fix` comble ce qu'un script peut combler, un commit par
-règle (65), et `ion repo score --roadmap` confie le reste à Claude Code. `/repo:modernize` fige
+règle (65), et `ion repo score --roadmap` confie le reste à Claude Code. `/repo:tidy` range l'arborescence et les noms sur un plan approuvé par toi, sans changer le
+comportement ; `/repo:dedupe` fusionne les doublons et `/repo:split` découpe les fichiers trop longs,
+de la même façon. Le refactor entier se fait en sept passes, aucune ne changeant le comportement :
+`/repo:safeguard` (tests), `/repo:prune` (code mort), dedupe, split, tidy, `/repo:tighten` (lint, types,
+erreurs, constantes) et `/repo:document` (README, carte du repo, commentaires). `/repo:modernize` fige
 d'abord par des tests ce que fait le code aujourd'hui, puis comble chaque écart dans son propre
 commit, prouvé par `ion repo score --rule` : 100/100. Le README du repo de démo donne les commandes
 pour la rejouer.
@@ -103,7 +109,7 @@ Un nouveau repo :
 ```console
 $ ion repo new mon-app            # trois questions, puis un dépôt GitHub privé (--no-github : local)
 $ cd mon-app && ion repo dev      # serveurs en arrière-plan, bases d'abord, journaux proposés
-$ ion repo check                  # ruff, mypy, ESLint, types, puis charter (--tests : les suites)
+$ ion repo check                  # ruff, mypy, ESLint, types, puis charter (--tests : les suites de ce qui a changé)
 $ claude                      # Claude Code, avec les règles, skills et hooks d'ion-repo
 ```
 
@@ -125,6 +131,7 @@ $ claude                      # Claude Code le résorbe, avec les règles, skill
 | Un tableau de bord de données (`dashboard`) | polars, marimo, Plotly | Streamlit |
 | Une analyse de données (`analysis`) | polars, marimo, Plotly | — |
 | Un outil en ligne de commande (`cli`) | Python, installable, avec son propre plugin Claude Code si on le veut | — |
+| Une app de bureau (`desktop`) | son cœur Rust | Tauri 2 + React, installeurs Windows et macOS construits par la CI |
 
 Next.js, Vite + React, Dash et Java 25 + Maven sont là aussi, et les tests d'ion-repo génèrent et vérifient chaque
 combinaison. Django et Nuxt sont complets ; les autres stacks sont figées mais entretenues : les
@@ -132,7 +139,7 @@ nouvelles règles de la grille vont d'abord à Django et Nuxt.
 
 Chaque repo reçoit aussi uv, pnpm et podman (jamais pip, npm ni docker), une CI qui appelle les
 workflows réutilisables d'ion-repo, des branches `main` et `develop` protégées, un `docs/backlog/`
-de tickets typés, et une taille (`tiny`, `small`, `medium` ou `large`) qui règle le cérémonial
+de tickets typés, un fichier chacun, et une taille (`tiny`, `small`, `medium` ou `large`) qui règle le cérémonial
 qu'il porte. Une application Django peut partir sur un VPS durci (Caddy, conteneurs en lecture
 seule, retour arrière automatique, sauvegardes restaurées), un front Nuxt sur Vercel.
 

@@ -28,11 +28,9 @@ repo uses it; outside a repo (~/code): an overview of the repos below. Slow sour
 from a cache and refreshed in the background.
 """
 
-import argparse
 import contextlib
 import datetime
 import fcntl
-import glob
 import hashlib
 import json
 import math
@@ -44,12 +42,17 @@ import subprocess
 import sys
 import termios
 import time
-import tomllib
 import unicodedata
-from collections.abc import Iterable
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterable
+from typing import TYPE_CHECKING, TypeVar
+
+# Imported where used, as the refresh every five seconds does not need them: each import is
+# milliseconds of CPU (argparse only for an option; the dataclasses are written by hand).
+if TYPE_CHECKING:
+    import argparse
 
 CACHE = os.path.expanduser("~/.cache/claude-statusline")
+T = TypeVar("T")
 STYLES = ("plain", "band", "classic", "classic-band")
 SILENT_STYLES = ("none", "custom")
 DEFAULT_STYLE = "plain"
@@ -73,7 +76,7 @@ CLAUDE_MARGIN = 4  # columns Claude Code keeps around the status line
 # one: strong, mid and faint grays, the repo's pill, then the levels to watch (glow), to handle
 # (fire) and urgent (ember), the main text, the band.
 Palette = tuple[tuple[int, int, int], ...]
-PALETTES: dict[str, dict[str, Palette]] = {
+FIXED_PALETTES: dict[str, dict[str, Palette]] = {
     "stone-fire": {
         "dark": (
             (185, 185, 180),
@@ -598,15 +601,24 @@ HUE_RAMP = {
         (0.96, 0.012),
     ),
 }
-PALETTES.update(
-    {
-        name: {
-            shade: tuple(oklch(lightness, chroma, hue) for lightness, chroma in ramp)
-            for shade, ramp in HUE_RAMP.items()
-        }
-        for name, hue in HUES.items()
-    }
-)
+
+
+class Palettes(dict):
+    """The palettes by name; those of a single hue are drawn (oklch) when first read: a run
+    needs one of the twenty-eight."""
+
+    def __getitem__(self, name: str) -> dict[str, Palette]:
+        value = super().__getitem__(name)
+        if value is None:
+            value = {
+                shade: tuple(oklch(lightness, chroma, HUES[name]) for lightness, chroma in ramp)
+                for shade, ramp in HUE_RAMP.items()
+            }
+            self[name] = value
+        return value
+
+
+PALETTES = Palettes({**FIXED_PALETTES, **dict.fromkeys(HUES)})
 
 
 def machine_settings() -> dict:
@@ -616,10 +628,12 @@ def machine_settings() -> dict:
     path = os.path.join(base, "ion-repo", "config.toml")
     if not os.path.exists(path):
         path = os.path.join(base, "kiln", "config.toml")
+    import tomllib
+
     try:
         with open(path, "rb") as file:
             return tomllib.load(file)
-    except OSError, tomllib.TOMLDecodeError:
+    except (OSError, tomllib.TOMLDecodeError):
         return {}
 
 
@@ -653,7 +667,7 @@ def json_file(path: str) -> dict:
     try:
         with open(os.path.expanduser(path), "rb") as file:
             loaded = json.load(file)
-    except OSError, ValueError:
+    except (OSError, ValueError):
         return {}
     return loaded if isinstance(loaded, dict) else {}
 
@@ -723,6 +737,8 @@ PREVIEW_COLUMNS = 64  # width of a `--preview`: a choice's box, beside the list 
 
 
 def options_parser() -> argparse.ArgumentParser:
+    import argparse
+
     parser = argparse.ArgumentParser(
         description="ion-repo's status line: reads Claude Code's session on stdin, prints the "
         "line. Without an option, the style and palette of `ion repo set`.",
@@ -763,7 +779,15 @@ def options_parser() -> argparse.ArgumentParser:
 
 
 # Read here, as the theme and the palette are; an import (the tests) takes no option.
-ARGS = options_parser().parse_args(None if __name__ == "__main__" else [])
+# The refresh every five seconds is called without option: argparse (a few ms) is not loaded.
+class NoOptions:
+    style = palette = theme = scan = width = None
+    levels = preview = False
+
+
+ARGS = (
+    options_parser().parse_args() if __name__ == "__main__" and len(sys.argv) > 1 else NoOptions()
+)
 SETTINGS = machine_settings()
 THEME = claude_theme()
 SHADE = "light" if THEME.startswith("light") else "dark"
@@ -828,16 +852,40 @@ def read(path: str) -> str:
         return file.read()
 
 
-def sh(*cmd: str, cwd: str | None = None, timeout: float = 2) -> str:
+def run(*cmd: str, cwd: str | None = None, timeout: float = 2) -> str | None:
+    """The command's output; None when it fails, which `memo` does not keep."""
     try:
         # never a lock on the index: an interrupted git would leave it behind
         if cmd[:1] == ("git",):
             cmd = ("git", "--no-optional-locks", *cmd[1:])
-        return subprocess.run(
-            cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout
-        ).stdout.strip()
+        done = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout)
     except Exception:
-        return ""
+        return None
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
+def sh(*cmd: str, cwd: str | None = None, timeout: float = 2) -> str:
+    return run(*cmd, cwd=cwd, timeout=timeout) or ""
+
+
+def memo(name: str, key: object, compute: Callable[[], T]) -> T:
+    """What `compute` answered, kept until `key` or this script changes: no process to launch while
+    nothing moved. A None answer (a failure) is not kept."""
+    path = os.path.join(CACHE, name)
+    stamp = json.dumps([os.path.getmtime(__file__), key])
+    with contextlib.suppress(OSError, ValueError, KeyError, TypeError):
+        kept = json.loads(read(path))
+        if kept["key"] == stamp:
+            return kept["value"]
+    value = compute()
+    if value is not None:
+        with contextlib.suppress(OSError):
+            os.makedirs(CACHE, exist_ok=True)
+            tmp = f"{path}.{os.getpid()}"
+            with open(tmp, "w", encoding="utf-8") as file:
+                json.dump({"key": stamp, "value": value}, file)
+            os.replace(tmp, path)
+    return value
 
 
 def cached(name: str, ttl: float, cmd: str, cwd: str) -> str:
@@ -900,19 +948,35 @@ def scan(root: str) -> None:
 # ---------------------------------------------------------------------------- display model
 
 
-@dataclass
 class Item:
     """A displayed item. `short`: its compact form when room runs out (None: none, "": it
     disappears). `role`: `title` (repo name), `strong` (model), `muted` (commit)."""
 
-    text: str
-    level: int = 0
-    short: str | None = None
-    role: str = ""
-    gauge: float | None = None  # percentage: the item is drawn as a gauge
-    amount: str = ""  # shown instead of the gauge's percentage (the context, in tokens)
-    reset: str = ""  # a quota's reset, shown when it gets tight
-    compact: bool = False
+    __slots__ = ("amount", "compact", "gauge", "level", "reset", "role", "short", "text")
+
+    def __init__(
+        self,
+        text: str,
+        level: int = 0,
+        short: str | None = None,
+        role: str = "",
+        gauge: float | None = None,  # percentage: the item is drawn as a gauge
+        amount: str = "",  # shown instead of the gauge's percentage (the context, in tokens)
+        reset: str = "",  # a quota's reset, shown when it gets tight
+        compact: bool = False,
+    ) -> None:
+        self.text, self.level, self.short, self.role = text, level, short, role
+        self.gauge, self.amount, self.reset, self.compact = gauge, amount, reset, compact
+
+    def __repr__(self) -> str:
+        return f"Item({', '.join(f'{k}={getattr(self, k)!r}' for k in self.__slots__)})"
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, Item) and all(
+            getattr(self, k) == getattr(other, k) for k in self.__slots__
+        )
+
+    __hash__ = None  # type: ignore[assignment]
 
     @property
     def shown(self) -> str:
@@ -925,15 +989,17 @@ class Item:
 Group = list[Item]
 
 
-@dataclass
 class Status:
-    repo: list[Group] = field(default_factory=list)
-    commit: str = ""
-    session: list[Group] = field(default_factory=list)  # model, gauges
-    usage: list[Group] = field(default_factory=list)  # cache, duration, lines
-    tasks: list[Group] = field(default_factory=list)
-    env: list[Group] = field(default_factory=list)
-    machine: list[Group] = field(default_factory=list)  # the machine's RAM, CPU
+    """The groups to draw, by line."""
+
+    def __init__(self) -> None:
+        self.repo: list[Group] = []
+        self.commit = ""
+        self.session: list[Group] = []  # model, gauges
+        self.usage: list[Group] = []  # cache, duration, lines
+        self.tasks: list[Group] = []
+        self.env: list[Group] = []
+        self.machine: list[Group] = []  # the machine's RAM, CPU
 
 
 def level_of(group: Group) -> int:
@@ -976,7 +1042,7 @@ def compaction_point(window: int, project: str, model: str) -> int:
             break
         try:
             settings = json.loads(read(path))
-        except OSError, ValueError:
+        except (OSError, ValueError):
             continue
         if isinstance(settings, dict):
             own = ((settings.get("modelSettings") or {}).get(model) or {}).get("autoCompactWindow")
@@ -995,57 +1061,167 @@ def ci_progress(main: str) -> int | None:
     """Percentage of the steps done by the `ion repo ci` running in the repo (the slowest when
     several do), None if none runs."""
     cache = os.path.expanduser("~/.cache/ion-repo/ci")
+    # the whole name: `annski-*` would also take the runs of `annski-assets`
+    wanted = re.compile(re.escape(os.path.basename(main)) + r"-[0-9a-f]{12}\.progress")
     percents = []
-    for path in glob.glob(os.path.join(glob.escape(cache), f"{os.path.basename(main)}-*.progress")):
+    try:
+        names = os.listdir(cache)
+    except OSError:
+        return None
+    for name in filter(wanted.fullmatch, names):
         try:
-            with open(path) as file:
-                data = json.load(file)
+            data = json.loads(read(os.path.join(cache, name)))
             os.kill(int(data["pid"]), 0)
             percents.append(min(100, 100 * int(data["done"]) // max(1, int(data["total"]))))
-        except OSError, ValueError, KeyError, TypeError:
+        except (OSError, ValueError, KeyError, TypeError):
             continue
     return min(percents, default=None)
 
 
-def opt(main: str, key: str) -> str:
-    """A repo setting, set by `git config statusline.<key> …` (`ci false`, `prod-url …`)."""
-    return sh("git", "-C", main, "config", "--get", f"statusline.{key}")
+def repo_options(main: str, common_dir: str, key: str) -> dict[str, str]:
+    """The repo settings, set by `git config statusline.<key> …` (`ci false`, `prod-url …`): kept
+    until a git config file moves."""
+
+    def ask() -> dict[str, str] | None:
+        out = run("git", "-C", main, "config", "--get-regexp", r"^statusline\.")
+        if out is None:  # no such key (exit 1) as well as a failure: nothing set
+            return {}
+        pairs = (line.partition(" ") for line in out.splitlines())
+        return {name.removeprefix("statusline."): value for name, _, value in pairs}
+
+    files = (
+        os.path.join(common_dir, "config"),
+        os.path.expanduser("~/.gitconfig"),
+        os.path.expanduser("~/.config/git/config"),
+    )
+    return memo(f"{key}-options", [file_stamp(f) for f in files], ask) or {}
 
 
-def tracked_secrets(top: str) -> list[str]:
+def repo_refs(cwd: str) -> dict[str, tuple[str, str]]:
+    """Branches, remote branches and CI notes, in one call: name, (commit, symbolic target)."""
+    out = sh(
+        "git",
+        "-C",
+        cwd,
+        "for-each-ref",
+        "--format=%(refname) %(objectname) %(symref)",
+        "refs/heads",
+        "refs/remotes/origin",
+        "refs/notes/ci",
+    )
+    fields = (f"{line}  ".split(" ") for line in out.splitlines())
+    return {name: (sha, target) for name, sha, target, *_ in fields}
+
+
+def file_stamp(path: str) -> list[int]:
+    try:
+        found = os.stat(path)
+    except OSError:
+        return []
+    return [found.st_mtime_ns, found.st_size, found.st_ino]
+
+
+def stash_count(common_dir: str) -> int:
+    """One line of the stash's reflog per stash."""
+    try:
+        return len(read(os.path.join(common_dir, "logs", "refs", "stash")).splitlines())
+    except (OSError, UnicodeDecodeError):
+        return 0
+
+
+def is_claude(pid: str) -> bool:
+    with contextlib.suppress(OSError, UnicodeDecodeError):
+        return read(f"/proc/{pid}/comm").strip() == "claude"
+    return False
+
+
+def claude_pids(ttl: float = 30) -> list[str]:
+    """What `pgrep -x claude` finds, without launching it: the scan of /proc is kept `ttl`
+    seconds, shared by the sessions (a process that has gone is dropped at each run; one that
+    has started shows within `ttl`)."""
+    path = os.path.join(CACHE, "claude-pids")
+    with contextlib.suppress(OSError, UnicodeDecodeError):
+        if time.time() - os.path.getmtime(path) < ttl:
+            return [pid for pid in read(path).split() if is_claude(pid)]
+    pids = []
+    with contextlib.suppress(OSError):
+        pids = [entry for entry in os.listdir("/proc") if entry.isdigit() and is_claude(entry)]
+    with contextlib.suppress(OSError):
+        os.makedirs(CACHE, exist_ok=True)
+        tmp = f"{path}.{os.getpid()}"
+        with open(tmp, "w", encoding="utf-8") as file:
+            file.write(" ".join(pids))
+        os.replace(tmp, path)
+    return pids
+
+
+def tracked_secrets(top: str) -> list[str] | None:
     """Secrets tracked by git: .env (except examples, even rendered by a template:
-    `.example.jinja`), tokens, private keys."""
+    `.example.jinja`), tokens, private keys. None when git does not answer."""
+    files = run("git", "-C", top, "ls-files")
+    if files is None:
+        return None
+    # one pass over the names: those that could be a secret, then the exact rules
+    maybe = re.compile(r"^.*(?:\.env|/token$|\.pem$|\.key$|\.p12$|id_rsa$|id_ed25519$).*$", re.M)
+    dotenv = re.compile(r"(^|/)\.env(\.[^/]+)*$")
+    example = re.compile(r"\.(example|sample|template|dist)(\.|$)")
+    token = re.compile(r"(^|/)\.[\w-]+/token$|\.(pem|key|p12)$|(^|/)id_(rsa|ed25519)$")
     return [
         f
-        for f in sh("git", "-C", top, "ls-files").splitlines()
-        if (
-            re.search(r"(^|/)\.env(\.[^/]+)*$", f)
-            and not re.search(r"\.(example|sample|template|dist)(\.|$)", f)
-        )
-        or re.search(r"(^|/)\.[\w-]+/token$|\.(pem|key|p12)$|(^|/)id_(rsa|ed25519)$", f)
+        for f in maybe.findall(files)
+        if (dotenv.search(f) and not example.search(f)) or token.search(f)
     ]
 
 
-def unmerged_branches(cwd: str, integ: str) -> int:
+def unmerged_branches(cwd: str, integ: str) -> int | None:
     """Local branches not yet in origin/<integration>, the integration branch itself excluded
     (a `develop` ahead of origin is not a branch to merge)."""
-    names = sh(
+    names = run(
         "git", "-C", cwd, "branch", "--no-merged", f"origin/{integ}", "--format=%(refname:short)"
-    ).splitlines()
-    return sum(1 for n in names if n and n != integ)
+    )
+    if names is None:
+        return None
+    return sum(1 for n in names.splitlines() if n and n != integ)
+
+
+def ticket_files_lines(folder: str) -> list[str]:
+    """The heading and fields of each ticket of the backlog folder (one file per ticket), its
+    priority written back as the section it once lived in, for the reader of `backlog.md`.
+    Kept until a ticket file is added, removed or written: one `stat` each, not one read."""
+    names = (
+        sorted(n for n in os.listdir(folder) if n.endswith(".md")) if os.path.isdir(folder) else []
+    )
+    stamps = [[name, *file_stamp(os.path.join(folder, name))[:2]] for name in names]
+
+    def read_all() -> list[str]:
+        lines: list[str] = []
+        for name in names:
+            head = read(os.path.join(folder, name)).split("\n\n", 1)[0].splitlines()
+            priority = next((line for line in head if line.startswith("- **Priority**:")), "")
+            lines.append("## 🔴" if "🔴" in priority else "## open")
+            lines += [("##" + line) if line.startswith("# ") else line for line in head]
+        return lines
+
+    if len(names) < 10:  # a handful of files is read faster than a cache
+        return read_all()
+    key = hashlib.sha1(folder.encode()).hexdigest()[:12]
+    return memo(f"{key}-tickets", stamps, read_all)
 
 
 def backlog_items(top: str) -> Group:
-    """Tickets of docs/backlog/backlog.md (`### <repo>#T-NN ·`, or `### T-NN ·` not yet converted),
-    or else of the former
-    docs/a-faire/a-faire.md (`### AF-NN ·`, French fields): those before the "Done" ("Fait")
-    section, critical ones included (🔴 section); or else the former `N. **Title**` format;
+    """Tickets of docs/backlog/tickets/ (one file each), or of the former single
+    docs/backlog/backlog.md (`### <repo>#T-NN ·`, or `### T-NN ·` not yet converted), or else of
+    the former docs/a-faire/a-faire.md (`### AF-NN ·`, French fields): those before the "Done"
+    ("Fait") section, critical ones included (🔴 section); or else the former `N. **Title**` format;
     then the boxes of urgent.md, what only the user can do."""
     tasks: Group = []
     folder = "docs/backlog" if os.path.isdir(os.path.join(top, "docs/backlog")) else "docs/a-faire"
     tracker = "backlog.md" if folder == "docs/backlog" else "a-faire.md"
     try:
-        lines = read(os.path.join(top, folder, tracker)).splitlines()
+        if folder == "docs/backlog" and not os.path.isfile(os.path.join(top, folder, tracker)):
+            lines = ticket_files_lines(os.path.join(top, folder, "tickets"))
+        else:
+            lines = read(os.path.join(top, folder, tracker)).splitlines()
         entries, critical, section, states = 0, 0, "", {}
         for line in lines:
             if line.startswith("## "):
@@ -1088,27 +1264,60 @@ def backlog_items(top: str) -> Group:
     return tasks
 
 
-def collect_repo(status: Status, cwd: str, top: str) -> str:
-    main = (
-        sh("git", "-C", cwd, "worktree", "list", "--porcelain")
-        .split("\n", 1)[0]
-        .removeprefix("worktree ")
-    )
+def git_dirs(cwd: str) -> tuple[str, str, str]:
+    """The top of the work tree, the git dir of this tree and the common one (the same, unless
+    in a linked worktree), in one call; empty outside a repo."""
+    out = sh(
+        "git",
+        "-C",
+        cwd,
+        "rev-parse",
+        "--path-format=absolute",
+        "--show-toplevel",
+        "--absolute-git-dir",
+        "--git-common-dir",
+    ).split("\n")
+    top, gitdir, common = out if len(out) == 3 else ("", "", "")
+    return top, gitdir, common
+
+
+def worktree_paths(cwd: str, common_dir: str, tree_key: str) -> list[str]:
+    """The paths of the worktrees, the main one first: kept until the folder of the linked ones
+    (`<common git dir>/worktrees`) gains or loses one."""
+
+    def ask() -> list[str] | None:
+        out = run("git", "-C", cwd, "worktree", "list", "--porcelain")
+        if out is None:
+            return None
+        return [x.removeprefix("worktree ") for x in out.splitlines() if x.startswith("worktree ")]
+
+    stamp = [common_dir, file_stamp(os.path.join(common_dir, "worktrees"))]
+    return memo(f"{tree_key}-worktrees", stamp, ask) or []
+
+
+def collect_repo(status: Status, cwd: str, top: str, gitdir: str = "", common_dir: str = "") -> str:
+    if not gitdir:
+        _, gitdir, common_dir = git_dirs(cwd)
+    tree_key = hashlib.sha1(top.encode()).hexdigest()[:12]  # what depends on the worktree's HEAD
+    worktrees = worktree_paths(cwd, common_dir, tree_key)
+    main = worktrees[0] if worktrees else ""
     key = hashlib.sha1(main.encode()).hexdigest()[:12]
     name = os.path.basename(main).lstrip(".")
+    refs = repo_refs(cwd)
     integ = (
         "develop"
-        if sh("git", "-C", cwd, "rev-parse", "-q", "--verify", "origin/develop")
-        else sh(
-            "git", "-C", cwd, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"
-        ).removeprefix("origin/")
+        if "refs/remotes/origin/develop" in refs
+        else refs.get("refs/remotes/origin/HEAD", ("", ""))[1].removeprefix("refs/remotes/origin/")
         or "main"
     )
+    integ_sha = refs.get(f"refs/remotes/origin/{integ}", ("", ""))[0]
+    options = repo_options(main, common_dir, key)
 
     # repo: name, worktree, branch, files, ahead/behind, operation in progress, stashes
     st = sh("git", "-C", cwd, "status", "--porcelain=v2", "--branch").splitlines()
     branch = next((line.split()[2] for line in st if line.startswith("# branch.head ")), "")
     branch = "" if branch == "(detached)" else branch
+    head_sha = next((line.split()[2] for line in st if line.startswith("# branch.oid ")), "")
     files = [line for line in st if not line.startswith("#")]
     add = sum(1 for line in files if line[:1] in "12" and line[2:3] != ".")
     mod = sum(1 for line in files if line[:1] in "12u" and line[3:4] != ".")
@@ -1123,7 +1332,6 @@ def collect_repo(status: Status, cwd: str, top: str) -> str:
     changes = [Item(f"{s}{n}", 1) for s, n in (("+", add), ("~", mod), ("?", unt)) if n]
     if changes:
         status.repo.append(changes)
-    gitdir = sh("git", "-C", cwd, "rev-parse", "--absolute-git-dir")
     for marker, label in (
         ("rebase-merge", "REBASE"),
         ("rebase-apply", "REBASE"),
@@ -1136,8 +1344,15 @@ def collect_repo(status: Status, cwd: str, top: str) -> str:
             status.repo.append([Item(label, 3)])
             break
     sync = []
-    ab = sh(
-        "git", "-C", cwd, "rev-list", "--left-right", "--count", f"HEAD...origin/{integ}"
+    ab = (
+        memo(
+            f"{tree_key}-ahead",
+            [head_sha, integ, integ_sha],
+            lambda: run(
+                "git", "-C", cwd, "rev-list", "--left-right", "--count", f"HEAD...origin/{integ}"
+            ),
+        )
+        or ""
     ).split()
     if len(ab) == 2 and ab != ["0", "0"]:
         sync.append(Item(f"↑{ab[0]}↓{ab[1]}", 1 if branch == integ and ab[0] != "0" else 0))
@@ -1154,24 +1369,36 @@ def collect_repo(status: Status, cwd: str, top: str) -> str:
     if sync:
         status.repo.append(sync)
     trees = []
-    wt = sh("git", "-C", cwd, "worktree", "list").count("\n")
-    if wt:
+    wt = len(worktrees) - 1
+    if wt > 0:
         trees.append(Item(f"wt{TIMES}{wt}"))
-    unmerged = unmerged_branches(cwd, integ)
+    unmerged = memo(
+        f"{key}-unmerged",
+        [integ, sorted(refs.items())],
+        lambda: unmerged_branches(cwd, integ),
+    )
     if unmerged:
         trees.append(Item(f"br{TIMES}{unmerged}"))
-    stash = len(sh("git", "-C", cwd, "stash", "list").splitlines())
+    stash = stash_count(common_dir)
     if stash:
         trees.append(Item(f"stash{TIMES}{stash}"))
     if trees:
         status.repo.append(trees)
-    status.commit = sh("git", "-C", cwd, "log", "-1", "--no-merges", "--format=%s")
+    status.commit = (
+        memo(
+            f"{tree_key}-commit",
+            head_sha,
+            lambda: run("git", "-C", cwd, "log", "-1", "--no-merges", "--format=%s"),
+        )
+        or ""
+    )
 
     tasks = backlog_items(top)
     if tasks:
         status.tasks.append(tasks)
 
-    secrets = tracked_secrets(top)
+    index = file_stamp(os.path.join(gitdir, "index"))
+    secrets = memo(f"{tree_key}-secrets", index, lambda: tracked_secrets(top))
     if secrets:
         more = f" +{len(secrets) - 1}" if len(secrets) > 1 else ""
         status.env.append(
@@ -1184,15 +1411,13 @@ def collect_repo(status: Status, cwd: str, top: str) -> str:
     def deployed(name: str, sha: str, paths: Iterable[str]) -> Item:
         late = ""
         if sha:
-            late = sh(
-                "git",
-                "-C",
-                main,
-                "rev-list",
-                "--count",
-                f"{sha}..origin/{integ}",
-                "--",
-                *[p for p in paths if os.path.exists(os.path.join(main, p))],
+            there = [p for p in paths if os.path.exists(os.path.join(main, p))]
+            late = memo(
+                f"{key}-late-{name}",
+                [sha, integ_sha, there],
+                lambda: run(
+                    "git", "-C", main, "rev-list", "--count", f"{sha}..origin/{integ}", "--", *there
+                ),
             )
         if not late:
             return Item(f"{name} ?", 1)
@@ -1207,7 +1432,7 @@ def collect_repo(status: Status, cwd: str, top: str) -> str:
         )
 
     prod: Group = []
-    prod_url = opt(main, "prod-url")
+    prod_url = options.get("prod-url", "")
     if prod_url:
         try:
             health = json.loads(
@@ -1254,7 +1479,7 @@ def collect_repo(status: Status, cwd: str, top: str) -> str:
         prod.append(deployed(front, front_sha, ("frontend",)))
         if paused == "True":
             prod.append(Item("paused", 2))
-    except OSError, ValueError, KeyError:
+    except (OSError, ValueError, KeyError):
         pass
     if prod:
         status.env.append([Item("prod"), *prod])
@@ -1265,11 +1490,17 @@ def collect_repo(status: Status, cwd: str, top: str) -> str:
     # steps done over all, from the file it rewrites after each step.
     if (progress := ci_progress(main)) is not None:
         status.env.append([Item(f"CI {progress}%")])
-    elif opt(main, "ci") == "locale":
-        sha = sh("git", "-C", main, "rev-parse", "-q", "--verify", f"origin/{integ}")
-        note = (
-            sh("git", "-C", main, "notes", "--ref=ci", "show", sha).split("\n", 1)[0] if sha else ""
-        )
+    elif options.get("ci") == "locale":
+        sha = integ_sha
+        notes_sha = refs.get("refs/notes/ci", ("", ""))[0]
+        note = ""
+        if sha and notes_sha:
+            shown = memo(
+                f"{key}-note",
+                [sha, notes_sha],
+                lambda: run("git", "-C", main, "notes", "--ref=ci", "show", sha) or "",
+            )
+            note = (shown or "").split("\n", 1)[0]
         running = sha and os.path.isdir(
             os.path.expanduser(f"~/.cache/ion-repo/ci/{os.path.basename(main)}-{sha[:12]}")
         )
@@ -1287,7 +1518,7 @@ def collect_repo(status: Status, cwd: str, top: str) -> str:
                     }.get(note, Item("CI rerun needed", 1, "CI rerun"))
                 ]
             )
-    elif os.path.isdir(os.path.join(main, ".github", "workflows")) and opt(main, "ci") != "false":
+    elif os.path.isdir(os.path.join(main, ".github", "workflows")) and options.get("ci") != "false":
         ci = cached(
             f"{key}-ci",
             60,
@@ -1345,7 +1576,7 @@ def collect_repo(status: Status, cwd: str, top: str) -> str:
 
     # dev servers: listening ports opened by a process started from this repo
     ports = set()
-    for line in sh("ss", "-ltnpH").splitlines():
+    for line in cached("ss", 30, "ss -ltnpH", main).splitlines():
         m = re.search(r":(\d+)\s.*pid=(\d+)", line)
         if not m:
             continue
@@ -1413,7 +1644,7 @@ def sweep_hint() -> str:
             cached("sweep", 30, f"{shlex.quote(sweep)} --json", os.path.expanduser("~")) or "null"
         )
         candidates = report["candidates"]
-    except ValueError, TypeError, KeyError:
+    except (ValueError, TypeError, KeyError):
         return " → sweep"  # no verdict yet: the first run is in the background
     certain = [c for c in candidates if c.get("is_certain")]
     if certain:
@@ -1495,7 +1726,7 @@ def collect_session(status: Status, d: dict, main: str) -> None:
             machine.append(Item(text, 3, f"RAM {ram:.0f}%"))
         else:
             machine.append(Item(f"RAM {ram:.0f}%", 1 if ram >= 75 else 0))
-    except OSError, KeyError, ValueError, ZeroDivisionError:
+    except (OSError, KeyError, ValueError, ZeroDivisionError):
         pass
     cores = os.cpu_count() or 0
     if cores:
@@ -1508,7 +1739,7 @@ def collect_session(status: Status, d: dict, main: str) -> None:
     # other Claude sessions (rule: one at a time per project): in a repo, those running in this
     # repo or its worktrees; elsewhere, all of them; and the suspended sessions
     active, stopped = 0, 0
-    for pid in sh("pgrep", "-x", "claude").split():
+    for pid in claude_pids():
         try:
             here = os.readlink(f"/proc/{pid}/cwd")
             state_letter = read(f"/proc/{pid}/stat").rsplit(")", 1)[1].split()[0]
@@ -1692,7 +1923,7 @@ def terminal_columns() -> int:
                     size = fcntl.ioctl(tty, termios.TIOCGWINSZ, b"\0" * 8)
                     return int(struct.unpack("hhhh", size)[1])
             pid = int(read(f"/proc/{pid}/stat").rsplit(")", 1)[1].split()[1])
-        except OSError, ValueError, IndexError:
+        except (OSError, ValueError, IndexError):
             return 0
     return 0
 
@@ -1805,8 +2036,8 @@ def render_session(d: dict, style: str, columns: int) -> list[str]:
         cwd = sh("wslpath", "-u", cwd) or cwd
 
     status = Status()
-    top = sh("git", "-C", cwd, "rev-parse", "--show-toplevel")
-    main_tree = collect_repo(status, cwd, top) if top else ""
+    top, gitdir, common_dir = git_dirs(cwd)
+    main_tree = collect_repo(status, cwd, top, gitdir, common_dir) if top else ""
     if not top:
         collect_overview(status, cwd)
     collect_session(status, d, main_tree)

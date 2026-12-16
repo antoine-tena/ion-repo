@@ -8,6 +8,7 @@ window) keeps its launcher's PID file, and the next run removes it.
 """
 
 import os
+import shlex
 import shutil
 import subprocess
 import time
@@ -15,6 +16,7 @@ from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
+from ion_repo.ci import cache
 from ion_repo.ci.execution import Workspace, base_env, run_lanes, run_step, say
 from ion_repo.ci.jobs import Plan, Step, plan_job
 from ion_repo.ci.progress import Progress
@@ -27,9 +29,9 @@ from ion_repo.ci.verdict import (
     read_verdict,
     record_verdict,
 )
-from ion_repo.ci.workflow import load_jobs
+from ion_repo.ci.workflow import INFORMATIVE_WORKFLOWS, Job, load_jobs
+from ion_repo.dev.processes import pnpm_install_command
 from ion_repo.shell import KilnError, capture, require_tools
-from ion_repo.stack import PNPM_LENIENT_BUILDS
 
 CACHE_DIR = Path.home() / ".cache" / "ion-repo" / "ci"
 LEGACY_CACHE_DIR = Path.home() / ".cache" / "kiln" / "ci"  # before ion-repo 0.4.15
@@ -38,7 +40,12 @@ PREPARATION = "setup"
 
 
 def run_local_ci(
-    root: Path, revision: str, skipped_jobs: frozenset[str], should_push: bool, should_keep: bool
+    root: Path,
+    revision: str,
+    skipped_jobs: frozenset[str],
+    should_push: bool,
+    should_keep: bool,
+    is_cold: bool = False,
 ) -> Verdict:
     require_tools("git", "uv", "podman")
     if orphan_count := remove_orphan_containers():
@@ -47,30 +54,45 @@ def run_local_ci(
         say(f"{orphan_count} worktrees of an interrupted ion repo ci removed")
     sha = capture(["git", "rev-parse", "--verify", f"{revision}^{{commit}}"], root)
     started_at, started = datetime.now().astimezone(), time.monotonic()
-    workspace = _create_workspace(root, sha)
+    workspace = _create_workspace(root, sha, is_cold)
     try:
         jobs = load_jobs(workspace.root)
         replayed = [job for job in jobs if job.is_replayable and job.name not in skipped_jobs]
         plans = [plan_job(job) for job in replayed]
         skipped = [(job.name, job.reason) for job in jobs if not job.is_replayable]
+        gaps = _own_gaps(jobs, skipped_jobs)
         skipped += [(name, "left out by --skip") for name in sorted(skipped_jobs)]
         say(
             f"ion repo ci {sha[:SHORT_SHA]}: {len(plans)} jobs replayed, {len(skipped)} not "
             f"replayed"
         )
-        preparation = _preparation_steps(plans)
+        preparation = _preparation_steps(workspace.root, plans)
         total = len(preparation) + sum(len(plan.steps) for plan in plans)
         workspace = replace(workspace, progress=Progress(progress_file(root, sha), sha, total))
-        outcomes = _prepare(preparation, workspace) or run_lanes(plans, workspace)
+        outcomes = _prepare(plans, preparation, workspace) or run_lanes(plans, workspace)
     finally:
         if workspace.progress:
             workspace.progress.close()
         _owner_file(workspace.root).unlink(missing_ok=True)
         if not should_keep:
             _remove_workspace(root, workspace.root)
-    verdict = Verdict(sha, tuple(outcomes), tuple(skipped), started_at, time.monotonic() - started)
+    elapsed = time.monotonic() - started
+    verdict = Verdict(sha, tuple(outcomes), tuple(skipped), started_at, elapsed, gaps)
     record_verdict(root, verdict, should_push)
     return verdict
+
+
+def _own_gaps(jobs: list[Job], skipped_jobs: frozenset[str]) -> tuple[str, ...]:
+    """Checks of ion-repo's own workflows left unplayed: only a third-party workflow, or one
+    that can never fail, may stay so."""
+    return tuple(
+        job.name
+        for job in jobs
+        if job.kind
+        and job.kind not in INFORMATIVE_WORKFLOWS
+        and not job.is_replayable
+        and job.name not in skipped_jobs
+    )
 
 
 def show_verdict(root: Path, revision: str) -> bool:
@@ -84,7 +106,7 @@ def show_verdict(root: Path, revision: str) -> bool:
     return note.startswith((SUCCESS_LINE, LEGACY_SUCCESS_LINE))
 
 
-def _create_workspace(root: Path, sha: str) -> Workspace:
+def _create_workspace(root: Path, sha: str, is_cold: bool = False) -> Workspace:
     name = f"{_repo_name(root)}-{sha[:SHORT_SHA]}"
     worktree, log_dir = CACHE_DIR / name, CACHE_DIR / "logs" / name
     _remove_workspace(root, worktree)
@@ -92,7 +114,8 @@ def _create_workspace(root: Path, sha: str) -> Workspace:
     log_dir.mkdir(parents=True)
     capture(["git", "worktree", "add", "--detach", str(worktree), sha], root)
     _owner_file(worktree).write_text(str(os.getpid()))
-    return Workspace(worktree, log_dir, f"ion-repo-ci-{name}")
+    store = None if is_cold else CACHE_DIR / "cache" / _repo_name(root)
+    return Workspace(worktree, log_dir, f"ion-repo-ci-{name}", store)
 
 
 def _repo_name(root: Path) -> str:
@@ -125,6 +148,7 @@ def _remove_orphan_workspaces(root: Path) -> int:
     for worktree in orphans:
         _remove_workspace(root, worktree)
         _owner_file(worktree).unlink(missing_ok=True)
+        worktree.with_name(f"{worktree.name}.progress").unlink(missing_ok=True)
     return len(orphans)
 
 
@@ -140,17 +164,16 @@ def _remove_workspace(root: Path, worktree: Path) -> None:
     subprocess.run(["git", "worktree", "prune"], cwd=root, capture_output=True, check=False)
 
 
-def _preparation_steps(plans: list[Plan]) -> list[Step]:
+def _preparation_steps(workspace_root: Path, plans: list[Plan]) -> list[Step]:
     """Installs the dependencies once for all jobs."""
     python_dirs = sorted({directory for plan in plans for directory in plan.python_dirs})
     pnpm_dirs = sorted({directory for plan in plans for directory in plan.pnpm_dirs})
     steps = [Step(f"uv sync {path}", "uv sync --locked", path) for path in python_dirs]
-    install = f"pnpm install --frozen-lockfile {PNPM_LENIENT_BUILDS}"
-    steps += [Step(f"pnpm install {path}", install, path) for path in pnpm_dirs]
+    steps += [front_install_step(workspace_root, path) for path in pnpm_dirs]
     return steps
 
 
-def _prepare(steps: list[Step], workspace: Workspace) -> list[JobOutcome]:
+def _prepare(plans: list[Plan], steps: list[Step], workspace: Workspace) -> list[JobOutcome]:
     """Runs the preparation steps; a failed outcome, otherwise nothing."""
     env = base_env({})
     log_path = workspace.log_dir / f"{PREPARATION}.log"
@@ -158,7 +181,17 @@ def _prepare(steps: list[Step], workspace: Workspace) -> list[JobOutcome]:
         if not run_step(step, workspace.root, env, log_path, PREPARATION):
             return [JobOutcome(PREPARATION, is_success=False, failed_step=step.label)]
         workspace.advance()
+    if workspace.cache_dir is not None:
+        front_dirs = sorted({directory for plan in plans for directory in plan.pnpm_dirs})
+        cache.restore_node_caches(workspace.cache_dir, workspace.root, front_dirs)
     return []
+
+
+def front_install_step(root: Path, path: str) -> Step:
+    """Frozen install by the manager of the folder's lock: `npm ci` for an adopted npm repo,
+    which `pnpm install` would leave with a pnpm-lock.yaml beside its package-lock.json."""
+    argv = pnpm_install_command(root / path)
+    return Step(f"{argv[0]} install {path}", shlex.join(argv), path)
 
 
 def require_known_jobs(root: Path, names: frozenset[str]) -> None:

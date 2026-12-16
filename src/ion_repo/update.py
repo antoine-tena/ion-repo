@@ -14,12 +14,19 @@ from ion_score import ui
 from ion_score.fix import convert_in_place
 from plumbum import ProcessExecutionError
 
-from ion_repo import migrations
-from ion_repo.backlog import add_after_update_ticket, migrate_legacy_backlog, split_backlog
+from ion_repo import done_archive, migrations, release_files, session_runners
+from ion_repo.backlog import (
+    add_after_update_ticket,
+    migrate_legacy_backlog,
+    split_backlog,
+    split_into_folder,
+)
+from ion_repo.charter.seed import seed_new_ratchets
 from ion_repo.check import check_project
 from ion_repo.contract import generate_api_contract
+from ion_repo.craft_plugins import add_craft_plugins
 from ion_repo.deps import lock_dependencies, sync_dependencies, update_dependencies
-from ion_repo.frozen import frozen_files, report_frozen_drift
+from ion_repo.frozen import deleted_skips, frozen_files, report_frozen_drift, unread_samples
 from ion_repo.ion_names import convert_ion_names
 from ion_repo.moved_dirs import Renaming, move_renamed_dirs, renaming_of
 from ion_repo.pieces import apply_pieces
@@ -35,6 +42,7 @@ from ion_repo.shell import (
 )
 from ion_repo.stack import ANSWERS_FILE, kept_of, load_stack, read_answers
 from ion_repo.template import DEFAULT_TEMPLATE_SOURCE, template_revision
+from ion_repo.ticket_names import name_ticket_files
 from ion_repo.tickets import migrate as migrate_tickets
 from ion_repo.versions import (
     follows_candidates,
@@ -49,8 +57,11 @@ from ion_repo.versions import (
 
 PROTECTED_BRANCHES = ("main", "master", "develop")
 UPDATE_BRANCH = "chore/ion-repo-update"
+UPDATE_WORKTREES_DIR = ".claude/worktrees"
 # Start of a conflict left by Copier (`git merge-file`).
 CONFLICT_MARKER = "<<<<<<< before updating"
+# How Copier's `ValueError` of a refused answer starts.
+VALIDATION_ERROR_PREFIX = "Validation error"
 # A reusable workflow of ion-repo cited at a tag: `antoine-tena/ion-repo/….yml@v0.3.1` (`kiln/`
 # before the Ion family).
 # `…/charter.yml@v0.4.1`, or `…/charter.yml@<sha> # v0.4.1` once pinned: the tag is in the comment.
@@ -74,7 +85,7 @@ def update_project(
     should_check: bool = True,
 ) -> None:
     require_tools("git", "uv")
-    check_working_branch(root)
+    root = enter_update_worktree(root)
     if is_adopted(root):
         from ion_repo.adopted import update_adopted
 
@@ -107,6 +118,7 @@ def update_project(
             )
             report_changes(root)
             return
+    add_craft_plugins(root, _template_source(root), frozen_files(root))
     stack = load_stack(root)
     if should_update_deps:
         update_dependencies(root, stack, allow_major=allow_major)
@@ -168,7 +180,13 @@ def apply_template(root: Path, answers: Mapping[str, object] | None = None) -> N
                 data=migrations.answers_for_update(root, answers or {}),
                 vcs_ref=template_revision(_template_source(root)),
                 use_prereleases=follows_candidates(),
-                exclude=[*frozen_files(root), *kept_of(root)],
+                exclude=[
+                    *frozen_files(root),
+                    *kept_of(root),
+                    *deleted_skips(root, _template_source(root)),
+                    *unread_samples(root),
+                    *root_plugin_files({**previous_answers, **(answers or {})}),
+                ],
                 defaults=True,
                 skip_answered=True,
                 overwrite=True,
@@ -177,6 +195,11 @@ def apply_template(root: Path, answers: Mapping[str, object] | None = None) -> N
             )
     except UserMessageError as error:
         raise KilnError(f"template update refused: {error}") from error
+    except ValueError as error:
+        # An answer a question's validator refuses (`ion repo set` of an impossible stack).
+        if not str(error).startswith(VALIDATION_ERROR_PREFIX):
+            raise
+        raise KilnError(f"settings refused: {error}") from error
     except ProcessExecutionError as error:
         raise KilnError(git_failure(error)) from error
     # After Copier, which requires a clean tree and rewrites the answers file.
@@ -200,8 +223,28 @@ def apply_template(root: Path, answers: Mapping[str, object] | None = None) -> N
         split_backlog(root, from_disk=True)
     elif split_backlog(root):
         ui.note("Closed tickets moved from docs/backlog/backlog.md to docs/backlog/done.md.")
+    if months := done_archive.archive(root, datetime.date.today()):
+        ui.note(
+            f"docs/backlog/done.md cut by month: {', '.join(months)} moved to docs/backlog/done/."
+        )
+    if split_into_folder(root):
+        ui.note(
+            "docs/backlog/backlog.md split: a file per ticket (tickets/), per release (releases/)."
+        )
+    if named := name_ticket_files(root):
+        ui.note(f"{named} ticket files named after their title (<repo>-T-NN-<slug>.md).")
+    for moved in release_files.migrate(root) + session_runners.migrate(root):
+        ui.note(f"backlog: {moved}.")
+    if seeded := seed_new_ratchets(root):
+        ui.note(f"charter.toml: new ratchets start at the debt found ({', '.join(seeded)}).")
     # Shown first, written on a yes; kiln-bot and CI have nobody to ask and write nothing.
     migrate_tickets(root, ask=input if sys.stdin.isatty() and sys.stdout.isatty() else None)
+
+
+def root_plugin_files(answers: Mapping[str, object]) -> list[str]:
+    """What a repo that is its own plugin owns once written: its README presents the craft, and
+    the example skill is for a new repo, never added to one that moved its own to the root."""
+    return ["README.md", "skills/run/SKILL.md"] if answers.get("plugin_root") else []
 
 
 def resolve_kiln_ref_conflicts(root: Path) -> None:
@@ -333,13 +376,52 @@ def show_release_notes(root: Path, previous: str, current: str) -> None:
         lines += [f"{release.tag}  {release.date}".rstrip(), *release.lines, ""]
     ui.panel(f"What's new in ion-repo: {previous or '?'} → {current}", lines[:-1])
     if ticket := add_after_update_ticket(root, notes, today=datetime.date.today().isoformat()):
-        ui.note(f"to do right after this update: {ticket} in docs/backlog/backlog.md")
+        ui.note(f"to do right after this update: {ticket} in docs/backlog/tickets/")
 
 
 def check_working_branch(root: Path, work_branch: str = UPDATE_BRANCH) -> None:
     require_under_kiln(root)
     require_clean_tree(root)
     leave_protected_branch(root, work_branch)
+
+
+def enter_update_worktree(root: Path) -> Path:
+    """The folder the update works in: `root` itself, or on a protected branch a worktree
+    `.claude/worktrees/ion-repo-update` on the work branch, so the main tree keeps its branch
+    ([NO-COMMIT-ON-MAIN])."""
+    require_under_kiln(root)
+    require_clean_tree(root)
+    current = capture(["git", "branch", "--show-current"], root)
+    if current not in protected_branches(root):
+        return root
+    branch = UPDATE_BRANCH
+    if _branch_exists(root, branch):
+        branch = f"{UPDATE_BRANCH}-{datetime.date.today().isoformat()}"
+    worktree = root / UPDATE_WORKTREES_DIR / branch.rsplit("/", 1)[-1]
+    if _branch_exists(root, branch) or worktree.exists():
+        raise KilnError(
+            f"on {current}: {UPDATE_BRANCH} and {branch} or {worktree} exist, merge or delete them"
+        )
+    ignored = subprocess.run(
+        ["git", "check-ignore", "-q", f"{UPDATE_WORKTREES_DIR}/x"], cwd=root, check=False
+    )
+    if ignored.returncode != 0:
+        with (root / ".git" / "info" / "exclude").open("a") as exclude:
+            exclude.write(f"\n{UPDATE_WORKTREES_DIR}/\n")
+    run(["git", "worktree", "add", "-q", "--no-track", str(worktree), "-b", branch], root)
+    ui.note(
+        f"on {current}: the update runs in {worktree} (branch {branch}), the main tree is "
+        f"untouched; to merge into {current} once reviewed"
+    )
+    return worktree
+
+
+def protected_branches(root: Path) -> set[str]:
+    """The fixed ones, plus the project's (`ion repo set protected_branches=…`)."""
+    declared = (
+        read_answers(root).get("protected_branches") if (root / ANSWERS_FILE).exists() else None
+    )
+    return set(PROTECTED_BRANCHES) | {str(branch) for branch in declared or []}
 
 
 def require_under_kiln(root: Path) -> None:
@@ -351,10 +433,11 @@ def require_under_kiln(root: Path) -> None:
 
 
 def leave_protected_branch(root: Path, work_branch: str) -> None:
-    """On `main`, `master` or `develop`, the work branch is opened in place (clean tree checked
-    first): ion-repo never writes on an integration branch, and the user has nothing to type."""
+    """On `main`, `master`, `develop` or a branch of `protected_branches`, the work branch is
+    opened in place (clean tree checked first): ion-repo never writes on an integration branch,
+    and the user has nothing to type."""
     current = capture(["git", "branch", "--show-current"], root)
-    if current not in PROTECTED_BRANCHES:
+    if current not in protected_branches(root):
         return
     branch = work_branch
     if _branch_exists(root, branch):

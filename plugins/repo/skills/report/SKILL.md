@@ -86,9 +86,9 @@ An improvement rather than a defect takes the sections of the idea form (`idea.y
 `### What problem would this solve?`, then `### What do you have in mind?`. Last line of the
 body: `<sub>Drafted with Claude Code (/repo:report).</sub>`.
 
-Pull request: the sections of `.github/pull_request_template.md` (What, Why, How to test,
-Checklist), `Closes #<n>` when an issue exists, the output of the checks, and the same last
-line.
+Pull request: the sections of `.github/pull_request_template.md` (Summary, How to review, How
+to test, Impact, Checks), shaped like `${CLAUDE_PLUGIN_ROOT}/skills/upstream-pr/references/example.md`,
+`Closes #<n>` when an issue exists, the output of the checks, and the same last line.
 
 ## 6. Ask, then post
 

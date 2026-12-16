@@ -31,15 +31,36 @@ default, the user's language when the output is for people who read it, e.g. a F
    - Long material (a log, a document, data) goes in XML tags (`<log>…</log>`), before the
      question about it. No shouting (CAPITALS, "CRITICAL"), no padding, no role play unless it
      sets real expertise; as short as the task allows, as long as it needs.
-4. **Give it** ready to use, then one or two lines: the choices made (reader, language, what was
-   left out). For a Claude Code session, the whole command in a single `bash` block, the prompt in
-   a quoted heredoc so nothing in it needs escaping; the user pastes it and the session opens in
-   the right folder:
-   ```bash
-   cd ~/code/<path>/<repo> && claude "$(cat <<'EOF'
-   <the prompt>
-   EOF
-   )"
-   ```
+4. **Sessions on backlog tickets** skip steps 2 and 3: the ticket is the brief. Run
+   `ion repo session <repo>#T-NN [<repo>#T-NN…]` in the tickets' repo and give the line it prints,
+   in a single `bash` block. It opens in the repo's main tree, names the session after the
+   tickets, takes the effort and branch from the ticket's `**Session**` field (else `low` for XS
+   or S, `medium` for M or L), and sends the session through `/repo:worktree`,
+   `/repo:backlog start`, a failing test for a bug, and `/repo:merge`. A ticket that lacks the
+   brief gets it written in the backlog first, never in the prompt.
+   - **Effort**: `low` by default, `medium` for a large or loosely bounded ticket; `high` only for
+     money, concurrency or production data, said in one line above the command (`--effort`
+     overrides, the ticket's field keeps the choice).
+   - **Several sessions at once**: group the tickets so that no two sessions edit the same files;
+     a ticket that needs another's merge waits for the next wave, said in one line. Each line
+     gets `--note "Leave <files> alone (<repo>#T-NN, another session)."`: what only holds now
+     goes in a note, never in the ticket.
+   - Above each line, one line: its tickets, its effort and why.
+5. **Give it** ready to use, then one or two lines: the choices made (reader, language, what was
+   left out). For any other Claude Code session:
+   - Write the prompt with the Write tool to `/tmp/<repo>-<subject>-prompt.md`, overwritten at each
+     new version: a multi-line command pasted from the terminal comes back indented, and a heredoc
+     then never closes.
+   - Show the prompt in a code block, so the user can read it, then the one line to paste in a
+     single `bash` block, which opens the session in the right folder:
+     ```bash
+     cd ~/code/<path>/<repo> && claude --model sonnet --effort low --name "<subject>" "$(cat /tmp/<repo>-<subject>-prompt.md)"
+     ```
+   - `--model sonnet` unless the work needs `opus` (never an ID pinned in the text), an effort
+     chosen as above (`low` by default) and a `--name` that says the subject, written out. When the work needs a branch, the prompt's
+     first step is `/repo:worktree <type>/<subject>`, the branch named by [BRANCHES]. Every other
+     command that opens a session for the user (the debrief's Blocked part) is written the same
+     way.
+
    Otherwise the prompt alone in a single code block, and where it goes (the `Agent` tool, a
    system prompt, another model). Don't run it unless the user asks.

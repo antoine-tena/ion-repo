@@ -1,3 +1,4 @@
+import ast
 import json
 import re
 from pathlib import Path
@@ -38,6 +39,8 @@ def test_every_cited_skill_exists() -> None:
         for path in citing_files()
         for match in cited.finditer(path.read_text(errors="ignore"))
         if not (ROOT / "plugins" / match[1] / "skills" / match[2] / "SKILL.md").is_file()
+        # An output style is named the same way (`repo:debrief`).
+        and not (ROOT / "plugins" / match[1] / "output-styles" / f"{match[2]}.md").is_file()
     }
     assert sorted(missing) == []
 
@@ -102,6 +105,13 @@ def test_the_debrief_plugin_carries_the_repo_plugins_style() -> None:
     ).read_text()
 
 
+def test_plugin_scripts_parse_on_python_3_11() -> None:
+    # Hooks and the status line run under the `python3` the PATH holds, often older than 3.14
+    # (a pyenv pin, a venv, macOS): issue #90.
+    for script in (ROOT / "plugins").rglob("*.py"):
+        ast.parse(script.read_text(), str(script), feature_version=(3, 11))
+
+
 def test_hooks_point_at_existing_files() -> None:
     for hooks in (ROOT / "plugins").glob("*/hooks/hooks.json"):
         for path in re.findall(r"\$\{CLAUDE_PLUGIN_ROOT\}/([^\"\\]+)", hooks.read_text()):
@@ -115,3 +125,11 @@ def test_kiln_at_kiln_stays_installable() -> None:
     entry = next(plugin for plugin in MARKETPLACE["plugins"] if plugin["name"] == "kiln")
     assert entry["source"] == "./plugins/repo"
     assert "kiln" not in MARKETPLACE["renames"]
+
+
+def test_playwright_mcp_lives_in_its_own_plugin() -> None:
+    entry = next(plugin for plugin in MARKETPLACE["plugins"] if plugin["name"] == "playwright")
+    folder = ROOT / entry["source"]
+    assert (folder / ".mcp.json").is_file()
+    assert (folder / "scripts/playwright-mcp.sh").is_file()
+    assert not (ROOT / "plugins/nuxt/.mcp.json").exists()

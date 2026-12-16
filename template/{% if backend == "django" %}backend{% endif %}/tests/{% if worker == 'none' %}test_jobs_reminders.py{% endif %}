@@ -1,0 +1,81 @@
+from collections.abc import Iterable, Iterator
+from datetime import date
+
+import pytest
+
+from jobs import reminders
+from jobs.models import OutboxEvent
+from jobs.reminders import Reminder, reminder_key, reminder_source, send_day_before_reminders
+from tests.test_jobs_outbox import record  # noqa: F401 (registers the `test.record` handler)
+
+pytestmark = pytest.mark.django_db
+
+SATURDAY = date(2027, 3, 27)
+SUNDAY = date(2027, 3, 28)  # the day the clocks change in Europe/Paris: still one calendar day
+SEEN: list[date] = []
+
+
+@pytest.fixture(autouse=True)
+def _sources(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    SEEN.clear()
+    monkeypatch.setattr(reminders, "_SOURCES", {})
+    yield
+
+
+def _bookings(day: date) -> Iterable[Reminder]:
+    SEEN.append(day)
+    yield Reminder(ref="12", event_type="test.record", payload={"booking": 12})
+    yield Reminder(ref="13", event_type="test.record", payload={"booking": 13})
+
+
+def test_the_source_is_asked_for_the_next_calendar_day() -> None:
+    reminder_source("bookings")(_bookings)
+
+    assert send_day_before_reminders(today=SATURDAY) == 2
+
+    assert SEEN == [SUNDAY]
+
+
+def test_each_reminder_goes_into_the_outbox_under_a_stable_key() -> None:
+    reminder_source("bookings")(_bookings)
+
+    send_day_before_reminders(today=SATURDAY)
+
+    keys = set(OutboxEvent.objects.values_list("idempotency_key", flat=True))
+    assert keys == {
+        "reminder:bookings:2027-03-28:12",
+        "reminder:bookings:2027-03-28:13",
+    }
+    assert reminder_key("bookings", SUNDAY, "12") in keys
+
+
+def test_the_job_running_twice_the_same_day_queues_nothing_more() -> None:
+    reminder_source("bookings")(_bookings)
+
+    send_day_before_reminders(today=SATURDAY)
+    send_day_before_reminders(today=SATURDAY)
+
+    assert OutboxEvent.objects.count() == 2
+
+
+def test_a_source_that_fails_halfway_queues_none_of_its_reminders() -> None:
+    @reminder_source("broken")
+    def broken(day: date) -> Iterable[Reminder]:
+        yield Reminder(ref="1", event_type="test.record")
+        raise RuntimeError("the query failed")
+
+    with pytest.raises(RuntimeError):
+        send_day_before_reminders(today=SATURDAY)
+
+    assert OutboxEvent.objects.count() == 0
+
+
+def test_no_source_means_no_reminder() -> None:
+    assert send_day_before_reminders(today=SATURDAY) == 0
+
+
+def test_a_source_name_is_taken_once() -> None:
+    reminder_source("bookings")(_bookings)
+
+    with pytest.raises(ValueError, match="already registered"):
+        reminder_source("bookings")(lambda day: [])

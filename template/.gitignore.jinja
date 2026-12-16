@@ -13,6 +13,10 @@
 .claude/worktrees/
 .claude/memory/
 .claude/sessions/
+{%- if plugin_root | default(false) %}
+# Reports of `claude plugin eval` on the plugin at the root.
+evals/results/
+{%- endif %}
 # Link to the installed ion-repo plugin, made by kiln 0.3's session hook.
 .claude/kiln
 # Serena's index (plugin serena@ion-repo), specific to each worktree.
@@ -44,6 +48,17 @@ htmlcov/
 .mypy_cache/
 .ruff_cache/
 .pytest_cache/
+{%- endif %}
+{%- if fleet %}
+
+# --- Sites: what a build writes, the Worker's configuration included ---
+node_modules/
+sites/*/dist/
+sites/*/.astro/
+.wrangler/
+.fleet/
+sites/*/wrangler.jsonc
+.eslintcache
 {%- endif %}
 {%- if backend == 'java' %}
 

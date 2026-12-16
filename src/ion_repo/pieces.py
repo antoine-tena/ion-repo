@@ -37,7 +37,7 @@ class Piece:
     tool: str  # `ion-host`: its catalogue's name too
     repo: str  # `antoine-tena/ion-host`: the catalogue on GitHub
     plugin: str  # `host`: enabled as `host@ion-host`
-    when: Mapping[str, object]  # the answers that bring it
+    when: Mapping[str, object]  # the answers that bring it; a list is any of its values
     template: str  # the tool's repo holding `copier.yml` and `piece/`; empty: skills only
 
     @property
@@ -45,8 +45,8 @@ class Piece:
         return f".copier-answers.{self.tool}.yml"
 
 
-def table(source: str) -> list[Piece]:
-    """The pieces of the template at `source`: a local template (ion-repo development, a copy)
+def template_config(source: str) -> dict:
+    """`copier.yml` of the template at `source`: a local template (ion-repo development, a copy)
     is read as it is; the published one is the tool's own release, whose `copier.yml` ships with
     it."""
     local = Path(source) / TEMPLATE_CONFIG
@@ -56,8 +56,12 @@ def table(source: str) -> list[Piece]:
         packaged = resources.files("ion_repo") / TEMPLATE_CONFIG
         in_repo = Path(__file__).resolve().parents[2] / TEMPLATE_CONFIG
         text = (packaged if packaged.is_file() else in_repo).read_text(encoding="utf-8")
-    loaded = yaml.safe_load(text) or {}
-    rows = loaded.get("pieces", {}).get("default", [])
+    return yaml.safe_load(text) or {}
+
+
+def table(source: str) -> list[Piece]:
+    """The pieces of the template at `source`."""
+    rows = template_config(source).get("pieces", {}).get("default", [])
     return [
         Piece(
             tool=row["tool"],
@@ -73,7 +77,8 @@ def table(source: str) -> list[Piece]:
 def brought(piece: Piece, answers: Mapping[str, object]) -> bool:
     """The answers bring the piece; a tool's own repo never takes its piece."""
     return answers.get("name") != piece.tool and all(
-        answers.get(key) == value for key, value in piece.when.items()
+        answers.get(key) in value if isinstance(value, list) else answers.get(key) == value
+        for key, value in piece.when.items()
     )
 
 

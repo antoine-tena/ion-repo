@@ -120,7 +120,7 @@ def machine_settings() -> dict[str, Any]:
     try:
         path = CONFIG_PATH if CONFIG_PATH.exists() else LEGACY_CONFIG_PATH
         return tomllib.loads(path.read_text(encoding="utf-8"))
-    except OSError, ValueError:
+    except (OSError, ValueError):
         return {}
 
 
@@ -214,7 +214,7 @@ def recorded_build(site_packages: Path) -> str:
             build = site_packages / package / "_build.json"
             if build.is_file():
                 return str(json.loads(build.read_text()).get("describe", ""))
-    except OSError, ValueError, AttributeError:
+    except (OSError, ValueError, AttributeError):
         return ""
     return ""
 
@@ -299,7 +299,20 @@ def is_beta_tool_outdated(install: tuple[str, str] | None) -> bool:
 
 def is_repo_late(commit: str, tag: str) -> bool:
     current, latest = release_key(commit), release_key(tag)
-    return latest is not None and (current is None or current < latest)
+    if latest is None or (current is not None and current >= latest):
+        return False
+    return not is_beta() or is_in_beta_template(tag)
+
+
+def is_in_beta_template(tag: str) -> bool:
+    """On the beta channel, `ion repo update` takes the template at the checkout's commit: a tag
+    cut on a release branch that `develop` does not contain is out of its reach, and asking
+    would come back at every session."""
+    checkout = kiln_checkout()
+    if checkout is None:
+        return True
+    contains = run("git", "-C", str(checkout), "merge-base", "--is-ancestor", tag, "HEAD")
+    return contains.returncode == 0
 
 
 def tool_update_command(install: tuple[str, str] | None, tag: str) -> str:
@@ -374,7 +387,7 @@ def red_ci(root: Path) -> str:
             "gh", "run", "list", "--branch", branch, "--limit", "20", "--json", fields, cwd=root
         )
         runs = json.loads(listed.stdout) if listed.returncode == 0 else []
-    except OSError, ValueError, subprocess.TimeoutExpired:
+    except (OSError, ValueError, subprocess.TimeoutExpired):
         return ""
     latest: dict[str, dict[str, str]] = {}
     for found in runs:
@@ -413,7 +426,7 @@ def never_started(root: Path, found: dict[str, str]) -> bool:
             "gh", "run", "view", str(found.get("databaseId", "")), "--json", "jobs", cwd=root
         )
         jobs = json.loads(viewed.stdout).get("jobs", []) if viewed.returncode == 0 else []
-    except OSError, ValueError, AttributeError, subprocess.TimeoutExpired:
+    except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired):
         return False
     return bool(jobs) and all(not job.get("steps") for job in jobs)
 
@@ -496,7 +509,7 @@ def fetch_changelog(tag: str) -> str:
     try:
         with urllib.request.urlopen(CHANGELOG_URL.format(tag=tag), timeout=TIMEOUT_SECONDS) as r:
             return str(r.read().decode("utf-8"))
-    except OSError, ValueError:
+    except (OSError, ValueError):
         return ""
 
 

@@ -18,7 +18,7 @@ from functools import partial
 from pathlib import Path
 
 from ion_repo import migrations, renames
-from ion_repo.ion_names import TEXT_SUFFIXES, UNTOUCHED
+from ion_repo.ion_names import TEXT_SUFFIXES, is_untouched
 from ion_repo.shell import capture
 
 BACKEND_DIR = "backend"
@@ -338,7 +338,7 @@ def _rewrite_project(
         path = root / name
         if (
             not name
-            or name in UNTOUCHED
+            or is_untouched(name)
             or name in spared
             or path.suffix not in TEXT_SUFFIXES
             or not path.is_file()

@@ -6,11 +6,20 @@
 # and raise, and its own rules can be added here.
 {%- set python_files = ([(bp ~ '*.py'), (bp ~ '**/*.py')] if backend in ['django', 'fastapi', 'data', 'cli'] else []) + ([(fp ~ '*.py'), (fp ~ '**/*.py')] if frontend in ['streamlit', 'dash'] else []) %}
 {%- set java_files = [(bp ~ 'src/**/*.java')] if backend == 'java' else [] %}
-{%- set front_files = {'nuxt': [(fp ~ 'app/**')], 'next': [(fp ~ 'app/**'), (fp ~ 'components/**'), (fp ~ 'lib/**')], 'astro': [(fp ~ 'src/**')], 'vite-react': [(fp ~ 'src/**')]}.get(frontend, []) %}
+{%- set front_files = {'nuxt': [(fp ~ 'app/**')], 'next': [(fp ~ 'app/**'), (fp ~ 'components/**'), (fp ~ 'lib/**')], 'astro': [(fp ~ 'src/**')], 'vite-react': [(fp ~ 'src/**')], 'tauri': [(fp ~ 'src/**')]}.get(frontend, []) %}
+{%- if fleet %}{% set front_files = ['core/**', 'sites/**'] %}{% endif %}
 
 size = "{{ size }}"
 exclude = ["/migrations/", "/notebooks/"]
+{%- if not (backend == 'none' and frontend == 'none' and claude_plugin | default(false)) %}
 unverified_rules = "scripts/ci/unverified-rules.txt"
+{%- endif %}
+
+# `CLAUDE.md` is loaded whole into every session.
+[ratchets.instructions-size]
+id = "CONTEXT-SIZE"
+files = ["CLAUDE.md", "**/CLAUDE.md"]
+budget = 0
 {%- if python_files %}
 
 [bans.logging]
@@ -40,8 +49,16 @@ branch = "develop"
 id = "STYLE-1"
 {%- endif %}
 
+{%- if not (backend == 'none' and frontend == 'none' and claude_plugin | default(false)) %}
+
 [bans.forbidden-tools]
 id = "UV-PODMAN"
+
+# One version per component of the stack (Python, Node.js, PostgreSQL, Redis), the same in
+# Containerfiles, compose files, CI, `.nvmrc`, `.python-version`, `engines` and docs/versions.md.
+[bans.stack-versions]
+id = "VERSIONS"
+doc = "docs/versions.md"
 
 # References to an audit report ("audit H36", "(CART-06)") rot with it. Add to `prefixes` the
 # prefixes of the project's audit findings as they come.
@@ -55,6 +72,31 @@ id = "FILE-SIZE"
 files = {{ (python_files + java_files + front_files) | tojson }}
 suffixes = [".py", {{ '".java", ' if java_files }}".ts", ".tsx", ".vue", ".astro", ".css", ".mjs"]
 budget = 0
+{%- else %}
+
+# The plugin Claude Code installs from this repo: its catalog, manifests and skills load. With a
+# command-line tool, `tests/test_plugin.py` holds this instead.
+[bans.claude-plugin]
+id = "PLUGIN-LOADS"
+{%- endif %}
+{%- if python_files or front_files %}
+
+# Names of module constants: no bare word, durations with their unit, no two shared homonyms.
+[ratchets.constant-names]
+id = "CONSTANTS"
+files = {{ (python_files + front_files) | tojson }}
+budget = 0
+
+[ratchets.constant-units]
+id = "CONSTANTS"
+files = {{ (python_files + front_files) | tojson }}
+budget = 0
+
+[ratchets.constant-homonyms]
+id = "CONSTANTS"
+files = {{ (python_files + front_files) | tojson }}
+budget = 0
+{%- endif %}
 {%- if backend in ['django', 'fastapi'] %}
 
 [ratchets.long-routes]
@@ -136,12 +178,12 @@ files = {{ front_files | tojson }}
 {%- if frontend == 'next' %}
 suffixes = [".ts", ".tsx", ".mjs"]
 test_suffixes = [".test.ts", ".test.tsx", ".spec.ts", ".spec.tsx"]
-{%- elif frontend == 'vite-react' %}
+{%- elif frontend in ['vite-react', 'tauri'] %}
 suffixes = [".ts", ".tsx"]
 test_suffixes = [".test.ts", ".test.tsx"]
 {%- elif frontend == 'astro' %}
 suffixes = [".ts", ".astro", ".mjs"]
-test_suffixes = [".test.ts", ".spec.ts"]
+test_suffixes = [".test.ts", ".spec.ts"{{ ', ".test.mjs"' if fleet }}]
 {%- endif %}
 floor = 0
 {%- endif %}
@@ -155,7 +197,7 @@ budget = 0
 # mypy and pytest --cov-fail-under directly (python.yml workflow, `ion repo check`).
 [types]
 directory = "{{ bd }}"
-packages = ["config", "tests"]
+packages = ["config", {% if (worker | default('none')) == 'none' %}"jobs", {% endif %}"privacy", "tests"]
 budget = 0
 env = { DJANGO_SECRET_KEY = "charter-types" }
 

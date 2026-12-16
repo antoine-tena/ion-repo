@@ -5,8 +5,8 @@ argument-hint: "<path or URL> [account]"
 ---
 
 The `preview.mjs` script is in the plugin's `scripts/` directory, two levels above this skill
-(`${CLAUDE_SKILL_DIR}/../../scripts/preview.mjs`). It uses the project's Playwright Chromium:
-nothing to install.
+(`${CLAUDE_SKILL_DIR}/../../scripts/preview.mjs`). It uses the project's Playwright Chromium; a
+project without `@playwright/test` gets the command that adds it, to run with the user's yes.
 
 1. **The site must answer**: the base is `url=` of `.playwright/config` (otherwise
    `http://localhost:3000`). If it does not answer (`curl -s -o /dev/null -w '%{http_code}'`),
@@ -17,7 +17,7 @@ nothing to install.
    node <scripts>/preview.mjs /account/profile --account member --wait-for '[role=dialog]' --name whats-new
    ```
    - `--account <name>`: log in with `login_<name>` of `.playwright/config` (password:
-     `.playwright/token`); `--account default` takes `login=`. Without `--account`: visitor.
+     `.playwright/token`, else `secrets get .playwright/token` from Bitwarden); `--account default` takes `login=`. Without `--account`: visitor.
      Each device starts from a fresh browser (empty localStorage): a "seen once" dialog reopens.
    - `--wait-for <selector>`: wait for an element (a dialog, a loaded table) before the
      screenshot; `--full-page`: the whole height; `--output`: another directory than

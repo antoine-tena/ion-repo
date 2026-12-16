@@ -1,6 +1,16 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
 import tailwindcss from '@tailwindcss/vite'
 
+// [SECURITY-HEADERS]: on every response. The Content-Security-Policy, with its nonce per request,
+// is in server/plugins/csp-nonce.ts.
+const SECURITY_HEADERS = {
+  'Strict-Transport-Security': 'max-age=63072000; includeSubDomains; preload',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  'Cross-Origin-Opener-Policy': 'same-origin'
+}
+
 {%- if backend in ['django', 'fastapi'] %}
 
 // Origin of the backend in development, target of the '/api/**' proxy below.
@@ -10,6 +20,9 @@ const env = (globalThis as { process?: { env?: Record<string, string | undefined
 const backendOrigin = env.NUXT_BACKEND_URL ?? DEFAULT_BACKEND_ORIGIN
 {%- endif %}
 
+// Minimum chunk size in bytes so Rollup merges tiny modules and avoids hundreds of cold requests.
+const MIN_CHUNK_BYTES = 20_000
+
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
@@ -17,7 +30,16 @@ export default defineNuxtConfig({
   // [EXPLICIT-IMPORTS]: the project's components are imported by hand.
   components: { dirs: [] },
   css: ['~/assets/css/main.css'],
-  vite: { plugins: [tailwindcss()] },
+  vite: {
+    plugins: [tailwindcss()],
+    build: {
+      rollupOptions: {
+        output: {
+          experimentalMinChunkSize: MIN_CHUNK_BYTES,
+        },
+      },
+    },
+  },
   typescript: { strict: true, typeCheck: false },
   app: { head: { htmlAttrs: { lang: '{{ 'fr' if language_ui == 'fr' else 'en' }}' } } },
 {%- if backend == 'fastapi' %}
@@ -25,9 +47,10 @@ export default defineNuxtConfig({
     public: { apiBase: '/api' }
   },
 {%- endif %}
-{%- if backend in ['django', 'fastapi'] %}
   routeRules: {
-    '/api/**': { proxy: `${backendOrigin}/api/**` }
-  }
+{%- if backend in ['django', 'fastapi'] %}
+    '/api/**': { proxy: `${backendOrigin}/api/**` },
 {%- endif %}
+    '/**': { headers: SECURITY_HEADERS }
+  }
 })

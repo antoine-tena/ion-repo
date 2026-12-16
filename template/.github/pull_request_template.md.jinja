@@ -1,15 +1,22 @@
 {%- if language_docs == 'fr' -%}
-## Quoi
+<!-- Titre : `type(portée): résumé` à l'impératif, court, qui se lit seul ; `!` après le type si
+une interface casse. Supprimer toute section sans contenu, sauf Résumé. -->
 
-<!-- Ce que change cette PR, en une ou deux phrases. -->
+## Résumé
 
-## Pourquoi
+<!-- Le pourquoi d'abord (besoin ou bug d'origine, lien de l'issue : Closes #…), puis ce qui change. -->
 
-<!-- Le besoin ou le bug d'origine (lien vers l'issue : Closes #…). -->
+## Comment relire
+
+<!-- Par où commencer dans le diff, dans quel ordre ; ce qui est mécanique et ce qui demande l'œil. -->
 
 ## Comment tester
 
 1.
+
+## Impact
+
+<!-- Route d'API, variable d'environnement, commande, migration : ce qui change pour ceux qui s'en servent. -->
 
 ## Vérifications
 
@@ -18,17 +25,24 @@
 - [ ] Un bug corrigé arrive avec le test qui l'aurait détecté ([REGRESSION-TEST])
 - [ ] Aucun secret ni donnée personnelle réelle dans le diff ([SECRETS], [PERSONAL-DATA])
 {%- else -%}
-## What
+<!-- Title: `type(scope): summary`, imperative, short, readable alone; `!` after the type if an
+interface breaks. Delete any empty section except Summary. -->
 
-<!-- What this pull request changes, in one or two sentences. -->
+## Summary
 
-## Why
+<!-- The why first (the need or bug behind it, link to the issue: Closes #…), then what changes. -->
 
-<!-- The need or the bug behind it (link to the issue: Closes #…). -->
+## How to review
+
+<!-- Where to start in the diff, in what order; what is mechanical and what needs an eye. -->
 
 ## How to test
 
 1.
+
+## Impact
+
+<!-- API route, environment variable, command, migration: what changes for those who use it. -->
 
 ## Checks
 

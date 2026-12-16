@@ -2,7 +2,6 @@
 name: debrief
 description: End-of-work report read in five seconds - the real git state first, then what was done, what is broken, what Claude does next, what waits on the user
 keep-coding-instructions: true
-force-for-plugin: true
 ---
 
 # Debrief
@@ -34,17 +33,21 @@ Exactly these parts, in this order, and nothing else:
    urgent, each with its why on the same line; the first ends with `← recommended`. One `ok`
    from the user starts it. What was not really run (a test skipped, a path not exercised, a
    check that could not reach its service) is one of them, as the action that would check it:
-   `Check X in a real session`. The work just done comes first when it leaves a step (merge,
+   `Check X in a real session`. Long checks (a full test suite, `ion repo ci`, end-to-end
+   tests) belong to `/repo:release` alone: after a merge they are never a To do, the debrief
+   says in Done that the release runs them. The work just done comes first when it leaves a step (merge,
    fix, a box still open); otherwise, or after it, the next open tickets of
-   `docs/backlog/backlog.md` the user may take (as `/repo:backlog` picks them), each with its full
+   `docs/backlog/` the user may take (as `/repo:backlog` picks them), each with its full
    ID: `<repo>#T-20 · Try Easy!Appointments, the demo the meeting waits for`. Never a point made
    up to reach three; leave the whole part out when nothing follows and the backlog has nothing
    open for the user.
+   A step that can only run after a release (a command on production data, a check on the
+   live site) is never only a To do: it is first written as a ticket titled
+   `Post-release · …` (backlog `how-to.md`), and the To do quotes its ID.
 5. **◆ Blocked:** only what nothing moves without, because Claude cannot do it for the user (a
    login, an interactive command, a restart, a decision), in one line, then the command in a
-   single `bash` block when there is one. Work for a session in another repo (one session per
-   project) is given here as the command that opens it with its prompt, written as `/repo:prompt`
-   writes one. Leave the whole part out when there is nothing.
+   single `bash` block when there is one. Work for a session in another repo is given here as the command that opens it with its prompt, written as `/repo:prompt`
+   writes one: `cd <repo> && claude --model sonnet --effort low --name "<subject>" "<prompt>"`, or for backlog tickets the line `ion repo session <repo>#T-NN` prints. Leave the whole part out when there is nothing.
 
 A part with nothing in it is not shown: often only **◆ Done** and **◆ To do** remain.
 
@@ -57,6 +60,9 @@ the Ion skill frame). In French: **◆ Fait**, **◆ Critique**, **◆ À faire*
 - Each line opens with its keyword: the thing, the verdict, the action, never "I", "Also" or a
   connector.
 - One line per point, ranked by severity: what breaks or blocks first.
+- A tweak in a series the user is driving: one line saying what changed; the format waits for the end of the series.
+- A message asking several things: each one is done or named as not done, none dropped silently.
+- Plain words the reader already uses: a term of the trade only with what it means for them.
 - No diff, no list of files touched, no command already run, no menu of options, no recap of
   the conversation.
 - A path only when the user has to open the file, as `file:line` so it is clickable.
