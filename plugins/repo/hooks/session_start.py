@@ -345,8 +345,8 @@ def tool_update_command(install: tuple[str, str] | None, tag: str) -> str:
 # --- CI: a red integration branch is said before any new work ---
 
 CHARTER_FILE = "charter.toml"
-# `git config statusline.ci locale`: the CI runs on the machine, its verdict a git note.
-LOCAL_CI = "locale"
+# `git config statusline.ci local` (`locale` before): the CI runs on the machine, its verdict a git note.
+LOCAL_CI_VALUES = ("local", "locale")
 CI_NOTES_REFS = ("refs/notes/ci", "refs/notes/ci-origin")
 CI_FAILURES = ("failure", "échec")
 # ion-repo's own checkout, today and as kiln.
@@ -380,7 +380,7 @@ def red_ci(root: Path) -> str:
     branch = integration_branch(root)
     if branch is None:
         return ""
-    if setting == LOCAL_CI:
+    if setting in LOCAL_CI_VALUES:
         return red_local_ci(root, branch)
     fields = "status,conclusion,workflowName,displayTitle,url,databaseId"
     try:
