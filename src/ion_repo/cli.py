@@ -247,7 +247,12 @@ def build_parser() -> argparse.ArgumentParser:
     version_parser.add_argument(
         "--minor", action="store_true", help="the next one is a milestone: bump the minor"
     )
-    commands.add_parser("doctor", help="diagnose this machine and the repo, with the fixes")
+    doctor_parser = commands.add_parser(
+        "doctor", help="diagnose this machine and the repo, with the fixes"
+    )
+    doctor_parser.add_argument(
+        "--fix", action="store_true", help="apply the safe fixes, after one confirmation"
+    )
     _add_grid_command(commands)
     _add_score_command(commands)
     _add_fix_command(commands)
@@ -776,7 +781,7 @@ def dispatch(arguments: argparse.Namespace) -> list[str]:
     if arguments.command == "doctor":
         from ion_repo import doctor
 
-        doctor.run_doctor(Path.cwd())
+        doctor.run_doctor(Path.cwd(), fix=arguments.fix)
     elif arguments.command == "grid":
         from ion_score import cli as score_cli
 

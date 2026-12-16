@@ -95,7 +95,7 @@ def install_project(root: Path) -> None:
     config = ensure_system(load_config())
     stack = load_stack(root)
     _require_stack_tools(stack, config)
-    _ensure_hook_runner()
+    ensure_hook_runner()
     if stack.has_podman:
         _ensure_uv_tool("podman-compose")
     for directory in stack.python_dirs:
@@ -260,7 +260,7 @@ def _require_podman_machine() -> None:
         raise KilnError("podman does not answer: podman machine start (or podman machine init)")
 
 
-def _ensure_hook_runner() -> None:
+def ensure_hook_runner() -> None:
     """prek as a uv tool (its PyPI wheel, MIT); pre-commit when prek cannot be installed."""
     if shutil.which(PREFERRED_RUNNER) is not None:
         return

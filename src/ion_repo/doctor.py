@@ -2,20 +2,21 @@
 
 Three levels: ✓ fine, ! to look at (optional tool missing, repo behind), ✗ blocking (required
 tool missing, gh logged out). The command fails while a blocking point remains. Nothing is
-changed: each fix is offered, never applied.
+changed without `--fix` (`doctor_fix.py`): each fix is offered, never applied.
 """
 
 import functools
 import json
 import shutil
 import subprocess
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from pathlib import Path
 
 from ion_score import ui
 
-from ion_repo import github
+from ion_repo import doctor_fix, github
 from ion_repo.charter.config import charter_path
 from ion_repo.config import (
     DEFAULT_STATUSLINE,
@@ -56,9 +57,11 @@ class Finding:
     label: str
     detail: str
     fix: str = ""
+    # What `--fix` runs; None: the command is left to the user.
+    remedy: Callable[[], None] | None = field(default=None, compare=False)
 
 
-def run_doctor(cwd: Path) -> None:
+def run_doctor(cwd: Path, *, fix: bool = False) -> None:
     config = load_config()
     root = _repo_root(cwd)
     stack = _stack(root)
@@ -72,6 +75,8 @@ def run_doctor(cwd: Path) -> None:
     findings = [finding for _, section in sections for finding in section]
     blocking = sum(finding.level is Level.FAIL for finding in findings)
     warnings = sum(finding.level is Level.WARN for finding in findings)
+    if fix:
+        doctor_fix.apply_fixes(findings)
     if blocking:
         raise KilnError(f"{blocking} blocking point(s), {warnings} to look at")
     if warnings:
@@ -152,6 +157,8 @@ def _hook_runner() -> Finding:
     """Either prek or pre-commit runs the hooks; prek is the faster, so its absence is a hint."""
     runner = hook_runner()
     finding = _tool(runner, required=False, fix="ion repo install (in a repo)")
+    if shutil.which(runner) is None:
+        return replace(finding, remedy=doctor_fix.runner_remedy())
     if runner == FALLBACK_RUNNER and finding.level is Level.OK:
         return Finding(Level.OK, runner, f"{finding.detail} (prek is faster: ion repo install)")
     return finding
@@ -188,7 +195,13 @@ def _kiln_tool() -> Finding:
         and current_version < latest_version
     ):
         upgrade = upgrade_command(latest)
-        return Finding(Level.WARN, "ion-repo", f"{current}, {latest} available", upgrade)
+        return Finding(
+            Level.WARN,
+            "ion-repo",
+            f"{current}, {latest} available",
+            upgrade,
+            doctor_fix.upgrade_remedy(latest),
+        )
     return Finding(Level.OK, "ion-repo", f"{current} (latest release: {latest})")
 
 
@@ -200,6 +213,7 @@ def _claude_plugin() -> Finding:
         "Claude plugin",
         f"{BASE_PLUGIN} not enabled on this machine",
         "ion repo install --machine",
+        doctor_fix.plugin_remedy(),
     )
 
 
@@ -344,7 +358,13 @@ def _hook(root: Path) -> Finding:
     if not (root / ".pre-commit-config.yaml").exists():
         # ion repo install has nothing to install: the config comes with the template.
         return Finding(Level.WARN, "pre-commit", "no .pre-commit-config.yaml", "ion repo adopt")
-    return Finding(Level.WARN, "pre-commit", "hook missing", "ion repo install")
+    return Finding(
+        Level.WARN,
+        "pre-commit",
+        "hook missing",
+        "ion repo install",
+        doctor_fix.hooks_remedy(root),
+    )
 
 
 def _venv(venv: Path, label: str) -> Finding:
