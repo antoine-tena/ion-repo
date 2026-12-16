@@ -1,6 +1,7 @@
 """`ion repo update` with conflicts left by the template: stopped before anything reads the
 files."""
 
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -100,3 +101,20 @@ def test_the_follow_up_of_a_conflict_runs_the_converters(
             should_check=False,
         )
     assert converted == ["pin"]
+
+
+def test_committed_file_holding_conflict_marker_is_ignored(tmp_path: Path) -> None:
+    """ion-repo#T-443: a committed, unmodified file containing the conflict marker text is not
+    reported as a conflict left by the template."""
+    git = ["git", "-c", "user.email=t@t", "-c", "user.name=t"]
+    subprocess.run([*git, "init", "-q"], cwd=tmp_path, check=True)
+    (tmp_path / "constants.py").write_text('CONFLICT_MARKER = "<<<<<<< before updating"\n')
+    (tmp_path / "README.md").write_text("# Demo\n")
+    subprocess.run([*git, "add", "-A"], cwd=tmp_path, check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "init"], cwd=tmp_path, check=True)
+
+    assert update.conflicted_files(tmp_path) == []
+
+    (tmp_path / "README.md").write_text(CONFLICTED)
+    (tmp_path / "new.txt").write_text(CONFLICTED)
+    assert sorted(update.conflicted_files(tmp_path)) == ["README.md", "new.txt"]
