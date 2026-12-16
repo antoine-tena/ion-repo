@@ -1,9 +1,9 @@
 # ion-repo#T-178 · A lighter install: copier's dependencies trimmed, not fetched later
 - **Type**: idea
 - **Priority**: ⚪ background
-- **Status**: todo
+- **Status**: in progress — branch chore/t178-lighter-install, since 2026-12-16
 - **Opened**: 2026-10-24
-- **Effort**: S · **Owner**: — · **Due**: —
+- **Effort**: S · **Owner**: @antoine-tena · **Due**: —
 - **Origin**: antoine, 24 October 2026: should ion-repo download its packages bit by bit to stay light?
 
 Measured that day: the installed tool weighs 26 MB, ion-repo itself 1.4 MB; the rest comes from
