@@ -1,7 +1,7 @@
 # ion-repo#T-429 · `/repo:release` readies its worktrees before pushing and deploying
 - **Type**: bug
 - **Priority**: 🟡 normal
-- **Status**: todo
+- **Status**: to verify — next release of a Nuxt + Django repo
 - **Opened**: 2026-11-03
 - **Effort**: S · **Owner**: — · **Due**: —
 - **Release**: v0.5.1
@@ -12,7 +12,7 @@ Step 7 creates `.claude/worktrees/main` bare: no `node_modules`, no backend `.en
 link (all outside git). The pre-push hooks then fail (eslint not found, `SECRET_KEY` missing),
 and `vercel --prod` answers "Not authorized"; each time the session copied them by hand. The
 release worktree hit the same wall at its first push.
-- [ ] The release and `main` worktrees get what `/repo:worktree` gives a new worktree (frozen
+- [x] The release and `main` worktrees get what `/repo:worktree` gives a new worktree (frozen
   offline installs, the git-excluded local files the project lists), before the first push.
 - [ ] Reproduced on a copy: a release of a generated Nuxt + Django repo pushes `main` and runs
   its deploy script without a manual copy.

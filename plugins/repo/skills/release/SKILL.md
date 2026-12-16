@@ -23,7 +23,9 @@ No production: the tag publishes. These replace the steps below.
 - `/repo:review --repo`. The release note says clearly what a poor subject hides.
 
 ## 2. Cut
-`git worktree add .claude/worktrees/release-vX.Y.Z -b release/vX.Y.Z <candidate>`, then push at once (`git push -u origin release/vX.Y.Z`, or `hotfix/vX.Y.Z`) to reserve the version number before step 3; if the push is rejected because the branch already exists on `origin`, another session just claimed it — remove the worktree/branch and pick the next free number. Then only `fix:` commits, never a feature.
+`git worktree add .claude/worktrees/release-vX.Y.Z -b release/vX.Y.Z <candidate>`, ready it, then push at once (`git push -u origin release/vX.Y.Z`, or `hotfix/vX.Y.Z`) to reserve the version number before step 3; if the push is rejected because the branch already exists on `origin`, another session just claimed it — remove the worktree/branch and pick the next free number. Then only `fix:` commits, never a feature.
+
+Ready a worktree before anything is pushed or deployed from it (`git worktree add` leaves it bare: no `node_modules`, `.env` or `.vercel/`, so hooks and deploy fail): `bash "${CLAUDE_PLUGIN_ROOT}/scripts/prepare-worktree.sh" <worktree>`, then `bash .claude/worktree-setup.sh <worktree>` from the worktree when the repo has that file. A lockfile changed by a merge: install again in that tree before its next push.
 
 ## 3. Risks since previous release
 - **Migrations** (`*/migrations/`): schema, data, reversible? Deployment applies after backup; flag irreversible.
@@ -44,6 +46,7 @@ Show briefly: number, changes, risks, announcement, CI verdict, rollback (previo
 ## 7. Merge and tag
 ```bash
 git worktree add .claude/worktrees/main main
+# ready it (step 2), again after the merge if it changed a lockfile
 git -C .claude/worktrees/main merge --no-ff release/vX.Y.Z -m "Release vX.Y.Z: <summary>"
 git -C .claude/worktrees/main tag -a vX.Y.Z -m "Release vX.Y.Z" -m "<changes, one line each>"
 git push origin main vX.Y.Z && git worktree remove .claude/worktrees/main

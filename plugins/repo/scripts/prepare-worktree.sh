@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Prepares a new worktree: copies the local files ignored by git (.env, .env.local…) from the
-# main tree, then installs the JavaScript dependencies of each lockfile.
+# Prepares a new worktree: copies the local files ignored by git (.env, .env.local, .vercel/…) from
+# the main tree, then installs the JavaScript dependencies of each lockfile.
 # Python dependencies are not installed: `uv run` creates the venv on demand.
 # Then warms the mypy and ruff caches from the main tree's (warm-caches.sh).
 # A repo that needs more adds .claude/worktree-setup.sh, run afterwards by /repo:worktree.
@@ -8,8 +8,8 @@ set -euo pipefail
 worktree="$(cd "$1" && pwd)"
 main_tree="$(dirname "$(git -C "$worktree" rev-parse --path-format=absolute --git-common-dir)")"
 
-# Ignored .env* files of the main tree (except examples and node_modules), same relative path.
-git -C "$main_tree" ls-files --others --ignored --exclude-standard -- '*.env' '*.env.*' '.env' '.env.*' \
+# Ignored .env* files and Vercel project links of the main tree (except examples and node_modules), same relative path.
+git -C "$main_tree" ls-files --others --ignored --exclude-standard -- '*.env' '*.env.*' '.env' '.env.*' '.vercel/*' '*/.vercel/*' \
   | { grep -vE '(^|/)node_modules/|\.(example|sample)$|^\.claude/worktrees/' || true; } \
   | while read -r f; do
       mkdir -p "$worktree/$(dirname "$f")"
