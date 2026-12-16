@@ -37,6 +37,9 @@ Run: `ion repo dev`; check: `ion repo check` (ESLint, `nuxt typecheck`).
 - **[NUXT-IMAGE-SIZES]** Never pass a bare `sizes="100vw"` to `<NuxtImg>` or `<NuxtPicture>`:
   `@nuxt/image` reads it as its smallest breakpoint (320 px), blurring photos on desktop. Always
   list breakpoints (e.g. `sizes="100vw sm:640px md:1024px lg:1280px"`) (ESLint rule).
+- **[ADBLOCK-NAMES]** No `id`, class or anchor that ad-blocker filter lists hide (such as
+  `adhesion`, `ad-banner`, `ad-container`; checked by the charter). When a block is missing for
+  some visitors only, look at ad blockers first.
 
 ## Styling
 
