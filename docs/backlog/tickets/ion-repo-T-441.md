@@ -1,7 +1,7 @@
 # ion-repo#T-441 · A worktree already used by another session is refused or redirected
 - **Type**: improvement
 - **Priority**: 🟠 important
-- **Status**: todo
+- **Status**: in progress — branch feat/t441-worktree-in-use, since 2026-12-16
 - **Opened**: 2026-11-09
 - **Effort**: S · **Owner**: — · **Due**: —
 - **Release**: v0.5.14
