@@ -155,6 +155,18 @@ def test_a_repo_without_charter_toml_skips_the_charter(tmp_path: Path) -> None:
     assert "charter" not in [command.label for command in _check_commands(tmp_path, stack)]
 
 
+def test_a_root_pyproject_without_charter_runs_python_checks_and_skips_charter(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "pyproject.toml").write_text('[project]\nname = "ion-repo"\n')
+
+    stack = load_stack(tmp_path)
+
+    assert (stack.backend, stack.backend_dir) == ("cli", ".")
+    labels = [command.label for command in _check_commands(tmp_path, stack, with_tests=True)]
+    assert labels == ["root ruff", "root format", "root mypy", "root pytest"]
+
+
 def test_a_backend_change_runs_the_backend_checks_not_the_frontend_ones(tmp_path: Path) -> None:
     stack = Stack(backend="django", frontend="nuxt", has_podman=False)
 

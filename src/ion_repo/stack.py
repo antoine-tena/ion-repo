@@ -52,6 +52,7 @@ BACKEND_MARKERS: tuple[tuple[str, str], ...] = (
     ("app/main.py", "fastapi"),
     ("notebooks", "data"),
     ("pom.xml", "java"),
+    ("pyproject.toml", "cli"),
 )
 FRONTEND_MARKERS: tuple[tuple[str, str], ...] = (
     ("nuxt.config.ts", "nuxt"),
@@ -211,33 +212,33 @@ class Stack:
     def check_commands(self, with_tests: bool = False) -> list[Command]:
         python_checks = (*PYTHON_CHECKS, PYTHON_TESTS) if with_tests else PYTHON_CHECKS
         commands = [
-            Command(f"{_named(directory)} {label}", directory, argv)
+            Command(f"{named(directory)} {label}", directory, argv)
             for directory in self.python_dirs
             for label, argv in python_checks
         ]
         if self.maven_dir is not None:
             label, argv = MAVEN_CHECK
             maven_argv = argv if with_tests else (*argv, MAVEN_SKIP_TESTS)
-            label = f"{_named(self.maven_dir)} {label}"
+            label = f"{named(self.maven_dir)} {label}"
             commands.append(Command(label, self.maven_dir, maven_argv))
         if self.pnpm_dir is not None:
             scripts = FLEET_CHECK_SCRIPTS if self.is_fleet else PNPM_CHECK_SCRIPTS[self.frontend]
             if with_tests and self.frontend in PNPM_TESTED_FRONTENDS:
                 scripts = (*scripts, "test")
             commands += [
-                Command(f"{_named(self.pnpm_dir)} {script}", self.pnpm_dir, ("pnpm", script))
+                Command(f"{named(self.pnpm_dir)} {script}", self.pnpm_dir, ("pnpm", script))
                 for script in scripts
             ]
         if self.cargo_dir is not None:
             cargo_checks = (*CARGO_CHECKS, CARGO_TESTS) if with_tests else CARGO_CHECKS
             commands += [
-                Command(f"{_named(self.cargo_dir)} {label}", self.cargo_dir, argv)
+                Command(f"{named(self.cargo_dir)} {label}", self.cargo_dir, argv)
                 for label, argv in cargo_checks
             ]
         return [*commands, Command("charter", ".", ("charter",))]
 
 
-def _named(directory: str) -> str:
+def named(directory: str) -> str:
     """A folder as a check's label says it: the root has no name of its own."""
     return "root" if directory == ROOT_DIR else directory
 

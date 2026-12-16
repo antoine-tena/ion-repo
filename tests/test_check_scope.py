@@ -150,6 +150,19 @@ def test_the_check_skips_pytest_when_no_test_is_reached(tmp_path: Path) -> None:
     assert "backend pytest" not in [command.label for command in commands]
 
 
+def test_the_check_scopes_root_pytest_too(tmp_path: Path) -> None:
+    for name, text in {
+        "src/tool/check.py": "",
+        "tests/test_check.py": "from tool import check\n",
+    }.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text)
+    stack = Stack(backend="cli", frontend="none", has_podman=False, backend_dir=".")
+    commands = check._check_commands(tmp_path, stack, with_tests=True, changed=["src/tool/check.py"])
+    pytest_command = next(command for command in commands if command.label == "root pytest")
+    assert pytest_command.argv == ("uv", "run", "pytest", "-q", "tests")
+
+
 def test_the_shared_compose_databases_are_left_alone_when_the_ci_job_gives_its_own(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
