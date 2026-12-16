@@ -6,11 +6,16 @@ import tempfile
 from pathlib import Path
 
 import dj_database_url
+import django_stubs_ext
 import structlog
 from decouple import Csv, config
 from django.utils.csp import CSP
 
 from config.observability import init_error_tracking
+
+# Allow generic subscripting on Django classes at runtime (e.g. `admin.ModelAdmin[Model]`)
+# so mypy strict annotations don't raise `TypeError: type '...' is not subscriptable`.
+django_stubs_ext.monkeypatch()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 

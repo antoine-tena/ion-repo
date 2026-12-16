@@ -1264,3 +1264,14 @@ def test_a_released_fleet_scores_100_on_the_grid(
     result = score.score_repo(project_dir)
     # The lockfile is written by `ion repo new` right after the template.
     assert {gap.rule for gap in result.gaps} <= {"LOCKED-DEPENDENCIES"}
+
+
+def test_a_django_backend_monkeypatches_django_stubs_ext_at_startup(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo", backend="django", frontend="none")
+
+    project = tomllib.loads((project_dir / "backend/pyproject.toml").read_text())["project"]
+    deps = {re.split(r"[<>=]", requirement)[0] for requirement in project["dependencies"]}
+    assert "django-stubs-ext" in deps
+    settings = (project_dir / "backend/config/settings.py").read_text()
+    assert "import django_stubs_ext" in settings
+    assert "django_stubs_ext.monkeypatch()" in settings
