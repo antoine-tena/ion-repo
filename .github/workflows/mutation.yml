@@ -53,16 +53,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          repository: antoine-tena/ion-repo-ci
+          repository: antoine-tena/ion-repo
           ref: ${{ job.workflow_sha || 'develop' }}
-          path: .ion-repo-ci
-      - uses: ./.ion-repo-ci/actions/services
+          path: .ion-repo
+      - uses: ./.ion-repo/actions/services
         with:
           database: ${{ inputs.base || inputs.database }}
           postgres: ${{ inputs.postgres }}
           redis: docker.io/library/redis:7-alpine
       - name: Remove ion-repo from the project directory
-        run: rm -rf .ion-repo-ci
+        run: rm -rf .ion-repo
 
       - name: Project variables
         if: inputs.env != ''
