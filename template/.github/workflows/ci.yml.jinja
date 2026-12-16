@@ -72,6 +72,8 @@ jobs:
         typecheck
 {%- if frontend in ['nuxt', 'vite-react', 'tauri'] %}
         test
+{%- elif frontend == 'astro' %}
+        --if-present test
 {%- endif %}
         build
 {%- endif %}

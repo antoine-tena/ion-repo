@@ -143,7 +143,7 @@ CARGO_CHECKS: tuple[tuple[str, tuple[str, ...]], ...] = (
 )
 CARGO_TESTS = ("cargo test", ("cargo", "test", "--workspace"))
 # The fronts whose `test` script is a one-shot run (Vitest), as their CI calls it.
-PNPM_TESTED_FRONTENDS = (VITE_REACT, TAURI)
+PNPM_TESTED_FRONTENDS = ("astro", VITE_REACT, TAURI)
 MAVEN_SKIP_TESTS = "-DskipTests"
 
 

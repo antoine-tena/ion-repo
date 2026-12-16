@@ -12,10 +12,10 @@ from ion_repo.ci.workflow import INLINE_KIND, Job
 
 
 def test_a_pnpm_job_marks_only_the_read_only_scripts_as_parallel() -> None:
-    scripts = "lint\ntypecheck\ntest\ntest:nuxt\nbuild\nlighthouse\n"
+    scripts = "lint\ntypecheck\ntest\n--if-present test\ntest:nuxt\nbuild\nlighthouse\n"
     job = Job("front", "pnpm", inputs={"scripts": scripts})
     steps = plan_job(job).steps
-    assert [step.is_parallel for step in steps] == [True, True, True, True, False, False]
+    assert [step.is_parallel for step in steps] == [True, True, True, True, True, False, False]
 
 
 def test_a_test_script_with_flags_is_still_parallel_and_holds_its_cores(tmp_path: Path) -> None:

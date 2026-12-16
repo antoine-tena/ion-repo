@@ -84,12 +84,32 @@ def test_python_dirs_cover_backend_and_python_frontend() -> None:
     assert stack.pnpm_dir is None
 
 
-@pytest.mark.parametrize("frontend", ["tauri", "vite-react"])
+@pytest.mark.parametrize("frontend", ["astro", "tauri", "vite-react"])
 def test_the_front_tests_run_only_on_request(frontend: str) -> None:
     stack = Stack(backend="none", frontend=frontend, has_podman=False)
 
     assert "frontend test" not in [command.label for command in stack.check_commands()]
     assert "frontend test" in [command.label for command in stack.check_commands(with_tests=True)]
+
+
+def test_an_astro_front_runs_its_test_script_only_when_package_json_declares_it(
+    tmp_path: Path,
+) -> None:
+    stack = Stack(backend="none", frontend="astro", has_podman=False)
+    front = tmp_path / "frontend"
+    front.mkdir()
+    (front / "package.json").write_text(
+        '{"scripts": {"lint": "eslint .", "typecheck": "astro check"}}'
+    )
+
+    without = [command.label for command in _check_commands(tmp_path, stack, with_tests=True)]
+    assert "frontend test" not in without
+
+    (front / "package.json").write_text(
+        '{"scripts": {"lint": "eslint .", "typecheck": "astro check", "test": "vitest run"}}'
+    )
+    with_test = [command.label for command in _check_commands(tmp_path, stack, with_tests=True)]
+    assert "frontend test" in with_test
 
 
 def test_checks_end_with_charter() -> None:
