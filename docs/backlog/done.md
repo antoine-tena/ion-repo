@@ -6,6 +6,7 @@ The closed tickets of kiln, most recent first, one line each:
 
 Earlier months: [done/](done/).
 
+- **2026-12-16** · ion-repo#T-430 · `/repo:release`: a red CI on an older cut looks for its fixes in `develop` first — steps 5 and 6 of the skill (fix/t430-release-red-ci-older-cut) · opened 2026-11-03
 - **2026-12-16** · ion-repo#T-482 · ion-repo off PyPI and Homebrew, stays public — `pypi.yml` only builds and makes the GitHub Release, tool installed and updated through git, Post-release T-483 to T-486 written (chore/t482-private) · opened 2026-12-16
 - **2026-12-16** · ion-repo#T-478 · `ion repo open`: a page, a file or a folder on the person's desktop, WSL included — `ion repo open` (`desktop.py`, `cli.py`) opens URLs, files and directories on Linux, macOS and WSL, documented in `project.md.jinja` and both references (feat/t478-open-host-desktop) · opened 2026-12-10
 - **2026-12-16** · ion-repo#T-476 · `/nuxt:preview` sweeps every page at every size and lists what overflows — `preview.mjs` accepts multiple routes and `--sweep` across phones, tablet, laptops, desktop and 4K, reporting only faulty couples (feat/t476-nuxt-preview-sweep) · opened 2026-12-10
