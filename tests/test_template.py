@@ -717,6 +717,17 @@ def test_claude_codes_own_defaults_stay_one_setting_away(tmp_path: Path) -> None
     assert "autoCompactWindow" not in settings
 
 
+def test_settings_deny_excludes_env_examples(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo")
+
+    deny = json.loads((project_dir / ".claude/settings.json").read_text())["permissions"]["deny"]
+    assert "Read(./.env.*)" not in deny
+    assert "Read(./.env)" in deny
+    assert "Read(./.env.local)" in deny
+    assert "Read(./.env.production)" in deny
+    assert "Read(./**/.env)" in deny
+
+
 @pytest.fixture(scope="module")
 def released(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, str]:
     """kiln's template as a release would hand it over: a clone tagged v9.9.9, and its SHA."""
