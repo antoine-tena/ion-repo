@@ -1,7 +1,7 @@
 # ion-repo#T-422 · `/repo:release` checks the host's secrets against what the code reads
 - **Type**: bug
 - **Priority**: 🟠 important
-- **Status**: todo
+- **Status**: in progress — branch fix/t422-release-checks-secrets, since 2026-12-16
 - **Opened**: 2026-11-02
 - **Effort**: S · **Owner**: — · **Due**: —
 - **Release**: v0.4.15
