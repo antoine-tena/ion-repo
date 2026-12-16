@@ -21,7 +21,7 @@ from pathlib import Path
 import yaml  # brought by copier
 from ion_score.waivers import waivers_path
 
-from ion_repo import engine, renames
+from ion_repo import renames
 from ion_repo.dev.processes import node_manager
 from ion_repo.shell import KilnError, capture
 from ion_repo.stack import FRONTEND_DIR, NO_FRAMEWORK
@@ -119,6 +119,8 @@ def convert(
 
 
 def render(source: str, ref: str | None, answers: Mapping[str, object], destination: Path) -> Path:
+    from ion_repo import engine
+
     data = {key: value for key, value in answers.items() if not key.startswith("_")}
     engine.copy(
         source, destination, data=data, vcs_ref=ref, defaults=True, quiet=True, unsafe=False

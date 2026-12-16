@@ -19,7 +19,6 @@ import yaml  # brought by copier
 from ion_score import ui
 from ion_score.fixers import resolve
 
-from ion_repo.adopted_names import convert_legacy_names, remaining_mentions, ticket_mentions
 from ion_repo.backlog import (
     BACKLOG_DIR,
     LEGACY_DIR,
@@ -102,6 +101,8 @@ def move_to_release(
 def update_adopted(root: Path) -> None:
     """`ion repo update` in an adopted repo: its names of kiln 0.3 converted, then the workflows'
     tag moved."""
+    from ion_repo.adopted_names import convert_legacy_names, remaining_mentions
+
     converted = convert_legacy_names(root)
     if converted:
         step("Adopted repo: ion-repo's names of 0.3 moved to today's")
@@ -132,6 +133,7 @@ def _move_legacy_backlog(root: Path) -> None:
     """`docs/a-faire/` to ion-repo's `docs/backlog/`, as `ion repo update` does in a generated repo:
     the template's backlog laid down first, then the tickets converted (`AF-NN` → `T-NN`)."""
     from ion_repo.adopt import copy_backlog  # ion_repo.adopt imports this module
+    from ion_repo.adopted_names import ticket_mentions
 
     step("Adopted repo: docs/a-faire/ becomes docs/backlog/ (skill /repo:backlog)")
     if not (root / BACKLOG_DIR).exists():

@@ -13,8 +13,6 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-import copier
-
 from ion_repo.shell import KilnError
 
 ENGINE_VARIABLE = "ION_REPO_ENGINE"
@@ -48,6 +46,8 @@ def copy(
             },
         )
         return
+    import copier
+
     copier.run_copy(
         source,
         destination,
@@ -80,6 +80,8 @@ def update(
             },
         )
         return
+    import copier
+
     copier.run_update(
         root, data=dict(data), vcs_ref=vcs_ref, exclude=list(exclude), **copier_options
     )

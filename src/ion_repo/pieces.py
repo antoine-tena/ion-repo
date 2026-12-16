@@ -16,9 +16,7 @@ from pathlib import Path
 from subprocess import CalledProcessError
 from typing import Any
 
-import copier
 import yaml
-from copier.errors import CopierError
 from ion_score import ui
 from plumbum import ProcessExecutionError
 
@@ -96,6 +94,8 @@ def apply_pieces(
     All of ion-repo's answers are passed to it (a piece reads `title` without asking it), never
     recorded in its answers file. A piece that cannot be fetched gets a note, its files left as
     they are, and the rest goes on."""
+    from copier.errors import CopierError
+
     pieces_table = table(source)
     known_tools = {piece.tool for piece in pieces_table}
     if piece_answers and (unknown := sorted(set(piece_answers) - known_tools)):
@@ -143,6 +143,8 @@ def set_piece_answers(
     spared: list[str] | None = None,
 ) -> None:
     """Write answers into `.copier-answers.<tool>.yml` and rerun each named piece's update."""
+    from copier.errors import CopierError
+
     answers = {
         key: value for key, value in migrations.raw_answers(root).items() if not key.startswith("_")
     }
@@ -221,6 +223,8 @@ def _lay_piece(
     template has just dropped for this piece (the handover) comes back as the project had it, so
     a change made by hand survives the move; the tool's next release then merges in three
     ways."""
+    import copier
+
     given = dict(piece_answers or {})
     with tempfile.TemporaryDirectory() as scratch:
         rendered = Path(scratch) / "piece"
@@ -268,6 +272,8 @@ def _update_piece(
     last commit, and only what it changed comes back. Copier renders the old revision with the
     piece's recorded answers alone: ion-repo's are added to them in the clone (committed there,
     never in the repo), or a line reading `title` would conflict at each release of the tool."""
+    import copier
+
     changes = dict(piece_changes or {})
     with tempfile.TemporaryDirectory() as scratch:
         # Resolved: macOS's /var is a link to /private/var, and Copier compares the two.
