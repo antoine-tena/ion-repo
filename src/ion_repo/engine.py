@@ -97,7 +97,7 @@ def _call(command: str, request: Mapping[str, object]) -> dict[str, Any]:
         check=False,
     )
     try:
-        response = json.loads(completed.stdout)
+        response: dict[str, Any] = json.loads(completed.stdout)
     except json.JSONDecodeError as error:
         raise KilnError(f"{ION_RENDER} {command} failed: {completed.stderr.strip()}") from error
     if completed.returncode != 0:

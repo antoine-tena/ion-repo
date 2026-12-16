@@ -7,6 +7,7 @@ import pytest
 
 from ion_repo import cli, install
 from ion_repo.config import UserConfig
+from ion_repo.shell import KilnError
 from ion_repo.stack import Stack
 
 
@@ -112,7 +113,7 @@ def test_pre_commit_is_installed_when_prek_cannot_be(monkeypatch: pytest.MonkeyP
     def run(command: list[str], cwd: Path) -> None:
         commands.append(command)
         if "prek" in command:
-            raise install.KilnError("no wheel")
+            raise KilnError("no wheel")
 
     monkeypatch.setattr(install, "run", run)
     monkeypatch.setattr("ion_repo.install.shutil.which", lambda name: None)

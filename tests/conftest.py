@@ -167,6 +167,7 @@ def ion_render_probe() -> Iterator[Callable[..., dict[str, str]]]:
         def ask(**request: object) -> dict[str, str]:
             requests.write(json.dumps(request) + "\n")
             requests.flush()
-            return json.loads(answers.readline())
+            answer: dict[str, str] = json.loads(answers.readline())
+            return answer
 
         yield ask

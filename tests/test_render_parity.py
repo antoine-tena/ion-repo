@@ -15,7 +15,7 @@ import shutil
 import stat
 import subprocess
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import copier
 import pytest
@@ -37,7 +37,7 @@ def stack(backend: str, frontend: str, **extra_answers: object) -> dict[str, obj
     return {**ANSWERS, "backend": backend, "frontend": frontend, **extra_answers}
 
 
-RENDERED = {
+RENDERED: dict[str, dict[str, Any]] = {
     **{f"{back}-{front}": stack(back, front) for back, front in STACKS},
     **{f"podman-{back}-{front}": stack(back, front, podman=True) for back, front in PODMAN_STACKS},
     "adopt-none-none": stack("none", "none", kept=[".gitignore", "README.md", "backend"]),
@@ -80,7 +80,7 @@ RENDERED = {
     "dirs-adopt": {**ANSWERS, "backend_dir": "server", "kept": ["server"]},
 }
 # The machine's defaults (`user_defaults`), under ion-repo's answers.
-USER_DEFAULTS = {
+USER_DEFAULTS: dict[str, dict[str, Any]] = {
     "user-defaults": {
         "owner": "someone",
         "team": ["someone", "other"],
@@ -89,7 +89,7 @@ USER_DEFAULTS = {
     },
 }
 # Answers Copier refuses, by the question it refuses.
-REFUSED = {
+REFUSED: dict[str, dict[str, Any]] = {
     "name": {**ANSWERS, "name": "Demo"},
     "podman": stack("cli", "none", podman=True),
     "backend": {**ANSWERS, "backend": "rails"},
@@ -131,7 +131,10 @@ def template_repo(tmp_path_factory: pytest.TempPathFactory) -> TemplateRepo:
 
 
 def render_with_copier(
-    template: TemplateRepo, destination: Path, answers: dict, user_defaults: dict
+    template: TemplateRepo,
+    destination: Path,
+    answers: dict[str, Any],
+    user_defaults: dict[str, Any],
 ) -> None:
     copier.run_copy(
         str(template.root),
@@ -146,7 +149,10 @@ def render_with_copier(
 
 
 def render_with_ion_render(
-    template: TemplateRepo, destination: Path, answers: dict, user_defaults: dict
+    template: TemplateRepo,
+    destination: Path,
+    answers: dict[str, Any],
+    user_defaults: dict[str, Any],
 ) -> subprocess.CompletedProcess[str]:
     request = {
         "contract": 1,
@@ -188,7 +194,9 @@ def content_diff(expected: bytes, actual: bytes) -> str:
     return "\n".join(list(lines)[:DIFF_LINES])
 
 
-def differences(by_copier: dict, by_ion_render: dict) -> list[str]:
+def differences(
+    by_copier: dict[str, tuple[str, int, bytes]], by_ion_render: dict[str, tuple[str, int, bytes]]
+) -> list[str]:
     found = [
         f"only Copier writes {path}" for path in sorted(by_copier.keys() - by_ion_render.keys())
     ]
