@@ -78,6 +78,25 @@ def test_commit_on_develop_is_refused(tmp_path: Path) -> None:
     assert run_hook('git commit -m "feat: x"', tmp_path).returncode == 2
 
 
+@pytest.mark.parametrize(
+    "answers",
+    [
+        "protected_branches:\n- dev\n- prerelease\nsize: medium\n",
+        "protected_branches: [dev, prerelease]\n",
+    ],
+)
+def test_the_repo_protected_branches_are_refused_too(tmp_path: Path, answers: str) -> None:
+    """`ion repo set protected_branches=dev,prerelease`, as copier writes it: block or flow list."""
+    subprocess.run(["git", "init", "-q", "-b", "dev", str(tmp_path)], check=True)
+    first_commit(tmp_path)
+    (tmp_path / ".copier-answers.yml").write_text(answers)
+    assert run_hook('git commit -m "feat: x"', tmp_path).returncode == 2
+    subprocess.run(["git", "-C", str(tmp_path), "switch", "-q", "-c", "devops"], check=True)
+    assert run_hook('git commit -m "feat: x"', tmp_path).returncode == 0
+    subprocess.run(["git", "-C", str(tmp_path), "switch", "-q", "-c", "develop"], check=True)
+    assert run_hook('git commit -m "feat: x"', tmp_path).returncode == 0
+
+
 @pytest.mark.parametrize("key", ["ion-repo.branch-guard", "kiln.branch-guard"])
 def test_a_repo_that_opted_out_commits_on_develop(tmp_path: Path, key: str) -> None:
     """Today's key, and kiln's of before ion-repo 0.4.15."""
@@ -93,3 +112,26 @@ def test_commit_that_creates_the_repo_passes_on_main(tmp_path: Path) -> None:
     assert run_hook('git commit -m "chore: initial commit"', tmp_path).returncode == 0
     first_commit(tmp_path)
     assert run_hook('git commit -m "feat: x"', tmp_path).returncode == 2
+
+
+@pytest.mark.parametrize(
+    "switch",
+    [
+        "git switch -qc feat",
+        "git switch -C feat",
+        "git checkout -b feat",
+        "git checkout -qB feat",
+        "git branch feat && git switch feat",
+        "cd .. && git -C {repo} switch -c feat && cd {repo}",
+    ],
+)
+def test_commit_after_switching_off_develop_passes(tmp_path: Path, switch: str) -> None:
+    subprocess.run(["git", "init", "-q", "-b", "develop", str(tmp_path)], check=True)
+    first_commit(tmp_path)
+    command = f"{switch.format(repo=tmp_path)} && git commit -m x"
+    assert run_hook(command, tmp_path).returncode == 0
+
+
+def test_commit_after_switching_onto_develop_is_refused(repo: Path) -> None:
+    first_commit(repo)
+    assert run_hook("git switch develop && git commit -m x", repo).returncode == 2

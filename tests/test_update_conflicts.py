@@ -32,7 +32,6 @@ def test_conflicts_stop_the_update_after_the_template(
 ) -> None:
     calls: list[str] = []
     for name in (
-        "check_working_branch",
         "check_tool_not_older",
         "show_release_notes",
         "report_frozen_drift",
@@ -40,6 +39,7 @@ def test_conflicts_stop_the_update_after_the_template(
         "report_changes",
     ):
         monkeypatch.setattr(update, name, lambda *a, _n=name, **k: calls.append(_n))
+    monkeypatch.setattr(update, "enter_update_worktree", lambda root: root)
     monkeypatch.setattr(update, "require_tools", lambda *a: None)
     monkeypatch.setattr(update, "is_adopted", lambda root: False)
     monkeypatch.setattr(update, "template_commit", lambda root: "v0")
@@ -67,7 +67,6 @@ def test_the_follow_up_of_a_conflict_runs_the_converters(
     committed, the update still closes what the template leaves (pinned SHAs)."""
     converted: list[str] = []
     for name in (
-        "check_working_branch",
         "check_tool_not_older",
         "show_release_notes",
         "report_frozen_drift",
@@ -83,6 +82,7 @@ def test_the_follow_up_of_a_conflict_runs_the_converters(
         "load_stack",
     ):
         monkeypatch.setattr(update, name, lambda *a, **k: None)
+    monkeypatch.setattr(update, "enter_update_worktree", lambda root: root)
     monkeypatch.setattr(update, "require_tools", lambda *a: None)
     monkeypatch.setattr(update, "is_adopted", lambda root: False)
     monkeypatch.setattr(update, "template_commit", lambda root: "v0")

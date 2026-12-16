@@ -15,10 +15,12 @@ import threading
 import time
 from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
-from ion_repo.ci.jobs import Plan, Step
+from ion_repo.ci import cache
+from ion_repo.ci.jobs import PLAYWRIGHT_BROWSERS, Plan, Step
+from ion_repo.ci.parallel import Budget, batches, run_side_by_side, step_slots
 from ion_repo.ci.services import running_services
 from ion_repo.ci.verdict import JobOutcome
 
@@ -28,7 +30,6 @@ INHERITED_TO_DROP = ("VIRTUAL_ENV", "DATABASE_URL", "REDIS_URL", "PYTHONPATH")
 # Chrome for Lighthouse (CHROME_PATH): the machine's, otherwise Playwright's Chromium. On GitHub,
 # the runner image ships one; on a machine, lhci fails without it.
 CHROME_NAMES = ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser")
-PLAYWRIGHT_BROWSERS = Path.home() / ".cache" / "ms-playwright"
 # Under WSL, chrome-launcher (Lighthouse) thinks it runs Windows' Chrome and passes it a
 # Windows-style `--user-data-dir`: a Linux Chromium turns it into a folder
 # "C:\Users\…\lighthouse.N" in the current folder. This launcher translates the path back.
@@ -55,6 +56,8 @@ class Workspace:
     root: Path
     log_dir: Path
     container_prefix: str
+    cache_dir: Path | None = None  # the repo's tool caches; None: cold run, none read or written
+    budget: Budget | None = None  # cores shared by the run's steps; None: steps in series
 
 
 def say(message: str) -> None:
@@ -98,8 +101,9 @@ def wsl_chrome_launcher(chrome: str) -> str:
 def run_lanes(plans: list[Plan], workspace: Workspace) -> list[JobOutcome]:
     """Runs each lane in its thread; returns the outcomes in the order of the plans."""
     lanes: dict[str, list[Plan]] = {}
-    for plan in plans:
+    for plan in sorted(plans, key=lambda plan: plan.is_after_build):  # stable: file order kept
         lanes.setdefault(plan.lane, []).append(plan)
+    workspace = replace(workspace, budget=Budget())
     with ThreadPoolExecutor(max_workers=len(lanes) or 1) as executor:
         futures = [executor.submit(_run_lane, lane, workspace) for lane in lanes.values()]
         outcomes = {outcome.name: outcome for future in futures for outcome in future.result()}
@@ -117,19 +121,81 @@ def run_job(plan: Plan, workspace: Workspace) -> JobOutcome:
     failed_step = ""
     try:
         with running_services(plan.services, f"{workspace.container_prefix}-{name}") as urls:
-            env = base_env({**plan.env, **urls})
-            for step in plan.steps:
-                if failed_step and not step.should_always_run:
-                    continue
-                if not run_step(step, workspace.root, env, log_path, name):
-                    failed_step = failed_step or step.label
+            cache_env = _job_cache_env(plan, workspace)
+            urls = {plan.url_names.get(name, name): url for name, url in urls.items()}
+            prefix = f"{workspace.container_prefix}-{name}-{os.getpid()}"
+            tag_env = {"ION_REPO_CI_PREFIX": prefix}
+            env = base_env({**plan.env, **urls, **cache_env, **tag_env})
+            for batch in batches(plan.steps):
+                runnable = [step for step in batch if not failed_step or step.should_always_run]
+                failed_in_batch = _run_batch(runnable, workspace, env, log_path, name)
+                failed_step = failed_step or failed_in_batch
     except Exception as error:  # a service that does not start fails the job, not the CI
         _append(log_path, f"\n!! {error}\n")
         failed_step = failed_step or f"services : {error}"
+    if not failed_step:
+        _save_job_caches(plan, workspace)
     say(f"[{name}] {'FAILED at "' + failed_step + '"' if failed_step else 'ok'}")
     if failed_step:
         say(_tail(log_path))
     return JobOutcome(name, not failed_step, failed_step)
+
+
+def _run_batch(
+    steps: list[Step], workspace: Workspace, env: Mapping[str, str], log_path: Path, job: str
+) -> str:
+    """Runs steps side by side within the shared budget; the first failed label, or ""."""
+
+    def run(step: Step) -> bool:
+        return _run_held(step, workspace, env, log_path, job)
+
+    if len(steps) < 2 or workspace.budget is None:
+        failed = [step.label for step in steps if not run(step)]
+        return failed[0] if failed else ""
+    step_logs = [log_path.with_name(f"{log_path.stem}.{index}.log") for index in range(len(steps))]
+    log_of = dict(zip((step.label for step in steps), step_logs, strict=True))
+
+    def run_logged(step: Step) -> bool:
+        return _run_held(step, workspace, env, log_of[step.label], job)
+
+    passed = run_side_by_side(steps, run_logged, workspace.budget)
+    for step_log in step_logs:  # one log per step, gathered into the job's in plan order
+        _append(log_path, step_log.read_text(errors="replace"))
+        step_log.unlink()
+    failed = [step.label for step, ok in zip(steps, passed, strict=True) if not ok]
+    return failed[0] if failed else ""
+
+
+def _run_held(
+    step: Step, workspace: Workspace, env: Mapping[str, str], log_path: Path, job: str
+) -> bool:
+    """Runs the step; a pytest or heavy test runner waits for, then holds, its slots meanwhile."""
+    budget = workspace.budget
+    held = 0
+    if budget is not None:
+        held = budget.hold(step_slots(step, workspace.root, budget.total))
+    try:
+        return run_step(step, workspace.root, env, log_path, job)
+    finally:
+        if budget is not None and held:
+            budget.give(held)
+
+
+def _job_cache_env(plan: Plan, workspace: Workspace) -> dict[str, str]:
+    if workspace.cache_dir is None:
+        return {}
+    return cache.python_cache_env(workspace.cache_dir, _scratch(plan, workspace))
+
+
+def _save_job_caches(plan: Plan, workspace: Workspace) -> None:
+    """A green job hands its caches to the store; a red one leaves it as it was."""
+    if workspace.cache_dir is not None:
+        cache.save_python_caches(workspace.cache_dir, _scratch(plan, workspace))
+        cache.save_node_caches(workspace.cache_dir, workspace.root, plan.pnpm_dirs)
+
+
+def _scratch(plan: Plan, workspace: Workspace) -> Path:
+    return workspace.log_dir / "cache" / plan.job.name
 
 
 def run_step(step: Step, root: Path, env: Mapping[str, str], log_path: Path, job: str) -> bool:

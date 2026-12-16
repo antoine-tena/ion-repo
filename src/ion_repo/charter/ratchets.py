@@ -10,6 +10,7 @@ import ast
 import re
 from collections.abc import Callable
 
+from ion_repo.charter.constants import constant_homonyms, constant_names, constant_units
 from ion_repo.charter.repo import Params, Repo, outside_tests
 
 Counter = Callable[[Repo, Params], tuple[int, list[str]]]
@@ -30,6 +31,18 @@ def file_size(repo: Repo, params: Params) -> tuple[int, list[str]]:
         lines = len(path.read_text("utf-8").splitlines())
         if lines > ceiling:
             culprits.append(f"{lines:5d}  {repo.rel(path)}")
+    return len(culprits), sorted(culprits, reverse=True)
+
+
+def instructions_size(repo: Repo, params: Params) -> tuple[int, list[str]]:
+    """At most `max_bytes` (10000) per instruction file (`CLAUDE.md`), loaded whole into every
+    session. Bytes, not lines: a single line can hold thousands of characters."""
+    ceiling = params.get("max_bytes", 10_000)
+    culprits = []
+    for path in repo.tracked(params["files"]):
+        size = len(path.read_bytes())
+        if size > ceiling:
+            culprits.append(f"{size:6d}  {repo.rel(path)}")
     return len(culprits), sorted(culprits, reverse=True)
 
 
@@ -114,8 +127,12 @@ def test_density(repo: Repo, params: Params) -> tuple[int, list[str]]:
 
 COUNTERS: dict[str, Counter] = {
     "file-size": file_size,
+    "instructions-size": instructions_size,
     "long-routes": long_routes,
     "django-locks": django_locks,
     "occurrences": occurrences,
     "test-density": test_density,
+    "constant-names": constant_names,
+    "constant-units": constant_units,
+    "constant-homonyms": constant_homonyms,
 }

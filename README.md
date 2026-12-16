@@ -17,6 +17,8 @@ Make Claude Code build production-grade repos, bring yours up to that grade, and
 
 [**Reference**](docs/reference.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Français](README.fr.md)
 
+*ion-repo is one of the tools of the Ion family: the tools that walk each project from its birth to its light.*
+
 <img src="docs/assets/kiln-new.gif" alt="ion repo new my-app asks three questions (what you build, how big, the team's language), creates a Django and Nuxt app with its first commit, then ion repo check passes ruff, mypy, pytest, ESLint, the type checks and charter, and ion repo score gives it 100/100" width="820">
 
 <i>A real run, played at 1.5× with the waits cut: <code>ion repo new</code>, then <code>ion repo check</code> and <code>ion repo score</code> in the new repo.</i>
@@ -70,7 +72,11 @@ ion-repo itself calls no AI and needs no API key.
 overwriting a file (39), `ion repo fix` closes what a script can, one commit per rule (65), and
 `ion repo score --roadmap` hands the rest to Claude Code. `/repo:modernize` pins what the code does
 today with tests first, then closes each gap in its own commit, proven by `ion repo score --rule`:
-100/100. The demo repo's README gives the commands to replay it.
+100/100. The demo repo's README gives the commands to replay it. To reorganize a tree and rename
+files without changing behavior, `/repo:tidy` moves them on a plan you approve; `/repo:dedupe` merges
+duplicates and `/repo:split` cuts files over the size limits, the same way. The whole refactor runs in
+seven passes, none changing behavior: `/repo:safeguard` (tests), `/repo:prune` (dead code), dedupe, split,
+tidy, `/repo:tighten` (lint, types, errors, constants) and `/repo:document` (README, repo map, comments).
 
 ## Install
 
@@ -95,7 +101,7 @@ A new repo:
 ```console
 $ ion repo new my-app            # three questions, then a private GitHub repo (--no-github: local)
 $ cd my-app && ion repo dev      # dev servers in the background, databases first, logs offered
-$ ion repo check                 # ruff, mypy, ESLint, type checks, then charter (--tests: the suites)
+$ ion repo check                 # ruff, mypy, ESLint, type checks, then charter (--tests: the suites of what changed)
 $ claude                     # Claude Code, with ion-repo's rules, skills and hooks loaded
 ```
 
@@ -117,6 +123,7 @@ $ claude                     # Claude Code works it off, with ion-repo's rules, 
 | A data dashboard (`dashboard`) | polars, marimo, Plotly | Streamlit |
 | A data analysis (`analysis`) | polars, marimo, Plotly | — |
 | A command-line tool (`cli`) | Python, installable, with its own Claude Code plugin if you want one | — |
+| A desktop app (`desktop`) | its Rust core | Tauri 2 + React, Windows and macOS installers built by the CI |
 
 Next.js, Vite + React, Dash and Java 25 + Maven are there too, and ion-repo's tests generate and check every
 combination. Django and Nuxt are complete; the other stacks are frozen but maintained: new grid
@@ -124,7 +131,7 @@ rules go to Django and Nuxt first.
 
 Every repo also gets uv, pnpm and podman (never pip, npm or docker), CI that calls ion-repo's
 reusable workflows, protected `main` and `develop` branches, a `docs/backlog/` of typed tickets,
-and a size (`tiny`, `small`, `medium` or `large`) that sets how much process it carries. A
+one file each, and a size (`tiny`, `small`, `medium` or `large`) that sets how much process it carries. A
 Django app can ship to a hardened VPS (Caddy, read-only containers, automatic rollback, tested
 backups), a Nuxt front to Vercel.
 

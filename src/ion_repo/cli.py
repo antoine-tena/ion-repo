@@ -2,6 +2,7 @@
 date."""
 
 import argparse
+import datetime
 import re
 import sys
 import time
@@ -23,9 +24,9 @@ EXIT_FAILURE = 1
 EXIT_INTERRUPTED = 130  # 128 + SIGINT, as shells report it
 PROJECT_NAME = re.compile(r"[a-z][a-z0-9-]*")
 SIZES = ("tiny", "small", "medium", "large")
-PROJECT_TYPES = ("app", "api", "site", "dashboard", "analysis", "cli")
+PROJECT_TYPES = ("app", "api", "site", "dashboard", "analysis", "cli", "desktop")
 BACKENDS = ("django", "fastapi", "data", "cli", "java", "none")
-FRONTENDS = ("nuxt", "next", "astro", "vite-react", "streamlit", "dash", "none")
+FRONTENDS = ("nuxt", "next", "astro", "vite-react", "tauri", "streamlit", "dash", "none")
 LANGUAGES = ("en", "fr")
 
 
@@ -34,7 +35,21 @@ COMMAND_GROUPS = (
     ("Project", ("new", "adopt", "install", "publish", "update", "set", "tickets", "waive")),
     (
         "Day to day",
-        ("dev", "check", "ci", "contract", "doctor", "pause", "frame", "eval-skills", "completion"),
+        (
+            "dev",
+            "check",
+            "preview",
+            "clones",
+            "ci",
+            "contract",
+            "doctor",
+            "backlog",
+            "session",
+            "pause",
+            "frame",
+            "eval-skills",
+            "completion",
+        ),
     ),
     ("The grid", ("grid", "score", "fix", "bot")),
     ("All repos", ("status", "update --all", "version")),
@@ -72,6 +87,8 @@ NO_RECAP_COMMANDS = frozenset(
         "frame",
         "eval-skills",
         "bot",
+        "clones",
+        "preview",
     }
 )
 HELP_FLAGS: tuple[list[str], ...] = ([], ["-h"], ["--help"])
@@ -183,6 +200,29 @@ def build_parser() -> argparse.ArgumentParser:
     check_parser.add_argument(
         "--all", action="store_true", help="the whole repo, not only the branch's changes"
     )
+    check_parser.add_argument(
+        "--site", metavar="SLUG", help="fleet repo: the checks of this site alone"
+    )
+    check_parser.add_argument(
+        "--json", action="store_true", help="with --site: the report alone, as JSON"
+    )
+    preview_parser = commands.add_parser(
+        "preview", help="fleet repo: upload one site as a preview of its Worker"
+    )
+    preview_parser.add_argument("--site", metavar="SLUG", required=True, help="the site")
+    preview_parser.add_argument(
+        "--json", action="store_true", help='the answer alone: {"slug": ..., "address": ...}'
+    )
+    clones_parser = commands.add_parser(
+        "clones", help="the duplicated code the branch brought, beside the original to reuse"
+    )
+    clones_scope = clones_parser.add_mutually_exclusive_group()
+    clones_scope.add_argument(
+        "--base", help="compare with this ref (default: where the branch left develop)"
+    )
+    clones_scope.add_argument(
+        "--all", action="store_true", help="every duplicate of the repo, not only the branch's"
+    )
     _add_ci_command(commands)
     commands.add_parser("contract", help="regenerate openapi.json and the frontend types")
     version_parser = commands.add_parser(
@@ -229,6 +269,7 @@ def build_parser() -> argparse.ArgumentParser:
     tickets_parser.add_argument("paths", nargs="*", help="more files to convert")
     tickets_parser.add_argument("--yes", action="store_true", help="write without asking")
     tickets_parser.add_argument("--dry-run", action="store_true", help="show, write nothing")
+    _add_session_command(commands)
     _add_waive_command(commands)
     completion_parser = commands.add_parser(
         "completion", help="shell completion script (eval it in ~/.bashrc)"
@@ -369,6 +410,42 @@ def _add_frame_command(commands: argparse._SubParsersAction[_KilnParser]) -> Non
     )
 
 
+def _add_session_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
+    backlog_parser = commands.add_parser(
+        "backlog", help="the map of docs/backlog/: production, each release's tickets, the rest"
+    )
+    backlog_parser.add_argument(
+        "--release", help="one release only, by its name or version (`v3.2.0`)"
+    )
+    backlog_parser.add_argument(
+        "--archive",
+        action="store_true",
+        help="move the closed tickets of past months from done.md to done/YYYY-MM.md",
+    )
+    session_parser = commands.add_parser(
+        "session", help="the line that opens a Claude Code session on backlog tickets"
+    )
+    session_parser.add_argument("tickets", nargs="+", help="ticket IDs (T-12, 12, <repo>#T-12)")
+    session_parser.add_argument(
+        "--effort",
+        choices=("low", "medium", "high", "xhigh", "max"),
+        help="instead of the tickets' (their Session field, else their size)",
+    )
+    session_parser.add_argument(
+        "--note", action="append", default=[], help="a line added to the prompt (repeatable)"
+    )
+    session_parser.add_argument(
+        "--subagent",
+        action="store_true",
+        help="print the brief for the `ticket` subagent (one ticket) instead of a line to paste",
+    )
+    session_parser.add_argument(
+        "--agy",
+        action="store_true",
+        help="print the line that opens Antigravity CLI (`agy`) instead of Claude Code's",
+    )
+
+
 def _add_eval_skills_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
     eval_parser = commands.add_parser(
         "eval-skills", help="check that the repo plugin's skills fire (asks three ok first)"
@@ -400,7 +477,7 @@ def _add_waive_command(commands: argparse._SubParsersAction[_KilnParser]) -> Non
     waive_parser.add_argument("--reason", default="", help="why (required)")
     waive_parser.add_argument("--paths", nargs="+", default=[], help="git patterns covered")
     waive_parser.add_argument(
-        "--renew", action="store_true", help="renew: next step, reason asked again"
+        "--renew", action="store_true", help="renew: next step, reason asked again, paths kept"
     )
     waive_parser.add_argument("--permanent", action="store_true", help="waiver with no deadline")
     waive_parser.add_argument("--upstream", default="", help="issue or PR opened on ion-repo")
@@ -423,6 +500,11 @@ def _add_new_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
     new_parser.add_argument("--backend", choices=BACKENDS, help="backend (otherwise suggested)")
     new_parser.add_argument("--frontend", choices=FRONTENDS, help="frontend (otherwise suggested)")
     new_parser.add_argument("--podman", action="store_true", help="podman containers")
+    new_parser.add_argument(
+        "--fleet",
+        action="store_true",
+        help="one repo for many Astro sites (core/, sites/<slug>/)",
+    )
     new_parser.add_argument(
         "--vps", metavar="USER@HOST", help="deploy to this server (Django + podman)"
     )
@@ -449,6 +531,9 @@ def _add_ci_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
     )
     ci_parser.add_argument("--no-push", action="store_true", help="keep the note local")
     ci_parser.add_argument("--keep", action="store_true", help="keep the commit's worktree")
+    ci_parser.add_argument(
+        "--cold", action="store_true", help="ignore the tool caches kept between runs"
+    )
     ci_parser.add_argument("--status", action="store_true", help="verdict only, no replay")
 
 
@@ -519,8 +604,16 @@ def _new_project_request(arguments: argparse.Namespace) -> new.NewProjectRequest
     ):
         if value:
             answers[key] = value
+    if arguments.backend == arguments.frontend == "none":
+        # A repo without code is a Claude Code plugin: the only way the template takes it.
+        answers["claude_plugin"] = True
+        answers.setdefault("plugin_root", True)
     if arguments.podman:
         answers["podman"] = True
+    if arguments.fleet:
+        # A fleet is Astro without a backend: nothing left to ask about the stack.
+        answers.update({"fleet": True, "frontend": "astro", "backend": "none"})
+        answers.setdefault("project_type", "site")
     if arguments.vps:
         answers.update(deploy="vps", vps_host=arguments.vps)
     if arguments.goal:
@@ -688,9 +781,15 @@ def _dispatch_in_repo(arguments: argparse.Namespace, root: Path) -> None:
             service=arguments.service,
         )
     elif command == "check":
-        from ion_repo import check
+        _dispatch_check(root, arguments)
+    elif command == "preview":
+        from ion_repo import sites
 
-        check.check_project(root, arguments.tests, arguments.all)
+        sites.preview_site(root, arguments.site, as_json=arguments.json)
+    elif command == "clones":
+        from ion_repo import clones
+
+        clones.clones(root, arguments.base, whole_repo=arguments.all)
     elif command == "ci":
         _dispatch_ci(root, arguments)
     elif command == "contract":
@@ -710,6 +809,27 @@ def _dispatch_in_repo(arguments: argparse.Namespace, root: Path) -> None:
             assume_yes=arguments.yes,
             dry_run=arguments.dry_run,
             ask=input if is_interactive() else None,
+        )
+    elif command == "backlog":
+        from ion_repo import backlog_map, done_archive
+
+        if arguments.archive:
+            moved = done_archive.archive(root, datetime.date.today())
+            print(
+                f"Moved to docs/backlog/done/: {', '.join(moved)}." if moved else "Nothing to move."
+            )
+        else:
+            print("\n".join(backlog_map.draw(root, arguments.release)))
+    elif command == "session":
+        from ion_repo import session
+
+        session.session(
+            root,
+            arguments.tickets,
+            arguments.effort,
+            arguments.note,
+            subagent=arguments.subagent,
+            agy=arguments.agy,
         )
     elif command == "set":
         from ion_repo import settings
@@ -759,7 +879,8 @@ def _repo_root_or_hint() -> Path:
 def _show_banner(arguments: argparse.Namespace) -> None:
     """Banner of the long commands; the fleet's repos are in the code folder."""
     action = BANNER_ACTIONS.get(arguments.command)
-    if action is None:
+    # A JSON report is read by a program: nothing but it on standard output.
+    if action is None or (arguments.command == "check" and arguments.json):
         return
     if (
         arguments.command in ("new", "status", "doctor")
@@ -769,6 +890,19 @@ def _show_banner(arguments: argparse.Namespace) -> None:
         banner.show_banner(action if arguments.command != "update" else "update of the repos")
         return
     banner.show_banner(action, _repo_root_or_hint())
+
+
+def _dispatch_check(root: Path, arguments: argparse.Namespace) -> None:
+    from ion_repo import check, sites
+
+    if arguments.json and not arguments.site:
+        raise KilnError("--json goes with --site")
+    if arguments.site is None:
+        check.check_project(root, arguments.tests, arguments.all)
+        return
+    if arguments.tests or arguments.all:
+        raise KilnError("--site checks one site: no --tests, no --all")
+    sites.check_site(root, arguments.site, as_json=arguments.json)
 
 
 def _dispatch_ci(root: Path, arguments: argparse.Namespace) -> None:
@@ -786,6 +920,7 @@ def _dispatch_ci(root: Path, arguments: argparse.Namespace) -> None:
         skipped_jobs,
         should_push=not arguments.no_push,
         should_keep=arguments.keep,
+        is_cold=arguments.cold,
     )
     print("\n" + verdict.render(), end="")
     if not verdict.is_success:
@@ -857,7 +992,8 @@ def main() -> None:
         _recap(arguments, started, succeeded=True)
         if steps:
             ui.panel("Next steps", steps)
-        tool_update.offer(arguments.command)
+        if not _is_report(arguments):
+            tool_update.offer(arguments.command)
     except KilnError as error:
         ui.error(str(error))
         sys.exit(EXIT_FAILURE)
@@ -868,7 +1004,12 @@ def main() -> None:
         sys.exit(EXIT_INTERRUPTED)
 
 
+def _is_report(arguments: argparse.Namespace) -> bool:
+    """A JSON answer read by a program: nothing else on standard output."""
+    return arguments.command in ("check", "preview") and arguments.json
+
+
 def _recap(arguments: argparse.Namespace, started: float, *, succeeded: bool) -> None:
     """Recap of the commands with steps; `dev` runs until stopped, `ci` has its verdict."""
-    if arguments.command not in NO_RECAP_COMMANDS:
+    if arguments.command not in NO_RECAP_COMMANDS and not _is_report(arguments):
         ui.recap(arguments.command, started, succeeded=succeeded)

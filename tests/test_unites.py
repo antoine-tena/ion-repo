@@ -84,6 +84,34 @@ def test_python_dirs_cover_backend_and_python_frontend() -> None:
     assert stack.pnpm_dir is None
 
 
+@pytest.mark.parametrize("frontend", ["astro", "tauri", "vite-react"])
+def test_the_front_tests_run_only_on_request(frontend: str) -> None:
+    stack = Stack(backend="none", frontend=frontend, has_podman=False)
+
+    assert "frontend test" not in [command.label for command in stack.check_commands()]
+    assert "frontend test" in [command.label for command in stack.check_commands(with_tests=True)]
+
+
+def test_an_astro_front_runs_its_test_script_only_when_package_json_declares_it(
+    tmp_path: Path,
+) -> None:
+    stack = Stack(backend="none", frontend="astro", has_podman=False)
+    front = tmp_path / "frontend"
+    front.mkdir()
+    (front / "package.json").write_text(
+        '{"scripts": {"lint": "eslint .", "typecheck": "astro check"}}'
+    )
+
+    without = [command.label for command in _check_commands(tmp_path, stack, with_tests=True)]
+    assert "frontend test" not in without
+
+    (front / "package.json").write_text(
+        '{"scripts": {"lint": "eslint .", "typecheck": "astro check", "test": "vitest run"}}'
+    )
+    with_test = [command.label for command in _check_commands(tmp_path, stack, with_tests=True)]
+    assert "frontend test" in with_test
+
+
 def test_checks_end_with_charter() -> None:
     commands = Stack(backend="fastapi", frontend="next", has_podman=False).check_commands()
 
@@ -114,10 +142,17 @@ def test_a_docs_only_change_runs_the_charter_on_its_files_alone(tmp_path: Path) 
     stack = Stack(backend="django", frontend="nuxt", has_podman=False)
     (tmp_path / "docs").mkdir()
     (tmp_path / "docs/notes.md").write_text("notes\n")
+    (tmp_path / "charter.toml").touch()
 
     commands = _check_commands(tmp_path, stack, changed=["docs/notes.md", "docs/gone.md"])
 
     assert [command.argv for command in commands] == [("charter", "file", "docs/notes.md")]
+
+
+def test_a_repo_without_charter_toml_skips_the_charter(tmp_path: Path) -> None:
+    stack = Stack(backend="aucun", frontend="aucun", has_podman=False)
+
+    assert "charter" not in [command.label for command in _check_commands(tmp_path, stack)]
 
 
 def test_a_backend_change_runs_the_backend_checks_not_the_frontend_ones(tmp_path: Path) -> None:
@@ -132,6 +167,7 @@ def test_an_npm_front_is_checked_by_npm_and_only_with_its_own_scripts(tmp_path: 
     stack = Stack(backend="aucun", frontend="vite-react", has_podman=False, frontend_dir=".")
     (tmp_path / "package.json").write_text('{"scripts": {"lint": "eslint ."}}')
     (tmp_path / "package-lock.json").write_text("{}")
+    (tmp_path / "charter.toml").touch()
 
     commands = _check_commands(tmp_path, stack)
 
@@ -145,6 +181,7 @@ def test_a_python_tool_the_repo_lacks_is_skipped_not_spawned(tmp_path: Path) -> 
     venv_bin.mkdir(parents=True)
     (venv_bin / "ruff").touch()
     (tmp_path / "backend" / "pyproject.toml").write_text('[dependency-groups]\ndev = ["ruff"]\n')
+    (tmp_path / "charter.toml").touch()
 
     labels = [command.label for command in _check_commands(tmp_path, stack)]
 
@@ -256,6 +293,15 @@ def test_team_accepts_a_comma_list() -> None:
     assert parse_assignments(["equipe=a", "frontend=aucun"]) == {"team": ["a"], "frontend": "none"}
     films = {"large_files": ["public/film.mp4", "public/film.webm"]}
     assert parse_assignments(["large_files=public/film.mp4,public/film.webm"]) == films
+
+
+def test_source_folders_can_be_set() -> None:
+    # A npm workspace keeps its front and its back in folders of its own (cinematch).
+    assert parse_assignments(["frontend_dir=frontend", "backend_dir=server"]) == {
+        "frontend_dir": "frontend",
+        "backend_dir": "server",
+    }
+    assert parse_assignments(["frontend_dir=."]) == {"frontend_dir": "."}
 
 
 def test_sentence_with_a_colon_stays_text() -> None:
@@ -412,6 +458,27 @@ def test_adopted_repo_stack_comes_from_its_files(tmp_path: Path) -> None:
     (tmp_path / "frontend").mkdir()
     (tmp_path / "frontend" / "nuxt.config.ts").touch()
     assert load_stack(tmp_path) == Stack(backend="django", frontend="nuxt", has_podman=False)
+
+
+def test_a_tauri_app_checks_its_rust_core_with_cargo() -> None:
+    stack = Stack(backend="none", frontend="tauri", has_podman=False)
+
+    commands = {command.label: command for command in stack.check_commands(with_tests=True)}
+
+    assert stack.cargo_dir == "frontend/src-tauri"
+    assert commands["frontend/src-tauri clippy"].argv[:2] == ("cargo", "clippy")
+    assert commands["frontend/src-tauri cargo test"].directory == "frontend/src-tauri"
+    assert stack.dev_commands()[0].argv == ("pnpm", "tauri", "dev")
+
+
+def test_adopted_tauri_app_is_found_before_its_vite_front(tmp_path: Path) -> None:
+    (tmp_path / "src-tauri").mkdir()
+    (tmp_path / "src-tauri" / "tauri.conf.json").write_text("{}")
+    (tmp_path / "vite.config.ts").touch()
+
+    stack = load_stack(tmp_path)
+
+    assert (stack.frontend, stack.frontend_dir, stack.cargo_dir) == ("tauri", ".", "src-tauri")
 
 
 def test_adopted_repo_declares_its_size_in_its_charter(tmp_path: Path) -> None:

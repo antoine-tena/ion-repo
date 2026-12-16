@@ -49,21 +49,52 @@ jobs:
     with:
       directory: {{ bd }}
 {%- endif %}
-{%- if frontend in ['nuxt', 'next', 'astro', 'vite-react'] %}
+{%- if frontend in ['nuxt', 'next', 'astro', 'vite-react', 'tauri'] %}
 
   frontend:
     uses: antoine-tena/ion-repo/.github/workflows/pnpm.yml@{{ kiln_pin }}
     with:
+{%- if fleet %}
+      fetch_tags: true
+{%- endif %}
 {%- if fd != 'frontend' %}
       directory: {{ fd }}
 {%- endif %}
+{%- if node_manager == 'npm' %}
+      manager: npm
+{%- endif %}
       scripts: |
         lint
-        typecheck
-{%- if frontend == 'vite-react' %}
+{%- if fleet %}
         test
+        check:sites --all
+{%- else %}
+        typecheck
+{%- if frontend in ['nuxt', 'vite-react', 'tauri'] %}
+        test
+{%- elif frontend == 'astro' %}
+        --if-present test
 {%- endif %}
         build
+{%- endif %}
+{%- if frontend == 'tauri' %}
+
+  # The app built natively where it ships: Windows{% if desktop_macos %} and macOS{% endif %} installers, as artifacts.
+  desktop:
+    uses: antoine-tena/ion-repo/.github/workflows/tauri.yml@{{ kiln_pin }}
+{%- if fd != 'frontend' or linux_sidecar_bin or not desktop_macos %}
+    with:
+{%- if fd != 'frontend' %}
+      directory: {{ fd }}
+{%- endif %}
+{%- if linux_sidecar_bin %}
+      linux_sidecar_bin: {{ linux_sidecar_bin }}
+{%- endif %}
+{%- if not desktop_macos %}
+      runners: '["windows-latest"]'
+{%- endif %}
+{%- endif %}
+{%- endif %}
 {%- elif frontend in ['streamlit', 'dash'] %}
 
   frontend:
@@ -94,7 +125,7 @@ jobs:
     uses: antoine-tena/ion-repo/.github/workflows/secrets.yml@{{ kiln_pin }}
 
 {%- set uv_dirs = ([bd] if backend not in ['none', 'java'] else []) + ([fd] if frontend in ['streamlit', 'dash'] else []) %}
-{%- set pnpm_dir = fd if frontend in ['nuxt', 'next', 'astro', 'vite-react'] else '' %}
+{%- set pnpm_dir = fd if frontend in ['nuxt', 'next', 'astro', 'vite-react', 'tauri'] else '' %}
 {%- if uv_dirs or pnpm_dir or backend == 'java' %}
 
   security:
@@ -102,6 +133,9 @@ jobs:
     with:
       uv: "{{ uv_dirs | join(' ') }}"
       pnpm: "{{ pnpm_dir }}"
+{%- if pnpm_dir and node_manager == 'npm' %}
+      manager: npm
+{%- endif %}
 {%- if backend == 'java' %}
       maven: {{ bd }}
 {%- endif %}

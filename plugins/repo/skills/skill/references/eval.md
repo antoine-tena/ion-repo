@@ -4,7 +4,8 @@ Adapted from Anthropic's skill-creator (Apache-2.0, `../LICENSE.txt`). Only when
 for it, or when a skill misfires or does its job badly: each case is a Claude session on the
 user's quota.
 
-1. **Cases**, in `plugins/<tool>/evals/<case>/` (`cases.md`):
+1. **Cases**, in `plugins/<tool>/evals/<case>/` (`cases.md`; a repo that is its own plugin:
+   `evals/<case>/` at its root, and `claude plugin eval .` below):
    - Trigger: 3 to 5 real sentences the user would type, each tagged `[trigger, <skill>]`;
      plus 2 or 3 near misses (same words, another need) tagged `[trigger, none]`.
    - Behavior, when the output can be checked: 2 or 3 tasks tagged `[behavior, <skill>]`, one

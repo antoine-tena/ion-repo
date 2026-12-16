@@ -1,6 +1,7 @@
 """The template engine: Copier, or ion-render when `ION_REPO_ENGINE=ion-render`. Copier stays the
 default until ion-render's parity is proven. What ion-render's contract cannot do yet goes to
-Copier whatever the setting: the questionnaire, and a copy without a revision to take."""
+Copier whatever the setting: the questionnaire, a copy without a revision to take, and the
+pieces of other Ion tools (`pieces.py` updates them with Copier itself)."""
 
 from __future__ import annotations
 

@@ -1,0 +1,23 @@
+# What this fleet sells and what each site must hold to. ion-repo creates this file once and
+# never rewrites it: the values are the fleet's.
+
+# The sorts of site, the `case` of a site.toml.
+cases = ["website"]
+
+# Hosts a page may load something from, besides its own and the site's `studio`.
+allowed_domains = []
+
+# A host a page may never name, even inside a script.
+tracker_domains = [
+  "googletagmanager.com",
+  "google-analytics.com",
+  "doubleclick.net",
+  "connect.facebook.net",
+  "hotjar.com",
+  "clarity.ms",
+]
+
+# The `formula` of a site.toml, each with the most a page may load when it opens, in kilobytes
+# (text compressed as served, images and fonts as they are, deferred images left out).
+[formulas.standard]
+max_page_kb = 600

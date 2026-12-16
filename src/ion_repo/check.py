@@ -3,7 +3,8 @@ the test suites only with `--tests` (a merge skips them, the release runs them a
 
 By default only what the branch changed since the integration branch: a directory's checks run
 when one of its files changed, the charter's bans on the changed files alone (`charter file`).
-`--all` checks the whole repo; the release's CI does anyway.
+`--all` checks the whole repo, as a release or hotfix branch always does: it starts level with
+the integration branch, so its changes say nothing of what it ships.
 
 A Django backend's tests run as in the CI when `ci.yml` has its Django job: against that job's
 throwaway PostgreSQL and Redis, with its variables (`env`), as `ion repo ci` replays them; never
@@ -11,20 +12,24 @@ against the machine's `.env`, which may lack what the CI gives, nor a test datab
 session shares. Without such a job, they get the databases of the compose file.
 """
 
+import datetime
 import os
 import subprocess
+import time
 from pathlib import Path
 
 import yaml
 from ion_score import ui
 
 from ion_repo.charter import config as charter_config
+from ion_repo.check_scope import scope_of
 from ion_repo.ci.execution import base_env
 from ion_repo.ci.jobs import RELAYS, Plan, plan_job
 from ion_repo.ci.services import remove_orphan_containers, running_services
 from ion_repo.ci.workflow import CI_WORKFLOW, load_jobs
 from ion_repo.dev.backing import start_backing_services
 from ion_repo.dev.processes import PACKAGE_FILE, package_scripts, through_lock_manager
+from ion_repo.doctor import Level, rulesets_findings
 from ion_repo.install import (
     ensure_env_file,
     moved_from,
@@ -32,7 +37,10 @@ from ion_repo.install import (
     pnpm_install_command,
     sync_command,
 )
+from ion_repo.ledger import Run, append_run, flaky_tests, run_teeing, seconds_shown, slowest_tests
+from ion_repo.quarantine import quarantine_problems
 from ion_repo.shell import KilnError, run, run_status, step
+from ion_repo.sites import affected_sites, site_command
 from ion_repo.stack import Command, Stack, load_stack
 
 
@@ -54,18 +62,46 @@ def run_checks(root: Path, with_tests: bool = False, changed: list[str] | None =
         if moved_from(root / directory / ".venv") is not None:
             step(f"{directory}: venv moved, packages reinstalled")
             run(sync_command(root / directory / ".venv"), root / directory)
+    run_log = Run()
     for command in _check_commands(root, stack, with_tests, changed):
         step(f"Check: {command.label}")
-        if _run_check(root, command) != 0:
+        started = time.monotonic()
+        outputs: list[str] = []
+        if _run_check(root, command, outputs if with_tests else None) != 0:
             failed_checks.append(command.label)
+        elapsed = time.monotonic() - started
+        ui.note(f"{command.label}: {seconds_shown(elapsed)}")
+        run_log.stages.append((command.label, elapsed))
+        if outputs:
+            run_log.slowest = slowest_tests("".join(outputs))
+            run_log.flaky = flaky_tests("".join(outputs))
+    _print_stage_times(run_log)
+    if with_tests and changed is None:
+        _write_ledger(root, run_log)
     return failed_checks
 
 
-def _run_check(root: Path, command: Command) -> int:
+def _print_stage_times(run_log: Run) -> None:
+    if len(run_log.stages) > 1:
+        total = sum(seconds for _, seconds in run_log.stages)
+        ui.note(f"Stages: {seconds_shown(total)} in all")
+
+
+def _write_ledger(root: Path, run_log: Run) -> None:
+    """A full run (`--all`, a release branch) is recorded in the repo's test ledger, if any."""
+    branch = subprocess.run(
+        ["git", "branch", "--show-current"], cwd=root, capture_output=True, text=True, check=False
+    ).stdout.strip()
+    if append_run(root, run_log, branch or "detached", datetime.datetime.now(datetime.UTC).date()):
+        ui.note("Run appended to the test ledger")
+
+
+def _run_check(root: Path, command: Command, outputs: list[str] | None = None) -> int:
+    """Runs one check; `outputs` collects a test suite's output for the ledger."""
     is_tests = command.label == f"{command.directory} pytest"
     plan = _ci_django_job(root, command.directory) if is_tests else None
     if plan is None or plan.services is None:
-        return run_status(list(command.argv), root / command.directory)
+        return _execute(command, root / command.directory, None, outputs if is_tests else None)
     images = ", ".join(image for image in (plan.services.postgres, plan.services.redis) if image)
     ui.note(f"as the CI job {plan.job.name}: {images}, its variables")
     # Those of an ion repo check or ion repo ci killed before its cleanup (closed window, SIGKILL).
@@ -74,10 +110,28 @@ def _run_check(root: Path, command: Command) -> int:
     try:
         with running_services(plan.services, f"ion-repo-check-{os.getpid()}") as urls:
             env = base_env({**plan.env, **urls})
-            return run_status(list(command.argv), root / command.directory, env)
+            return _execute(command, root / command.directory, env, outputs if is_tests else None)
     except KilnError as error:
         print(error)
         return 1
+
+
+def _execute(
+    command: Command, cwd: Path, env: dict[str, str] | None, outputs: list[str] | None
+) -> int:
+    if outputs is None:
+        return run_status(list(command.argv), cwd, env)
+    code, output = run_teeing(list(command.argv), cwd, env)
+    outputs.append(output)
+    return code
+
+
+def _needs_compose_databases(root: Path) -> bool:
+    """Whether a test suite runs on the compose file's databases, shared with the dev servers
+    and the other worktrees: only without a Django job in `ci.yml`, whose throwaway services
+    each run gets for itself."""
+    stack = load_stack(root)
+    return any(_ci_django_job(root, directory) is None for directory in stack.python_dirs)
 
 
 def _ci_django_job(root: Path, directory: str) -> Plan | None:
@@ -106,12 +160,22 @@ def _check_commands(
     typed_directory = types.get("directory", stack.backend_dir) if isinstance(types, dict) else None
     commands: list[Command] = []
     for command in stack.check_commands(with_tests):
+        if command.label == "charter" and stack.is_fleet:
+            commands += _site_commands(root, changed)
         if command.label == "charter":
+            if charter_config.charter_path(root) is None:
+                ui.note("charter: no charter.toml, check skipped")
+                continue
             if changed is not None:
                 files = [path for path in changed if (root / path).is_file()]
                 if files:
                     commands.append(Command("charter", ".", ("charter", "file", *files)))
                 continue
+        elif command.label == f"{command.directory} pytest" and changed is not None:
+            scoped = _scoped_tests(root, command, changed)
+            if scoped is None:
+                continue
+            command = scoped
         elif not _touches(changed, command.directory):
             continue
         if command.label == f"{typed_directory} mypy":
@@ -121,6 +185,24 @@ def _check_commands(
             continue
         commands.append(through_lock_manager(root, command))
     return commands
+
+
+def _site_commands(root: Path, changed: list[str] | None) -> list[Command]:
+    slugs = affected_sites(root, changed)
+    ui.note(f"sites: {', '.join(slugs) or 'none to check'}")
+    return [site_command(slug) for slug in slugs]
+
+
+def _scoped_tests(root: Path, command: Command, changed: list[str]) -> Command | None:
+    """The pytest command limited to the tests the branch's changes reach, with a line saying
+    which and why; None when none is reached."""
+    scope = scope_of(root / command.directory, changed, command.directory)
+    ui.note(f"{command.label}: {scope.describe()} (ion repo check --all --tests: all)")
+    if scope.is_empty:
+        return None
+    if scope.is_whole:
+        return command
+    return Command(command.label, command.directory, (*command.argv, *scope.paths))
 
 
 def _missing_from_repo(root: Path, command: Command) -> str | None:
@@ -152,6 +234,18 @@ def _touches(changed: list[str] | None, directory: str) -> bool:
 
 def changed_files(root: Path) -> list[str]:
     """Files the branch changed since it left the integration branch, committed or not."""
+    diff = subprocess.run(
+        ["git", "diff", "--name-only", branch_base(root)],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return [line for line in diff.stdout.splitlines() if line]
+
+
+def branch_base(root: Path) -> str:
+    """The commit where the branch left the integration branch (origin's, else the local one)."""
     from ion_repo.fleet import integration_branch  # fleet imports check
 
     integration = integration_branch(root)
@@ -169,24 +263,45 @@ def changed_files(root: Path) -> list[str]:
             break
     if not base:
         raise KilnError(f"no common ancestor with {integration}: ion repo check --all")
-    diff = subprocess.run(
-        ["git", "diff", "--name-only", base], cwd=root, capture_output=True, text=True, check=True
+    return base
+
+
+RELEASE_BRANCH_PREFIXES = ("release/", "hotfix/")
+
+
+def _is_release_branch(root: Path) -> bool:
+    completed = subprocess.run(
+        ["git", "branch", "--show-current"], cwd=root, capture_output=True, text=True, check=False
     )
-    return [line for line in diff.stdout.splitlines() if line]
+    return completed.stdout.startswith(RELEASE_BRANCH_PREFIXES)
+
+
+def _relay_rulesets(root: Path) -> None:
+    """A release names a repo without its branch rulesets once; never a failure."""
+    for finding in rulesets_findings(root):
+        if finding.level is Level.WARN:
+            ui.note(f"{finding.label}: {finding.detail} ({finding.fix})")
 
 
 def check_project(root: Path, with_tests: bool = False, is_all: bool = False) -> None:
     """Runs each check, then fails listing those that failed; the tests get their databases.
-    Only what the branch changed, unless `is_all`."""
-    changed = None if is_all else changed_files(root)
+    Only what the branch changed, unless `is_all` or on a release branch."""
+    changed = None if is_all or _is_release_branch(root) else changed_files(root)
     if changed == []:
-        ui.success("Nothing changed since the integration branch: nothing to check.")
+        ui.note("Nothing changed since the integration branch: nothing was checked.")
+        ui.note("The whole repo, tests included: ion repo check --all --tests")
         return
     if changed is not None:
         ui.note(f"{len(changed)} changed files checked (ion repo check --all: the whole repo)")
-    if with_tests:
+    if with_tests and _needs_compose_databases(root):
         start_backing_services(root)
     failed_checks = run_checks(root, with_tests, changed)
+    if expired := quarantine_problems(root, datetime.datetime.now(datetime.UTC).date()):
+        for line in expired:
+            ui.note(line)
+        failed_checks.append("quarantine")
+    if is_all or _is_release_branch(root):
+        _relay_rulesets(root)
     if failed_checks:
         raise KilnError(f"failed checks: {', '.join(failed_checks)}")
     ui.success("All checks pass.")

@@ -6,13 +6,19 @@ changes here in the same commit. The names of before kiln 0.4.0 (`charte`, `secu
 `contrat-api`, French inputs) are still replayed: a project not yet updated cites them.
 """
 
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from ion_repo.ci.workflow import INLINE_KIND, Job
 
 GENERATED_DIFF = "git diff --exit-code -- ':(top,attr:linguist-generated=true)'"
 EXPORT_OPENAPI = "uv run python manage.py export_openapi --check --output ../openapi.json"
+OASDIFF = (
+    "docker.io/tufin/oasdiff:v1.39.0"
+    "@sha256:d552b750fa6adcc7787c7d8f656d4a9c2a9768a46cfcd9b68ec7191ca583ea1e"
+)
 DEFAULTS: Mapping[str, Mapping[str, str]] = {
     "django": {
         "directory": "backend",
@@ -37,6 +43,8 @@ DEFAULTS: Mapping[str, Mapping[str, str]] = {
         "frontend": "frontend",
         "export": EXPORT_OPENAPI,
         "generate": "pnpm generate:api",
+        "schema": "openapi.json",
+        "breaking-base": "main",
         "env": "",
     },
     "charter": {},
@@ -44,7 +52,9 @@ DEFAULTS: Mapping[str, Mapping[str, str]] = {
     "pnpm": {
         "directory": "frontend",
         "pnpm": "",
+        "manager": "pnpm",
         "scripts": "lint\ntypecheck\ntest\nbuild\n",
+        "fetch_tags": "false",
         "reports": "",
         "rapports": "",
     },
@@ -52,10 +62,21 @@ DEFAULTS: Mapping[str, Mapping[str, str]] = {
         "uv": "backend",
         "pnpm": "frontend",
         "pnpm-version": "",
+        "manager": "pnpm",
         "maven": "",
         "audit-level": "high",
     },
     "secrets": {},
+    "infra": {
+        "image": "",
+        "containerfiles": "",
+        "shellcheck": "",
+        "caddyfile": "",
+        "compose": "",
+        "setup": "",
+        "preparation": "",
+        "env": "",
+    },
     # Relays of before kiln 0.4.0, with their inputs of that time.
     "charte": {},
     "contrat-api": {
@@ -101,6 +122,23 @@ if ! command -v osv-scanner >/dev/null; then
   exit 1
 fi
 osv-scanner --recursive ."""
+# The same audit of every committed `Cargo.lock`; a repo without one needs no scanner.
+CARGO_SCAN = """\
+lockfiles=$(git ls-files ':(glob)**/Cargo.lock')
+if [ -z "$lockfiles" ]; then
+  echo "no Cargo.lock"
+  exit 0
+fi
+if ! command -v osv-scanner >/dev/null; then
+  echo "osv-scanner is missing: mise use -g osv-scanner (or brew install osv-scanner)" >&2
+  exit 1
+fi
+osv-scanner $(printf -- '--lockfile=%s ' $lockfiles)"""
+# Scripts of a `pnpm` job that write nothing shared (the part before a `:`).
+PURE_SCRIPTS = ("lint", "typecheck", "test")
+# Playwright's browsers, downloaded once per machine: `playwright install` is skipped when present.
+PLAYWRIGHT_BROWSERS = Path.home() / ".cache" / "ms-playwright"
+PLAYWRIGHT_INSTALL = "playwright install"
 BACK_LANE = "back"
 FRONT_LANE = "front"
 
@@ -113,6 +151,7 @@ class Step:
     command: str
     directory: str = "."
     should_always_run: bool = False
+    is_parallel: bool = False  # writes nothing the neighbouring steps read: may run beside them
 
 
 @dataclass(frozen=True)
@@ -133,16 +172,49 @@ class Plan:
     services: Services | None = None
     python_dirs: tuple[str, ...] = ()
     pnpm_dirs: tuple[str, ...] = ()
+    url_names: Mapping[str, str] = field(default_factory=dict)  # DATABASE_URL → the job's name
+    is_after_build: bool = False  # runs after the other jobs of its lane (shared build folder)
 
 
 def plan_job(job: Job) -> Plan:
     if job.kind == INLINE_KIND:
-        steps = tuple(Step(f"step {index}", command) for index, command in enumerate(job.commands))
-        return Plan(job, steps)
+        return _inline(job)
     kind = RELAYS.get(job.kind, job.kind)
     given = {LEGACY_INPUTS.get(name, name): value for name, value in job.inputs.items()}
     inputs = {**DEFAULTS[kind], **given}
     return PLANNERS[kind](job, inputs)
+
+
+def _inline(job: Job) -> Plan:
+    commands = [_playwright_install(command) for command in job.commands]
+    steps = tuple(
+        Step(f"step {index}", command)
+        for index, command in enumerate(commands)
+        if command is not None
+    )
+    if not job.service_images:
+        return Plan(job, steps)
+    services = Services(
+        job.database, job.service_images.get("postgres", ""), job.service_images.get("redis", "")
+    )
+    return Plan(
+        job,
+        steps,
+        env=dict(job.env),
+        services=services,
+        url_names=job.url_names,
+        is_after_build=True,
+    )
+
+
+def _playwright_install(command: str) -> str | None:
+    """The command, or None if it only installs a browser the machine already has; without
+    `--with-deps`, which asks root for system packages."""
+    if PLAYWRIGHT_INSTALL not in command:
+        return command
+    if any(PLAYWRIGHT_BROWSERS.glob("chromium-*")):
+        return None
+    return command.replace(" --with-deps", "")
 
 
 def parse_env(lines: str) -> dict[str, str]:
@@ -161,6 +233,7 @@ def _django(job: Job, inputs: Mapping[str, str]) -> Plan:
             "uv run python manage.py makemigrations --check --dry-run",
             directory,
         ),
+        Step("migrate the empty database", "uv run python manage.py migrate --noinput", directory),
         Step(
             "pytest",
             "uv run pytest --cov --cov-branch --cov-report=xml --cov-report=term:skip-covered",
@@ -203,7 +276,42 @@ def _python(job: Job, inputs: Mapping[str, str]) -> Plan:
     )
 
 
+# The project's own oasdiff settings, read when present at its root: `oasdiff-levels.txt` sets a
+# check's severity (`response-property-enum-value-added INFO` for an error code list meant to
+# grow), `oasdiff-ignore.txt` lists the breaks the project accepted (oasdiff's `--err-ignore`).
+OASDIFF_CONFIG = (
+    'mounts=""; options=""\n'
+    "for pair in oasdiff-levels.txt:--severity-levels oasdiff-ignore.txt:--err-ignore; do\n"
+    '  file="${pair%%:*}"; [ -f "$file" ] || continue\n'
+    '  mounts="$mounts -v $PWD/$file:/specs/$file:ro"; options="$options ${pair#*:} /specs/$file"\n'
+    "done\n"
+)
+
+
+def _breaking(schema: str, base: str) -> str:
+    """The `breaking` job of api-contract.yml: the schema against the base branch's, by oasdiff."""
+    return (
+        f'base="$(mktemp)"; if ! git show "origin/{base}:{schema}" > "$base" 2>/dev/null; then\n'
+        f'  echo "No {schema} on {base} yet: nothing to compare."; exit 0\nfi\n'
+        f"{OASDIFF_CONFIG}"
+        f'podman run --rm -v "$base:/specs/base.json:ro" -v "$PWD/{schema}:/specs/head.json:ro" '
+        "$mounts "
+        f"{OASDIFF} breaking /specs/base.json /specs/head.json --fail-on ERR $options"
+    )
+
+
 def _contract(job: Job, inputs: Mapping[str, str]) -> Plan:
+    base = inputs.get("breaking-base", "main")
+    breaking = (
+        (
+            Step(
+                "no route broken against the base branch",
+                _breaking(inputs.get("schema", "openapi.json"), base),
+            ),
+        )
+        if base
+        else ()
+    )
     steps = (
         Step("openapi.json matches the code", inputs["export"], inputs["backend"]),
         Step(
@@ -211,6 +319,7 @@ def _contract(job: Job, inputs: Mapping[str, str]) -> Plan:
             f"{inputs['generate']}\n{GENERATED_DIFF}",
             inputs["frontend"],
         ),
+        *breaking,
     )
     return Plan(
         job,
@@ -225,10 +334,20 @@ def _charter(job: Job, inputs: Mapping[str, str]) -> Plan:
     return Plan(job, (Step("charter", "charter"),))
 
 
+def _is_pure(script: str) -> bool:
+    """Lint, typecheck and unit tests only read the sources; build and Lighthouse write."""
+    name = script.removeprefix("--if-present").strip()
+    return re.split(r"[:\s]", name, maxsplit=1)[0] in PURE_SCRIPTS
+
+
 def _pnpm(job: Job, inputs: Mapping[str, str]) -> Plan:
     directory = inputs["directory"]
     scripts = [line.strip() for line in inputs["scripts"].splitlines() if line.strip()]
-    steps = tuple(Step(f"pnpm {script}", f"pnpm {script}", directory) for script in scripts)
+    run = "npm run" if inputs["manager"] == "npm" else "pnpm"
+    steps = tuple(
+        Step(f"{run} {script}", f"{run} {script}", directory, is_parallel=_is_pure(script))
+        for script in scripts
+    )
     return Plan(job, steps, pnpm_dirs=(directory,))
 
 
@@ -239,15 +358,26 @@ def _security(job: Job, inputs: Mapping[str, str]) -> Plan:
         for directory in inputs["uv"].split()
     ]
     if inputs["pnpm"]:
-        audit = f"pnpm audit --prod --audit-level {inputs['audit-level']}"
-        steps.append(Step("pnpm audit", audit, inputs["pnpm"], should_always_run=True))
+        level = inputs["audit-level"]
+        if inputs.get("manager") == "npm":
+            name, audit = "npm audit", f"npm audit --omit=dev --audit-level {level}"
+        else:
+            name, audit = "pnpm audit", f"pnpm audit --prod --audit-level {level}"
+        steps.append(Step(name, audit, inputs["pnpm"], should_always_run=True))
     if inputs["maven"]:
         steps.append(Step("OSV-Scanner (Maven)", OSV_SCAN, inputs["maven"], should_always_run=True))
+    steps.append(Step("OSV-Scanner (Cargo)", CARGO_SCAN, should_always_run=True))
     return Plan(job, tuple(steps))
 
 
 def _secrets(job: Job, inputs: Mapping[str, str]) -> Plan:
     return Plan(job, (Step("gitleaks (whole history)", GITLEAKS_SCAN),))
+
+
+def _infra(job: Job, inputs: Mapping[str, str]) -> Plan:
+    from ion_repo.ci.infra import plan_infra  # infra.py builds on Step and Plan, defined here
+
+    return plan_infra(job, inputs)
 
 
 PLANNERS: Mapping[str, Callable[[Job, Mapping[str, str]], Plan]] = {
@@ -258,4 +388,5 @@ PLANNERS: Mapping[str, Callable[[Job, Mapping[str, str]], Plan]] = {
     "pnpm": _pnpm,
     "security": _security,
     "secrets": _secrets,
+    "infra": _infra,
 }

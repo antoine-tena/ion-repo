@@ -1,8 +1,9 @@
 """Dependency locks and updates, by ion-repo's policy.
 
 By default, compatible updates: uv stays within the bounds of pyproject.toml (same major
-version), pnpm only bumps the dependencies whose latest version keeps the same major.
-`--major` raises the Python bounds to the latest version, takes the latest pnpm versions and
+version), the front's manager (pnpm, or npm in an adopted npm repo) only bumps the dependencies
+whose latest version keeps the same major. `--major` raises the Python bounds to the latest
+version, takes the latest front versions and
 updates the pre-commit hooks. The checks always follow (`ion repo check`).
 """
 
@@ -16,11 +17,32 @@ from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 from packaging.version import Version
 
+from ion_repo.dev.processes import node_manager
+from ion_repo.hook_runner import hook_runner
+from ion_repo.node_holds import held_latest, major_of
 from ion_repo.shell import KilnError, run, step
 from ion_repo.stack import PNPM_LENIENT_BUILDS, Stack
 
 PNPM_WORKSPACE = "pnpm-workspace.yaml"
 DEV_DEPENDENCY_TYPE = "devDependencies"
+# The lock recomputed without installing, by the manager that wrote it.
+LOCK_ONLY = {
+    "pnpm": ("pnpm", "install", "--lockfile-only"),
+    "npm": ("npm", "install", "--package-lock-only"),
+    "yarn": ("yarn", "install", "--mode=update-lockfile"),
+    "bun": ("bun", "install", "--lockfile-only"),
+}
+# Updates by the manager of the front's lock: install, outdated as JSON, the key of the
+# dependency type in that JSON, the command that bumps a version. yarn and bun: by hand.
+NODE_UPDATES = {
+    "pnpm": (
+        ("pnpm", "install", "--frozen-lockfile"),
+        ("pnpm", "outdated", "--format", "json"),
+        "dependencyType",
+        ("pnpm", "add"),
+    ),
+    "npm": (("npm", "ci"), ("npm", "outdated", "--json"), "type", ("npm", "install")),
+}
 
 
 def lock_dependencies(root: Path, stack: Stack) -> None:
@@ -29,7 +51,11 @@ def lock_dependencies(root: Path, stack: Stack) -> None:
     for directory in stack.python_dirs:
         run(["uv", "lock"], root / directory)
     if stack.pnpm_dir is not None:
-        run(["pnpm", "install", "--lockfile-only"], root / stack.pnpm_dir)
+        folder = root / stack.pnpm_dir
+        run(list(LOCK_ONLY[node_manager(folder)]), folder)
+    if stack.cargo_dir is not None:
+        # Cargo.lock only: within the bounds of Cargo.toml, without building anything.
+        run(["cargo", "generate-lockfile"], root / stack.cargo_dir)
 
 
 def sync_dependencies(root: Path, stack: Stack) -> None:
@@ -39,8 +65,14 @@ def sync_dependencies(root: Path, stack: Stack) -> None:
     for directory in stack.python_dirs:
         run(["uv", "sync"], root / directory)
     if stack.pnpm_dir is not None:
-        run(["pnpm", "install", PNPM_LENIENT_BUILDS], root / stack.pnpm_dir)
-        run(["pnpm", "run", "--if-present", "postinstall"], root / stack.pnpm_dir)
+        folder = root / stack.pnpm_dir
+        manager = node_manager(folder)
+        # An adopted npm, yarn or bun repo keeps its own lock: pnpm would add a pnpm-lock.yaml.
+        run([manager, "install", *([PNPM_LENIENT_BUILDS] if manager == "pnpm" else [])], folder)
+        if manager == "pnpm":
+            run(["pnpm", "run", "--if-present", "postinstall"], folder)
+    if stack.cargo_dir is not None:
+        run(["cargo", "fetch", "--locked"], root / stack.cargo_dir)
 
 
 def update_dependencies(root: Path, stack: Stack, *, allow_major: bool) -> None:
@@ -50,11 +82,19 @@ def update_dependencies(root: Path, stack: Stack, *, allow_major: bool) -> None:
             raise_python_bounds(root / directory)
         run(["uv", "lock", "--upgrade"], root / directory)
     if stack.pnpm_dir is not None:
-        step(f"{stack.pnpm_dir}: pnpm dependencies{' (majors included)' if allow_major else ''}")
-        update_pnpm(root / stack.pnpm_dir, allow_major=allow_major)
+        folder = root / stack.pnpm_dir
+        manager = node_manager(folder)
+        step(
+            f"{stack.pnpm_dir}: {manager} dependencies{' (majors included)' if allow_major else ''}"
+        )
+        update_node(folder, allow_major=allow_major)
+    if stack.cargo_dir is not None:
+        # Compatible versions only: a major of a crate is raised in Cargo.toml, by hand.
+        step(f"{stack.cargo_dir}: Rust dependencies")
+        run(["cargo", "update"], root / stack.cargo_dir)
     if allow_major:
         step("pre-commit hooks")
-        run(["pre-commit", "autoupdate"], root)
+        run([hook_runner(), "autoupdate"], root)
     sync_dependencies(root, stack)
 
 
@@ -101,10 +141,6 @@ def raise_python_bounds(project_dir: Path) -> None:
     pyproject_path.write_text(text)
 
 
-def _major(version: str) -> int:
-    return int(version.split(".")[0])
-
-
 def _ignored_pnpm_dependencies(project_dir: Path) -> set[str]:
     workspace_path = project_dir / PNPM_WORKSPACE
     try:
@@ -117,14 +153,23 @@ def _ignored_pnpm_dependencies(project_dir: Path) -> set[str]:
     return set(update_config.get("ignoreDependencies", []) or [])
 
 
-def update_pnpm(project_dir: Path, *, allow_major: bool) -> None:
-    """Exact versions bumped by `pnpm add`, majors only with `allow_major`."""
+def update_node(project_dir: Path, *, allow_major: bool) -> None:
+    """Versions bumped by the manager of the folder's lock (`pnpm add`, or `npm install` in an
+    adopted npm repo: pnpm would stop on ERR_PNPM_NO_LOCKFILE), majors only with `allow_major`,
+    never past a held one (`node_holds`).
+    Installed first: without `node_modules` (a fresh worktree), `outdated` gives no `current`.
+    The lock is brought to `package.json` before that frozen install, which refuses a lock the
+    template's new versions left behind."""
+    manager = node_manager(project_dir)
+    if manager not in NODE_UPDATES:
+        print(f"{manager} front: its dependencies are updated by hand ({manager} outdated)")
+        return
+    install, outdated_command, type_key, bump = NODE_UPDATES[manager]
+    run(list(LOCK_ONLY[manager]), project_dir)
+    run(list(install), project_dir)
+    # `npm outdated` exits 1 when something is outdated: its JSON is read all the same.
     completed = subprocess.run(
-        ["pnpm", "outdated", "--format", "json"],
-        cwd=project_dir,
-        capture_output=True,
-        text=True,
-        check=False,
+        list(outdated_command), cwd=project_dir, capture_output=True, text=True, check=False
     )
     outdated = json.loads(completed.stdout or "{}")
     ignored = _ignored_pnpm_dependencies(project_dir)
@@ -133,14 +178,16 @@ def update_pnpm(project_dir: Path, *, allow_major: bool) -> None:
     for name, info in outdated.items():
         if name in ignored:
             continue
-        if allow_major or _major(info["latest"]) == _major(info["current"]):
-            upgrades[info.get("dependencyType") == DEV_DEPENDENCY_TYPE].append(
-                f"{name}@{info['latest']}"
-            )
+        current = info["current"]
+        latest = held_latest(project_dir, manager, name, current, info["latest"])
+        if latest == current:
+            continue
+        if allow_major or major_of(latest) == major_of(current):
+            upgrades[info.get(type_key) == DEV_DEPENDENCY_TYPE].append(f"{name}@{latest}")
         else:
-            held_back.append(f"{name} {info['current']} → {info['latest']}")
+            held_back.append(f"{name} {current} → {latest}")
     for is_dev, packages in upgrades.items():
         if packages:
-            run(["pnpm", "add", *(["--save-dev"] if is_dev else []), *packages], project_dir)
+            run([*bump, *(["--save-dev"] if is_dev else []), *packages], project_dir)
     if held_back:
         print("Majors available (ion repo update --major): " + ", ".join(held_back))

@@ -18,6 +18,13 @@ export default withNuxt(
         selector: "CallExpression[callee.name=/^(useApi|useFetch)$/]",
         message: 'Passer par un composable (CLAUDE.md [APPELS-API]).',
       }],
+      // [NUXT-IMAGE-SIZES]: bare "100vw" makes @nuxt/image serve a 320px image on desktop.
+      'vue/no-restricted-static-attribute': ['error', {
+        key: 'sizes',
+        element: '/^(NuxtImg|NuxtPicture|nuxt-img|nuxt-picture)$/',
+        value: '100vw',
+        message: 'Provide breakpoints in sizes (e.g. "100vw sm:640px md:1024px lg:1280px"): bare "100vw" makes @nuxt/image serve a 320px image on desktop ([NUXT-IMAGE-SIZES]).',
+      }],
     },
   },
 )

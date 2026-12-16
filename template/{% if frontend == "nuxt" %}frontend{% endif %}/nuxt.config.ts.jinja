@@ -20,6 +20,9 @@ const env = (globalThis as { process?: { env?: Record<string, string | undefined
 const backendOrigin = env.NUXT_BACKEND_URL ?? DEFAULT_BACKEND_ORIGIN
 {%- endif %}
 
+// Minimum chunk size in bytes so Rollup merges tiny modules and avoids hundreds of cold requests.
+const MIN_CHUNK_BYTES = 20_000
+
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
@@ -27,7 +30,16 @@ export default defineNuxtConfig({
   // [EXPLICIT-IMPORTS]: the project's components are imported by hand.
   components: { dirs: [] },
   css: ['~/assets/css/main.css'],
-  vite: { plugins: [tailwindcss()] },
+  vite: {
+    plugins: [tailwindcss()],
+    build: {
+      rollupOptions: {
+        output: {
+          experimentalMinChunkSize: MIN_CHUNK_BYTES,
+        },
+      },
+    },
+  },
   typescript: { strict: true, typeCheck: false },
   app: { head: { htmlAttrs: { lang: '{{ 'fr' if language_ui == 'fr' else 'en' }}' } } },
 {%- if backend == 'fastapi' %}

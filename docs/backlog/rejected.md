@@ -37,10 +37,10 @@ frameworks build features; kiln keeps the repo they live in at the level of the 
 - ion-repo#T-62 · `kiln add <feature>`: features on an existing repo, updated like the rest
 - ion-repo#T-63, ion-repo#T-64, ion-repo#T-65, ion-repo#T-67, ion-repo#T-68, ion-repo#T-109, ion-repo#T-110, ion-repo#T-111 · Add-ons `auth`, `email`, `payments`,
   `observability`, `i18n`, `storage`, `realtime`, `search` (observability comes back as rules,
-  ion-repo#T-141)
+  ion-score#T-11)
 - ion-repo#T-66 · Project type `saas`: accounts, billing, mail and admin, ready on day one
 - ion-repo#T-112 · GDPR kit: consent, data export and deletion, privacy page (personal data comes back as
-  rules, ion-repo#T-141)
+  rules, ion-score#T-11)
 - ion-repo#T-88 · A preview environment for each pull request
 - ion-repo#T-89 · `kiln secrets`: one place for secrets, synced where they are needed
 - ion-repo#T-97 · `kiln dev --share`: a public URL to show the app running on your machine
@@ -110,6 +110,12 @@ small structures' repos up to date; back once the grid holds.
 
 ## Dropped
 
+- **2026-12-10** · ion-repo#T-474 · The `rtk` rewrite leaves auto mode without a verdict —
+  declined by antoine: `rtk` stays on in auto mode. The only fix found stops every rewrite in
+  auto and plan modes, for about 100 refused calls against 4,700 rewrites that passed (counted
+  in the transcripts by the session that wrote it, token gain not measured); a refused call
+  passes when sent again. Back if the hook can tell which rewrite loses its verdict. The fix is
+  kept on the local branch `fix/t474-rtk-rewrite-leaves-auto-mode` · opened 2026-12-10
 - **2026-11-03** · ion-repo#T-427 · The skill frame drawn by a mod, not copied by Claude —
   dropped at its first box: a mod cannot tell a reply closes a skill's run (Claude Code
   2.1.311). `AssistantMessage` carries only `text`, `isFirstOfReply` and `isSummary`: no skill,

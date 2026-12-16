@@ -84,7 +84,40 @@ def test_git_hooks_need_their_configuration(machine: list[list[str]], tmp_path: 
 
     (tmp_path / ".pre-commit-config.yaml").write_text("repos: []\n")
     install.install_git_hooks(tmp_path)
+    assert machine == [["prek", "install"]]
+
+
+def test_git_hooks_fall_back_to_pre_commit_without_prek(
+    machine: list[list[str]], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(
+        "ion_repo.hook_runner.shutil.which", lambda name: None if name == "prek" else "/bin/x"
+    )
+    (tmp_path / ".pre-commit-config.yaml").write_text("repos: []\n")
+    install.install_git_hooks(tmp_path)
     assert machine == [["pre-commit", "install"]]
+
+
+def test_prek_is_installed_by_uv_when_missing(
+    machine: list[list[str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("ion_repo.install.shutil.which", lambda name: None)
+    install._ensure_hook_runner()
+    assert machine == [["uv", "tool", "install", "prek"]]
+
+
+def test_pre_commit_is_installed_when_prek_cannot_be(monkeypatch: pytest.MonkeyPatch) -> None:
+    commands: list[list[str]] = []
+
+    def run(command: list[str], cwd: Path) -> None:
+        commands.append(command)
+        if "prek" in command:
+            raise install.KilnError("no wheel")
+
+    monkeypatch.setattr(install, "run", run)
+    monkeypatch.setattr("ion_repo.install.shutil.which", lambda name: None)
+    install._ensure_hook_runner()
+    assert commands[-1] == ["uv", "tool", "install", "pre-commit", "--with", "pre-commit-uv"]
 
 
 @pytest.mark.parametrize(

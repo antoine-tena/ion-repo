@@ -15,6 +15,7 @@ from pathlib import Path
 
 from ion_score import ui
 
+from ion_repo import github
 from ion_repo.charter.config import charter_path
 from ion_repo.config import (
     DEFAULT_STATUSLINE,
@@ -23,6 +24,7 @@ from ion_repo.config import (
     detect_system,
     load_config,
 )
+from ion_repo.hook_runner import FALLBACK_RUNNER, hook_runner
 from ion_repo.install import (
     BASE_PLUGIN,
     SYSTEM_HINTS,
@@ -31,13 +33,15 @@ from ion_repo.install import (
     pnpm_behind,
 )
 from ion_repo.shell import INSTALL_HINTS, KilnError
-from ion_repo.stack import ANSWERS_FILE, Stack, load_stack, read_answers
+from ion_repo.stack import ANSWERS_FILE, Stack, is_production, load_stack, read_answers
 from ion_repo.statusline import claude_settings_path, is_stale_statusline
 from ion_repo.versions import installed_version, latest_release, release_version, upgrade_command
 
 PROBE_TIMEOUT = 5
 GITHUB_LOGIN_URL = "https://github.com/login/device"
 LABEL_WIDTH = 16
+
+MORE_THAN_ONE = 2  # commits GitHub's page of two returns when main holds more than one
 
 
 class Level(Enum):
@@ -115,7 +119,7 @@ def workstation_findings(config: UserConfig, stack: Stack | None) -> list[Findin
             fix=SYSTEM_HINTS["java"][system],
             version_command=["java", "-version"],
         ),
-        _tool("pre-commit", required=False, fix="ion repo install (in a repo)"),
+        _hook_runner(),
         _kiln_tool(),
         _claude_plugin(),
         _config(config),
@@ -142,6 +146,15 @@ def _tool(
     if completed is not None and completed.returncode != 0:
         return Finding(level, name, f"not working: {first_line or 'no output'}", fix)
     return Finding(Level.OK, name, first_line or "present")
+
+
+def _hook_runner() -> Finding:
+    """Either prek or pre-commit runs the hooks; prek is the faster, so its absence is a hint."""
+    runner = hook_runner()
+    finding = _tool(runner, required=False, fix="ion repo install (in a repo)")
+    if runner == FALLBACK_RUNNER and finding.level is Level.OK:
+        return Finding(Level.OK, runner, f"{finding.detail} (prek is faster: ion repo install)")
+    return finding
 
 
 def _github() -> Finding:
@@ -219,7 +232,7 @@ def _statusline(config: UserConfig) -> Finding:
 
 
 def repo_findings(root: Path, stack: Stack | None) -> list[Finding]:
-    findings = [_template(root)]
+    findings = [_template(root), *rulesets_findings(root)]
     if stack is None:
         return findings
     findings.append(_hook(root))
@@ -235,6 +248,56 @@ def repo_findings(root: Path, stack: Stack | None) -> list[Finding]:
             else Finding(Level.FAIL, "backend/.env", "missing", "ion repo install")
         )
     return findings
+
+
+def rulesets_findings(root: Path) -> list[Finding]:
+    """The rulesets `ion repo publish` creates (main and develop): a WARN when one is missing, not
+    enforced, or (a repo with no production) still lets someone push to main, and when main holds
+    more than its initial commit. Nothing without gh, a login, a GitHub origin or an answer from
+    GitHub (the `gh` finding and the network already say what they can)."""
+    repository = github.origin_repository(root) if github.login() else None
+    if repository is None:
+        return []
+    try:
+        rulesets = github.list_rulesets(root, repository)
+    except github.RulesetsNotOfferedError:
+        detail = "GitHub refuses to list rulesets (plan without them, or no right to read them)"
+        return [
+            Finding(
+                Level.WARN,
+                "rulesets",
+                detail,
+                "if private on a free plan: make the repo public or upgrade",
+            )
+        ]
+    if rulesets is None:
+        return []
+    findings = [_rulesets_finding(root, repository, rulesets)]
+    if not is_production(root):
+        findings.extend(_unshipped_main(root, repository))
+    return findings
+
+
+def _rulesets_finding(root: Path, repository: str, rulesets: list[github.Ruleset]) -> Finding:
+    if missing := github.missing_rulesets(rulesets):
+        return Finding(Level.WARN, "rulesets", f"missing: {', '.join(missing)}", "ion repo publish")
+    if inactive := github.inactive_rulesets(rulesets):
+        detail = f"not enforced: {', '.join(inactive)}"
+        return Finding(Level.WARN, "rulesets", detail, "ion repo publish")
+    if not is_production(root):
+        main = next(found for found in rulesets if found.name == github.MAIN_RULESET_NAME)
+        if github.main_has_bypass(root, repository, main):
+            detail = "main still lets the admin push, and this repo has no production"
+            return Finding(Level.WARN, "rulesets", detail, "ion repo publish")
+    return Finding(Level.OK, "rulesets", "main and develop protected")
+
+
+def _unshipped_main(root: Path, repository: str) -> list[Finding]:
+    """No production: `main` is the initial commit and the work is on develop."""
+    if github.main_commit_count(root, repository) == MORE_THAN_ONE:
+        detail = "main holds more than its initial commit: the work belongs on develop"
+        return [Finding(Level.WARN, "main", detail, "move those commits to develop, reset main")]
+    return []
 
 
 def _template(root: Path) -> Finding:

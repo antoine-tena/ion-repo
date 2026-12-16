@@ -27,6 +27,9 @@
 {#- Plans written in plan mode stay with the repo, reviewed and committed with the branch
     (Claude Code's default, `~/.claude/plans/`, is outside every repo). #}
   "plansDirectory": ".claude/plans",
+{#- The repo plugin's end-of-work report, chosen for the repo rather than forced by the plugin:
+    `/output-style` writes `.claude/settings.local.json`, which wins, so each person keeps theirs. #}
+  "outputStyle": "repo:debrief",
   "extraKnownMarketplaces": {
     "ion-repo": {
       "source": {
@@ -78,8 +81,11 @@
 {%- set plugins = ['repo@ion-repo'] + ([plugin_name ~ '@' ~ name] if own_plugin else []) + (['django@ion-repo'] if backend == 'django' else []) + (['nuxt@ion-repo'] if frontend == 'nuxt' else []) + tools.plugins + (['serena@ion-repo'] if serena else []) %}
   "enabledPlugins": {
 {%- for plugin in plugins %}
-    "{{ plugin }}": true{{ "," if not loop.last }}
+    "{{ plugin }}": true{{ "," if not loop.last or frontend == 'nuxt' }}
 {%- endfor %}
+{%- if frontend == 'nuxt' %}
+    "playwright@ion-repo": false
+{%- endif %}
   },
   "permissions": {
     "deny": [

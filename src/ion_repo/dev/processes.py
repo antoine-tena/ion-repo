@@ -40,6 +40,9 @@ from ion_repo.stack import (
 
 ENV_FILE = ".env"
 DEV_ENV_FILE = ".env.dev"
+# Run by a coding agent, `astro dev` detaches itself and exits, which reads as a server that
+# stopped at start; this variable, Astro's mark of its own background child, keeps it attached.
+STAY_ATTACHED_ENV = {"ASTRO_DEV_BACKGROUND": "1"}
 PROCFILE = "Procfile.dev"
 PROCFILE_DIRS = (BACKEND_DIR, FRONTEND_DIR, ROOT_DIR)
 _PROCFILE_LINE = re.compile(r"^([A-Za-z0-9_-]+):\s*(\S.*)$")
@@ -49,6 +52,7 @@ DEV_SCRIPT_PREFIXES = ("dev:", "watch:")
 # `start` often serves the build, as in production: only when nothing else is there.
 FALLBACK_SCRIPT = "start"
 # Lock file, in search order, and the package manager that wrote it.
+PNPM_LOCKFILE = "pnpm-lock.yaml"
 LOCK_MANAGERS = (
     ("pnpm-lock.yaml", "pnpm"),
     ("yarn.lock", "yarn"),
@@ -73,6 +77,9 @@ def dev_processes(root: Path) -> list[Command]:
         command.label: through_lock_manager(root, command) for command in stack.dev_commands()
     }
     served = {command.directory for command in by_label.values()}
+    # The root package runs its workspaces itself (`npm run dev` at the root): never twice.
+    if ROOT_DIR in served or package_script_commands(root, ROOT_DIR):
+        served |= root_workspaces(root)
     directories = list(dict.fromkeys((stack.backend_dir, stack.frontend_dir, *PROCFILE_DIRS)))
     for directory in directories:
         if directory not in served:
@@ -128,6 +135,26 @@ def package_script_commands(root: Path, directory: str) -> list[Command]:
     ]
 
 
+def root_workspaces(root: Path) -> set[str]:
+    """The folders the root `package.json` names as its workspaces (npm, yarn, bun form)."""
+    try:
+        package = json.loads((root / PACKAGE_FILE).read_text(encoding="utf-8"))
+    except OSError, json.JSONDecodeError:
+        return set()
+    workspaces = package.get("workspaces") if isinstance(package, dict) else None
+    if isinstance(workspaces, dict):
+        workspaces = workspaces.get("packages")
+    if not isinstance(workspaces, list):
+        return set()
+    return {
+        str(folder.relative_to(root))
+        for pattern in workspaces
+        if isinstance(pattern, str)
+        for folder in root.glob(pattern.rstrip("/"))
+        if folder.is_dir()
+    }
+
+
 def package_scripts(folder: Path) -> dict[str, object]:
     """The `scripts` of a folder's `package.json`; none when it is missing or unreadable."""
     try:
@@ -158,6 +185,24 @@ def node_installs(root: Path, commands: list[Command]) -> list[Command]:
 
 def package_manager(directory: Path) -> str:
     return next((manager for lock, manager in LOCK_MANAGERS if (directory / lock).is_file()), "npm")
+
+
+def node_manager(directory: Path) -> str:
+    """The manager of the folder's lock; pnpm, ion-repo's own, when there is none yet."""
+    has_lock = any((directory / lock).is_file() for lock, _ in LOCK_MANAGERS)
+    return package_manager(directory) if has_lock else "pnpm"
+
+
+def pnpm_install_command(directory: Path) -> list[str]:
+    """Frozen to the lockfile when there is one, by the package manager that wrote it: an
+    adopted npm repo keeps its package-lock.json, where pnpm would add a pnpm-lock.yaml and
+    leave the tree dirty. Without any lock (a repo that never committed one), `--frozen-lockfile`
+    fails with ERR_PNPM_NO_LOCKFILE: a plain pnpm install creates it."""
+    if (directory / PNPM_LOCKFILE).is_file():
+        return ["pnpm", "install", "--frozen-lockfile", PNPM_LENIENT_BUILDS]
+    if any((directory / lock).is_file() for lock, _ in LOCK_MANAGERS):
+        return list(NODE_INSTALLS[package_manager(directory)][0])
+    return ["pnpm", "install", PNPM_LENIENT_BUILDS]
 
 
 def read_env_file(path: Path) -> dict[str, str]:
@@ -194,7 +239,7 @@ def spawn(
     return subprocess.Popen(
         list(ports.argv(command)),
         cwd=directory,
-        env={**merged, **ports.env(command, merged, directory)},
+        env={**merged, **ports.env(command, merged, directory), **STAY_ATTACHED_ENV},
         stdin=subprocess.DEVNULL,
         stdout=output,
         stderr=subprocess.STDOUT,

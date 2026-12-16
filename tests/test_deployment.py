@@ -31,7 +31,7 @@ def test_vps_brings_server_files_scripts_and_docs(tmp_path: Path) -> None:
         "siteUrl": "https://demo.example.com",
     }
     compose = yaml.safe_load((project_dir / "config/vps/compose.yaml").read_text())
-    assert set(compose["services"]) == {"db", "backend"}
+    assert set(compose["services"]) == {"db", "backend", "scheduler"}
     assert compose["services"]["backend"]["read_only"] is True
     caddyfile = (project_dir / "config/vps/Caddyfile").read_text()
     assert "api.demo.example.com {" in caddyfile
@@ -44,6 +44,33 @@ def test_vps_brings_server_files_scripts_and_docs(tmp_path: Path) -> None:
     assert (project_dir / "docs/operations/production.md").is_file()
 
 
+def test_the_vps_scheduler_runs_the_backend_image_and_is_probed_by_its_heartbeat(
+    tmp_path: Path,
+) -> None:
+    project_dir = generate(tmp_path / "demo", **VPS_ANSWERS)
+
+    scheduler = yaml.safe_load((project_dir / "config/vps/compose.yaml").read_text())["services"][
+        "scheduler"
+    ]
+    assert scheduler["image"] == "localhost/demo_backend:latest"
+    assert scheduler["command"] == ["python", "manage.py", "run_scheduler"]
+    assert scheduler["healthcheck"]["test"] == ["CMD", "python", "manage.py", "scheduler_health"]
+    assert scheduler["read_only"] is True
+    switch = (project_dir / "config/vps/deploy-remote.sh").read_text()
+    assert 'SERVICES="backend scheduler"' in switch
+    assert "compose stop $SERVICES" in switch
+    assert "--force-recreate $SERVICES" in switch
+
+
+def test_a_celery_project_gets_no_scheduler_container(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo", worker="celery", **VPS_ANSWERS)
+
+    compose = yaml.safe_load((project_dir / "config/vps/compose.yaml").read_text())
+    assert set(compose["services"]) == {"db", "backend"}
+    assert 'SERVICES="backend"' in (project_dir / "config/vps/deploy-remote.sh").read_text()
+    assert "scheduler" not in yaml.safe_load((project_dir / "compose.yaml").read_text())["services"]
+
+
 def test_vps_ports_and_caddy_site_suit_a_shared_server(tmp_path: Path) -> None:
     project_dir = generate(tmp_path / "demo", **VPS_ANSWERS, vps_port=8010, vps_db_port=5442)
 
@@ -51,6 +78,7 @@ def test_vps_ports_and_caddy_site_suit_a_shared_server(tmp_path: Path) -> None:
     assert backend["db"]["ports"] == ["127.0.0.1:5442:5432"]
     assert "127.0.0.1:8010" in backend["backend"]["command"]
     assert "@127.0.0.1:5442/demo" in backend["backend"]["environment"]["DATABASE_URL"]
+    assert "@127.0.0.1:5442/demo" in backend["scheduler"]["environment"]["DATABASE_URL"]
     caddyfile = (project_dir / "config/vps/Caddyfile").read_text()
     assert "reverse_proxy 127.0.0.1:8010" in caddyfile
     # A site file imported by the server's Caddyfile: no global options block of its own.

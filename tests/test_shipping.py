@@ -3,6 +3,7 @@
 
 import datetime
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -282,3 +283,16 @@ def test_a_cut_stopped_by_a_conflict_drafts_before_it_tags(repo: Path) -> None:
     rewrite_draft(tree)
     shipping.cut(repo)
     assert "v0.1.2-rc.1" in git(repo, "ls-remote", "--tags", "origin")
+
+
+@pytest.mark.parametrize("command", [shipping.cut, shipping.promote])
+def test_version_refuses_without_production(repo: Path, command: Callable[[Path], None]) -> None:
+    """ion-repo#T-480: no production, no release; nothing tagged, no branch made."""
+    (repo / ".copier-answers.yml").write_text("production: false\n")
+    tags, branches = git(repo, "tag"), git(repo, "branch", "--list")
+
+    with pytest.raises(KilnError, match="no production: this repo has no release"):
+        command(repo)
+
+    assert git(repo, "tag") == tags
+    assert git(repo, "branch", "--list") == branches

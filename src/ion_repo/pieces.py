@@ -21,7 +21,7 @@ from copier.errors import CopierError
 from ion_score import ui
 from plumbum import ProcessExecutionError
 
-from ion_repo import engine, migrations
+from ion_repo import migrations
 from ion_repo.shell import quiet_git
 from ion_repo.versions import follows_candidates
 
@@ -45,8 +45,8 @@ class Piece:
         return f".copier-answers.{self.tool}.yml"
 
 
-def table(source: str) -> list[Piece]:
-    """The pieces of the template at `source`: a local template (ion-repo development, a copy)
+def template_config(source: str) -> dict:
+    """`copier.yml` of the template at `source`: a local template (ion-repo development, a copy)
     is read as it is; the published one is the tool's own release, whose `copier.yml` ships with
     it."""
     local = Path(source) / TEMPLATE_CONFIG
@@ -56,8 +56,12 @@ def table(source: str) -> list[Piece]:
         packaged = resources.files("ion_repo") / TEMPLATE_CONFIG
         in_repo = Path(__file__).resolve().parents[2] / TEMPLATE_CONFIG
         text = (packaged if packaged.is_file() else in_repo).read_text(encoding="utf-8")
-    loaded = yaml.safe_load(text) or {}
-    rows = loaded.get("pieces", {}).get("default", [])
+    return yaml.safe_load(text) or {}
+
+
+def table(source: str) -> list[Piece]:
+    """The pieces of the template at `source`."""
+    rows = template_config(source).get("pieces", {}).get("default", [])
     return [
         Piece(
             tool=row["tool"],
@@ -133,7 +137,7 @@ def _lay_piece(
     ways."""
     with tempfile.TemporaryDirectory() as scratch:
         rendered = Path(scratch) / "piece"
-        engine.copy(
+        copier.run_copy(
             src,
             rendered,
             data=dict(answers),
