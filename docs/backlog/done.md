@@ -6,6 +6,7 @@ The closed tickets of kiln, most recent first, one line each:
 
 Earlier months: [done/](done/).
 
+- **2026-12-16** · ion-repo#T-446 · The lint hook reports only the final state of a change — unused and undefined names left to the commit (fix/t446-lint-hook-final-state)
 - **2026-12-16** · ion-repo#T-99 · `ion repo doctor --fix`: the fixes applied, not just printed — one confirmation, then hook, plugin and upgrade (feat/t99-doctor-fix)
 - **2026-12-16** · ion-repo#T-376 · `ion repo check` ran no test on emberstudio, and left a `.env` towards a stopped PostgreSQL — the verdict says tests did not run, the written `.env` says how to start its database, mypy checks its configured scope (fix/t376-check-ran-no-test, fix/t376-check-says-tests-not-run)
 - **2026-12-16** · ion-repo#T-167 · The branch guard reads the session's folder, not the command's — quoted paths, subshells and pushd judged in the folder the commit runs in (fix/t167-branch-guard-reads-session-folder) · opened 2026-11-01
