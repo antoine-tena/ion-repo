@@ -6,6 +6,7 @@ The closed tickets of kiln, most recent first, one line each:
 
 Earlier months: [done/](done/).
 
+- **2026-12-16** · ion-repo#T-383 · `/repo:worktree` reports two false failures — the setup script is run by `ion repo worktree` (ion-repo#T-467); the skill now expects `EnterWorktree`'s refusal above the repo (fix/t383-worktree-skill-false-failures) · opened 2026-10-30
 - **2026-12-16** · ion-repo#T-430 · `/repo:release`: a red CI on an older cut looks for its fixes in `develop` first — steps 5 and 6 of the skill (fix/t430-release-red-ci-older-cut) · opened 2026-11-03
 - **2026-12-16** · ion-repo#T-482 · ion-repo off PyPI and Homebrew, stays public — `pypi.yml` only builds and makes the GitHub Release, tool installed and updated through git, Post-release T-483 to T-486 written (chore/t482-private) · opened 2026-12-16
 - **2026-12-16** · ion-repo#T-478 · `ion repo open`: a page, a file or a folder on the person's desktop, WSL included — `ion repo open` (`desktop.py`, `cli.py`) opens URLs, files and directories on Linux, macOS and WSL, documented in `project.md.jinja` and both references (feat/t478-open-host-desktop) · opened 2026-12-10
