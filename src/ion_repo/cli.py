@@ -438,7 +438,9 @@ def _add_session_command(commands: argparse._SubParsersAction[_KilnParser]) -> N
     session_parser = commands.add_parser(
         "session", help="the line that opens a Claude Code session on backlog tickets"
     )
-    session_parser.add_argument("tickets", nargs="+", help="ticket IDs (T-12, 12, <repo>#T-12)")
+    session_parser.add_argument(
+        "tickets", nargs="+", help="ticket IDs (T-12, 12, <repo>#T-12), or `move [<id> <repo>]`"
+    )
     session_parser.add_argument(
         "--effort",
         choices=("low", "medium", "high", "xhigh", "max"),
@@ -456,6 +458,11 @@ def _add_session_command(commands: argparse._SubParsersAction[_KilnParser]) -> N
         "--agy",
         action="store_true",
         help="print the line that opens Antigravity CLI (`agy`) instead of Claude Code's",
+    )
+    session_parser.add_argument(
+        "--undo",
+        action="store_true",
+        help="move: undo the last session move from the journal",
     )
 
 
@@ -773,6 +780,10 @@ def dispatch(arguments: argparse.Namespace) -> list[str]:
         from ion_repo import machine
 
         machine.run_machine(arguments.assignments)
+    elif arguments.command == "session" and arguments.tickets[0] == "move":
+        from ion_repo import session_move
+
+        session_move.run(Path.cwd(), arguments.tickets[1:], undo=arguments.undo)
     else:
         _dispatch_in_repo(arguments, _repo_root_or_hint())
     return []
