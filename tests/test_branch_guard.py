@@ -2,6 +2,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -22,6 +23,7 @@ def run_hook(
         input=payload,
         capture_output=True,
         text=True,
+        timeout=20,
         env={**os.environ, "XDG_CONFIG_HOME": str(config)},
     )
 
@@ -185,3 +187,11 @@ def test_a_commit_that_runs_in_a_repo_on_develop_is_refused(two_repos: Path, com
 )
 def test_leaving_a_folder_brings_the_commit_back(two_repos: Path, command: str) -> None:
     assert run_hook(command, two_repos / "on feature").returncode == 0
+
+
+@pytest.mark.parametrize("command", ["git -C /{path} status", "cd /{path}'"])
+def test_a_long_path_is_read_at_once(repo: Path, command: str) -> None:
+    """A backtracking pattern doubles its time at each character: the guard would freeze."""
+    started = time.monotonic()
+    assert run_hook(command.format(path="a" * 200), repo).returncode == 0
+    assert time.monotonic() - started < 5

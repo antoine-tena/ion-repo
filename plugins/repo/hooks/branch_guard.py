@@ -85,7 +85,7 @@ cmd, cwd = call.command, call.cwd
 # `git [-C dir] switch|checkout` changes the branch of its directory, a
 # `git [-C dir] commit` at the head of a subcommand is checked in its directory, on the branch
 # reached by then. The text "git commit" in an echo or a message does not count.
-WORD = r"""(?:"[^"]*"|'[^']*'|[^\s"';()]+)+"""  # quoted or not: cd "a b", user.name="A B"
+WORD = r"""(?:"[^"]*"|'[^']*'|[^\s"';()])+"""  # quoted or not: cd "a b", user.name="A B"
 CREATE = {"switch": ("-c", "-C", "--create", "--force-create"), "checkout": ("-b", "-B")}
 
 
