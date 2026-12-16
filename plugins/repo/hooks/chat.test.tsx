@@ -207,7 +207,7 @@ test("each line of the person's message is pushed right on its own", async ($, o
   await ui.unmount()
 })
 
-test('a debrief report is drawn in color, part by part', async ($, on) => {
+test('a debrief report has a result banner, title pills and colored bullets', async ($, on) => {
   on('clock.now', () => ({ value: NOON }))
   on('process.run', GIT_NAME)
   const ui = await $.ui.mount({
@@ -215,11 +215,16 @@ test('a debrief report is drawn in color, part by part', async ($, on) => {
     component: 'AssistantMessage',
     requestId: 'r6',
     surface: 'terminal',
-    props: { text: '**Done.**\n\n**! Critical**\n- broken\n\nwrite `detail`', isFirstOfReply: false },
+    props: {
+      text: '**Merged into `develop`.**\n\n**! Critical**\n- broken\n\n**› To do:** fix it\n\nwrite `detail`',
+      isFirstOfReply: false,
+    },
   })
-  const color = async (text: RegExp) => (await ui.find({ type: 'Text', text }))?.props?.color
-  expect(await color(/^Done\.$/)).toBeDefined()
-  expect(await color(/^- broken$/)).toBe('#f87171')
-  expect(await color(/^detail$/)).toBe('#22d3ee')
+  const drawn = async (text: RegExp) => (await ui.find({ type: 'Text', text }))?.props
+  expect((await drawn(/^ ✓ Merged into develop\. $/))?.backgroundColor).toBe('#4ade80')
+  expect((await drawn(/^ ! CRITICAL $/))?.backgroundColor).toBe('#f87171')
+  expect((await drawn(/^ › TO DO $/))?.backgroundColor).toBe('#c084fc')
+  expect((await drawn(/^●$/))?.color).toBe('#f87171')
+  expect((await drawn(/^detail$/))?.color).toBe('#22d3ee')
   await ui.unmount()
 })

@@ -7,7 +7,7 @@ releases a project crosses; `kiln version cut` drafts the entry of the release i
 entries before v0.4.0 quote kiln's former French names.
 
 ## Unreleased
-- The end-of-work report is drawn in color in Claude Code (result, each part, inline code), its parts marked `·`, `!`, `›`, `×` instead of `◆`.
+- The end-of-work report is drawn in color in Claude Code (a banner for the result, a pill for each part's title), its parts marked `·`, `!`, `›`, `×` instead of `◆`.
 - The end-of-work report reads faster: it opens with the result, Done appears only when it adds to it, Critical keeps what would change your answer, and `detail` gives the rest.
 - The answer of an Ion tool's skill is no longer framed by two double lines; `ion repo frame` still prints them on demand.
 - The end-of-work report (`debrief` output style) is shorter: each fact said once, Done keeps what teaches something, and To do is a single next step instead of three.
