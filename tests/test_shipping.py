@@ -14,6 +14,7 @@ from ion_repo.release import Evidence, Tag, read_tags
 from ion_repo.shell import KilnError
 
 CHANGELOG = "# What's new\n\nHeader.\n\n## v0.1.0 — 2026-10-01\n- First release.\n"
+_REAL_REQUIRE_PUBLIC_REHEARSAL = shipping._require_public_rehearsal
 
 
 def git(cwd: Path, *args: str) -> str:
@@ -32,6 +33,7 @@ def commit(repo: Path, message: str) -> None:
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(shipping, "LOCK", ["true"])
     monkeypatch.setattr(shipping, "CHECKS", (["true"],))
+    monkeypatch.setattr(shipping, "_require_public_rehearsal", lambda *_: None)
     # GitHub's CI, green unless a test says otherwise.
     monkeypatch.setattr(github_ci, "wait_until_green", lambda *_: "https://ci")
     monkeypatch.setattr(github_ci, "verdict", lambda *_: "success")
@@ -296,3 +298,35 @@ def test_version_refuses_without_production(repo: Path, command: Callable[[Path]
 
     assert git(repo, "tag") == tags
     assert git(repo, "branch", "--list") == branches
+
+
+def test_cut_stops_before_long_checks_when_rehearsal_is_private(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    publish(repo, "feat: one")
+    shipping.cut(repo)
+    tree = repo / ".claude/worktrees/release-v0.1.1"
+    rewrite_draft(tree)
+    ran_checks = []
+    monkeypatch.setattr(shipping, "_require_public_rehearsal", _REAL_REQUIRE_PUBLIC_REHEARSAL)
+    monkeypatch.setattr(shipping, "REHEARSAL_URL", str(tmp_path / "missing.git"))
+    monkeypatch.setattr(shipping, "CHECKS", (["sh", "-c", "touch ran_check"],))
+    monkeypatch.setattr(shipping, "_redraw_images", lambda *_: ran_checks.append("images"))
+
+    with pytest.raises(
+        KilnError,
+        match=r"gh repo edit antoine-tena/ion-repo-rehearsal --visibility public",
+    ):
+        shipping.cut(repo)
+
+    assert not ran_checks
+    assert not (tree / "ran_check").exists()
+    assert "v0.1.1-rc.1" not in git(repo, "ls-remote", "--tags", "origin")
+
+
+def test_require_public_rehearsal_accepts_a_clonable_repo(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(shipping, "REHEARSAL_URL", str(tmp_path / "origin.git"))
+
+    shipping._require_public_rehearsal(repo)

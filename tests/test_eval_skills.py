@@ -29,9 +29,14 @@ def test_every_case_is_tagged_with_a_skill_or_none() -> None:
         path.name for path in (ROOT / eval_skills.EVALS).iterdir() if path.is_dir()
     }
     for name, tags in cases.items():
-        assert "trigger" in tags
-        own = set(tags) - {"trigger"}
-        assert own == {eval_skills.NEGATIVE_TAG} or (own == {name} and name in skills), name
+        kind = set(tags) & {"trigger", "behavior"}
+        assert len(kind) == 1, name
+        own = set(tags) - kind
+        if kind == {"behavior"}:
+            assert len(own) == 1 and own <= skills, name
+            assert name.startswith(f"{next(iter(own))}-"), name
+        else:
+            assert own == {eval_skills.NEGATIVE_TAG} or (own == {name} and name in skills), name
 
 
 def test_command_locks_runs_ablation_concurrency_model_and_publishing() -> None:

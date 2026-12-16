@@ -7,7 +7,7 @@ name: PyPI
 # scoped to it afterwards), or, without it, trusted publishing: PyPI trusts this workflow and the
 # `pypi` environment, declared once at https://pypi.org/manage/account/publishing/. PyPI refuses a
 # reusable workflow as a trusted publisher: this one stays in the repo, written by ion-repo. Off with
-# `ion repo set pypi_name=`.
+# `ion repo set pypi_publish=false` (or `ion repo set pypi_name=`).
 on:
   push:
     tags: [ "v[0-9]*" ]

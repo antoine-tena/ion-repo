@@ -330,15 +330,42 @@ def _merge_cleanly(base: str, ours: str, theirs: str) -> str | None:
 
 
 def conflicted_files(root: Path) -> list[str]:
-    """Files where Copier left a conflict to resolve by hand."""
+    """Files changed by the update where Copier left a conflict to resolve by hand."""
+    changed = _changed_files(root)
+    if not changed:
+        return []
     found = subprocess.run(
-        ["git", "grep", "-l", "--untracked", CONFLICT_MARKER],
+        ["git", "grep", "-l", "--untracked", CONFLICT_MARKER, "--", *changed],
         cwd=root,
         capture_output=True,
         text=True,
         check=False,
     )
-    return found.stdout.split()
+    return found.stdout.splitlines()
+
+
+def _changed_files(root: Path) -> list[str]:
+    """Files modified, added, or untracked in the working tree."""
+    listed = subprocess.run(
+        ["git", "status", "--porcelain", "-z", "--untracked-files=all"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if listed.returncode != 0:
+        return []
+    names: list[str] = []
+    entries = iter(listed.stdout.split("\0"))
+    for entry in entries:
+        if not entry:
+            continue
+        name = entry[3:]
+        if entry[0] in ("R", "C"):
+            next(entries, None)
+        if (root / name).is_file():
+            names.append(name)
+    return names
 
 
 # What git writes when the network or GitHub does not answer.

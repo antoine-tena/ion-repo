@@ -83,3 +83,48 @@ def test_outside_a_terminal_copier_lists_what_it_writes(
 
     assert options["quiet"] is False
     assert "copier copy" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("isatty", "defaults_flag", "expected_defaults"),
+    [(True, False, False), (True, True, True), (False, False, True)],
+)
+def test_new_passes_piece_answers_and_defaults_to_apply_pieces(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    isatty: bool,
+    defaults_flag: bool,
+    expected_defaults: bool,
+) -> None:
+    seen: dict[str, object] = {}
+
+    def fake_copy(source: str, destination: Path, **options: object) -> None:
+        destination.mkdir(parents=True, exist_ok=True)
+        (destination / ".copier-answers.yml").write_text(
+            "name: demo\nbackend: none\nfrontend: none\n"
+        )
+
+    def fake_apply_pieces(root: Path, source: str, spared: list[str], **kwargs: object) -> None:
+        seen.update(kwargs)
+        raise GenerationStoppedError
+
+    monkeypatch.setattr(new.engine, "copy", fake_copy)
+    monkeypatch.setattr(new, "apply_pieces", fake_apply_pieces)
+    monkeypatch.setattr(new, "require_tools", lambda *tools: None)
+    monkeypatch.setattr(new, "template_source", lambda template: "gh:antoine-tena/ion-repo")
+    monkeypatch.setattr(new, "template_revision", lambda source: "v0.4.1")
+    monkeypatch.setattr(new, "follows_candidates", lambda: False)
+    monkeypatch.setattr(new.sys.stdin, "isatty", lambda: isatty)
+    request = NewProjectRequest(
+        tmp_path / "demo",
+        {},
+        None,
+        False,
+        False,
+        defaults=defaults_flag,
+        piece_answers={"ion-host": {"behind_cloudflare": True}},
+    )
+    with pytest.raises(GenerationStoppedError):
+        create_project(request)
+    assert seen["defaults"] is expected_defaults
+    assert seen["piece_answers"] == {"ion-host": {"behind_cloudflare": True}}

@@ -223,6 +223,44 @@ def test_astro_is_told_to_stay_the_process_ion_repo_started(project: Path) -> No
     assert process.communicate()[0] == "1"
 
 
+def test_django_runserver_disables_persistent_connections_while_worker_keeps_its_env(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "backend").mkdir()
+    (tmp_path / "backend/.env").write_text("DATABASE_CONN_MAX_AGE=600\n", encoding="utf-8")
+    seen: list[str | None] = []
+
+    class _FakePopen:
+        def __init__(self, _argv: list[str], **kwargs: object) -> None:
+            env = kwargs["env"]
+            assert isinstance(env, dict)
+            seen.append(env.get("DATABASE_CONN_MAX_AGE"))
+
+    monkeypatch.setattr(subprocess, "Popen", _FakePopen)
+    spawn(
+        tmp_path,
+        Command("django", "backend", ("uv", "run", "python", "manage.py", "runserver")),
+        {},
+        subprocess.PIPE,
+        full_stack=True,
+    )
+    spawn(
+        tmp_path,
+        Command("django", "backend", ("sh", "-c", "uv run python manage.py runserver 8001")),
+        {},
+        subprocess.PIPE,
+        full_stack=True,
+    )
+    spawn(
+        tmp_path,
+        Command("worker", "backend", ("sh", "-c", "uv run celery -A config worker")),
+        {},
+        subprocess.PIPE,
+        full_stack=True,
+    )
+    assert seen == ["0", "0", "600"]
+
+
 def test_the_choice_survives_the_start_of_the_processes(project: Path) -> None:
     (project / "backend/Procfile.dev").write_text(
         "api: sleep 60\nworker: sleep 60\nscheduler: sleep 60\n", encoding="utf-8"

@@ -209,6 +209,7 @@ def test_the_rules_describe_each_path_of_the_out_of_request_work(tmp_path: Path)
     celery_rules = (celery / ".claude/rules/ion-repo/django.md").read_text()
     assert "`celery-beat` service dispatches" in celery_rules
     assert "Every mutation (`POST`, `PUT`, `PATCH`) requires" in celery_rules
+    assert "watches only the app folders" in celery_rules
     assert "send_after_commit" not in celery_rules
 
 
@@ -520,6 +521,37 @@ def test_template_names_the_plugin_by_its_word(tmp_path: Path) -> None:
     assert ".claude/ion-repo" not in gitignore
 
 
+HALF_RENAMED_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("skill under catalog name", re.compile(r"(?<![A-Za-z0-9_.-])/ion-repo:")),
+    ("plugin id ion-repo@ion-repo", re.compile(r"ion-repo@ion-repo")),
+    ("pre-rename ion-repo version", re.compile(r"\bion-repo v?0\.(?:[0-3]|4\.(?:[0-9]|10))\b")),
+    ("renamed kiln link", re.compile(r"\.claude/ion-repo\b")),
+)
+
+
+def test_no_half_renamed_forms_in_render_or_plugins(tmp_path: Path) -> None:
+    roots = (
+        generate(tmp_path / "demo", project_type="cli", claude_plugin=True),
+        generate(tmp_path / "app"),
+        TEMPLATE_DIR / "plugins",
+    )
+    hits: list[str] = []
+    for root in roots:
+        for path in sorted(root.rglob("*")):
+            if (
+                not path.is_file()
+                or ".git" in path.parts
+                or "__pycache__" in path.parts
+                or path.suffix in (*BINARY_SUFFIXES, ".pyc")
+            ):
+                continue
+            text = path.read_text(errors="ignore")
+            for label, pattern in HALF_RENAMED_PATTERNS:
+                if pattern.search(text):
+                    hits.append(f"{label}: {path.relative_to(root)}")
+    assert hits == []
+
+
 def test_plugin_is_named_without_the_ion_prefix(tmp_path: Path) -> None:
     project_dir = generate(
         tmp_path / "ion-demo", name="ion-demo", project_type="cli", claude_plugin=True
@@ -574,7 +606,9 @@ def test_a_repo_without_license_ships_none(tmp_path: Path) -> None:
 
 
 def test_tool_project_can_be_published_on_pypi(tmp_path: Path) -> None:
-    project_dir = generate(tmp_path / "demo", project_type="cli", pypi_name="keramos-demo")
+    project_dir = generate(
+        tmp_path / "demo", project_type="cli", pypi_name="keramos-demo", pypi_publish=True
+    )
 
     pyproject = tomllib.loads((project_dir / "backend/pyproject.toml").read_text())
     assert pyproject["project"]["name"] == "keramos-demo"
@@ -612,6 +646,16 @@ def test_tool_project_is_not_published_by_default(tmp_path: Path) -> None:
     pyproject = tomllib.loads((project_dir / "backend/pyproject.toml").read_text())
     assert pyproject["project"]["name"] == "demo"
     assert 'DISTRIBUTION = "demo"' in (project_dir / "backend/demo/cli.py").read_text()
+
+
+def test_tool_with_pypi_name_is_not_published_without_pypi_publish(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo", project_type="cli", pypi_name="keramos-demo")
+
+    assert not (project_dir / ".github/workflows/pypi.yml").exists()
+    pyproject = tomllib.loads((project_dir / "backend/pyproject.toml").read_text())
+    assert pyproject["project"]["name"] == "keramos-demo"
+    assert 'DISTRIBUTION = "keramos-demo"' in (project_dir / "backend/demo/cli.py").read_text()
+    assert "`uv tool install keramos-demo`" not in (project_dir / "README.md").read_text()
 
 
 def test_tool_project_ships_no_plugin_by_default(tmp_path: Path) -> None:
@@ -717,6 +761,17 @@ def test_claude_codes_own_defaults_stay_one_setting_away(tmp_path: Path) -> None
     assert "autoCompactWindow" not in settings
 
 
+def test_settings_deny_excludes_env_examples(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo")
+
+    deny = json.loads((project_dir / ".claude/settings.json").read_text())["permissions"]["deny"]
+    assert "Read(./.env.*)" not in deny
+    assert "Read(./.env)" in deny
+    assert "Read(./.env.local)" in deny
+    assert "Read(./.env.production)" in deny
+    assert "Read(./**/.env)" in deny
+
+
 @pytest.fixture(scope="module")
 def released(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, str]:
     """kiln's template as a release would hand it over: a clone tagged v9.9.9, and its SHA."""
@@ -782,7 +837,7 @@ def test_a_released_tool_published_on_pypi_scores_100_on_kiln_grid(
     tmp_path: Path, released: tuple[Path, str]
 ) -> None:
     project_dir = generate_released(
-        released, tmp_path / "demo", project_type="cli", pypi_name="keramos-demo"
+        released, tmp_path / "demo", project_type="cli", pypi_name="keramos-demo", pypi_publish=True
     )
 
     report = score.score_repo(project_dir)
@@ -1264,3 +1319,25 @@ def test_a_released_fleet_scores_100_on_the_grid(
     result = score.score_repo(project_dir)
     # The lockfile is written by `ion repo new` right after the template.
     assert {gap.rule for gap in result.gaps} <= {"LOCKED-DEPENDENCIES"}
+
+
+def test_a_django_backend_monkeypatches_django_stubs_ext_at_startup(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo", backend="django", frontend="none")
+
+    project = tomllib.loads((project_dir / "backend/pyproject.toml").read_text())["project"]
+    deps = {re.split(r"[<>=]", requirement)[0] for requirement in project["dependencies"]}
+    assert "django-stubs-ext" in deps
+    settings = (project_dir / "backend/config/settings.py").read_text()
+    assert "import django_stubs_ext" in settings
+    assert "django_stubs_ext.monkeypatch()" in settings
+
+
+def test_astro_without_backend_keeps_no_backend_constants(tmp_path: Path) -> None:
+    without_backend = generate(tmp_path / "site", frontend="astro", backend="none")
+    with_backend = generate(tmp_path / "app", frontend="astro", backend="django")
+
+    site_constants = (without_backend / "frontend/src/constants.ts").read_text()
+    app_constants = (with_backend / "frontend/src/constants.ts").read_text()
+    assert "BACKEND_" not in site_constants
+    assert "SITE_LOCALE" in site_constants
+    assert "BACKEND_DOWN" in app_constants

@@ -23,10 +23,11 @@ from ion_score import ui
 from plumbum import ProcessExecutionError
 
 from ion_repo import migrations
-from ion_repo.shell import quiet_git
+from ion_repo.shell import KilnError, quiet_git
 from ion_repo.versions import follows_candidates
 
 TEMPLATE_CONFIG = "copier.yml"
+VALIDATION_ERROR_PREFIX = "Validation error"
 # A piece's repo that asks for a password (private, no access) fails at once instead of waiting
 # for a terminal nobody watches.
 NO_PROMPT = {"GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "", "SSH_ASKPASS": ""}
@@ -83,15 +84,28 @@ def brought(piece: Piece, answers: Mapping[str, object]) -> bool:
     )
 
 
-def apply_pieces(root: Path, source: str, spared: list[str]) -> None:
+def apply_pieces(
+    root: Path,
+    source: str,
+    spared: list[str],
+    *,
+    piece_answers: Mapping[str, Mapping[str, object]] | None = None,
+    defaults: bool = True,
+) -> None:
     """Each piece the answers bring, after the template: laid the first time, updated after.
     All of ion-repo's answers are passed to it (a piece reads `title` without asking it), never
     recorded in its answers file. A piece that cannot be fetched gets a note, its files left as
     they are, and the rest goes on."""
+    pieces_table = table(source)
+    known_tools = {piece.tool for piece in pieces_table}
+    if piece_answers and (unknown := sorted(set(piece_answers) - known_tools)):
+        raise KilnError(
+            f"unknown tool {', '.join(unknown)}; pieces: {', '.join(sorted(known_tools))}"
+        )
     answers = {
         key: value for key, value in migrations.raw_answers(root).items() if not key.startswith("_")
     }
-    for piece in table(source):
+    for piece in pieces_table:
         if not piece.template or not brought(piece, answers):
             continue
         recorded = _recorded_source(root / piece.answers_file)
@@ -103,14 +117,78 @@ def apply_pieces(root: Path, source: str, spared: list[str]) -> None:
                 "can read it: gh auth login, gh auth setup-git, then ion repo update."
             )
             continue
+        given = (piece_answers or {}).get(piece.tool, {})
         try:
             with _no_prompt(), quiet_git():
                 if recorded:
-                    _update_piece(root, piece, answers, spared)
+                    _update_piece(root, piece, answers, spared, piece_changes=given)
                 else:
-                    _lay_piece(root, piece, src, answers, spared)
+                    _lay_piece(
+                        root,
+                        piece,
+                        src,
+                        answers,
+                        spared,
+                        piece_answers=given,
+                        defaults=defaults,
+                    )
         except (CopierError, ProcessExecutionError, CalledProcessError, OSError) as error:
             ui.note(f"{piece.tool}'s piece left as it is: {error}")
+
+
+def set_piece_answers(
+    root: Path,
+    source: str,
+    piece_changes: Mapping[str, Mapping[str, object]],
+    spared: list[str] | None = None,
+) -> None:
+    """Write answers into `.copier-answers.<tool>.yml` and rerun each named piece's update."""
+    answers = {
+        key: value for key, value in migrations.raw_answers(root).items() if not key.startswith("_")
+    }
+    pieces_table = table(source)
+    by_tool = {piece.tool: piece for piece in pieces_table}
+    for tool, changes in piece_changes.items():
+        if tool not in by_tool:
+            known = ", ".join(piece.tool for piece in pieces_table if piece.template)
+            detail = f"pieces: {known}" if known else "no pieces with templates"
+            raise KilnError(f'unknown tool "{tool}"; {detail}')
+        piece = by_tool[tool]
+        if not piece.template:
+            raise KilnError(f"{piece.tool} has no template piece")
+        if not brought(piece, answers):
+            raise KilnError(f"{piece.tool}'s piece is not used by this project")
+        answers_path = root / piece.answers_file
+        if not answers_path.is_file():
+            raise KilnError(f"{piece.tool}'s piece is not laid yet: run ion repo update first")
+        src = _recorded_source(answers_path) or piece.template
+        if not reachable(src):
+            raise KilnError(f"{piece.tool}'s piece cannot be reached at {src}")
+        try:
+            with _no_prompt(), quiet_git():
+                _update_piece(root, piece, answers, spared or [], piece_changes=changes)
+        except (CopierError, ProcessExecutionError, CalledProcessError, OSError) as error:
+            raise KilnError(f"{piece.tool}: {error}") from error
+
+
+def piece_answers(root: Path, source: str) -> list[tuple[str, object]]:
+    """Recorded `<tool>.<question>` answers of laid pieces brought by the repo."""
+    answers = {
+        key: value for key, value in migrations.raw_answers(root).items() if not key.startswith("_")
+    }
+    items: list[tuple[str, object]] = []
+    for piece in table(source):
+        if not piece.template or not brought(piece, answers):
+            continue
+        path = root / piece.answers_file
+        if not path.is_file():
+            continue
+        recorded = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        if isinstance(recorded, dict):
+            for key, value in recorded.items():
+                if not str(key).startswith("_"):
+                    items.append((f"{piece.tool}.{key}", value))
+    return items
 
 
 def reachable(src: str) -> bool:
@@ -130,24 +208,38 @@ def reachable(src: str) -> bool:
 
 
 def _lay_piece(
-    root: Path, piece: Piece, src: str, answers: Mapping[str, object], spared: list[str]
+    root: Path,
+    piece: Piece,
+    src: str,
+    answers: Mapping[str, object],
+    spared: list[str],
+    *,
+    piece_answers: Mapping[str, object] | None = None,
+    defaults: bool = True,
 ) -> None:
     """The first time: rendered aside, then laid without overwriting a file. A file the
     template has just dropped for this piece (the handover) comes back as the project had it, so
     a change made by hand survives the move; the tool's next release then merges in three
     ways."""
+    given = dict(piece_answers or {})
     with tempfile.TemporaryDirectory() as scratch:
         rendered = Path(scratch) / "piece"
-        copier.run_copy(
-            src,
-            rendered,
-            data=dict(answers),
-            vcs_ref=_revision(src),
-            use_prereleases=follows_candidates(),
-            defaults=True,
-            quiet=True,
-            unsafe=False,
-        )
+        try:
+            worker = copier.run_copy(
+                src,
+                rendered,
+                data={**answers, **given},
+                vcs_ref=_revision(src),
+                use_prereleases=follows_candidates(),
+                defaults=defaults,
+                quiet=defaults,
+                unsafe=False,
+            )
+        except ValueError as error:
+            if not str(error).startswith(VALIDATION_ERROR_PREFIX):
+                raise
+            raise KilnError(f"{piece.tool}: {error}") from error
+        _check_piece_questions(piece.tool, given, worker.template.questions_data)
         laid, kept = 0, 0
         for path in sorted(rendered.rglob("*")):
             name = path.relative_to(rendered).as_posix()
@@ -164,13 +256,19 @@ def _lay_piece(
 
 
 def _update_piece(
-    root: Path, piece: Piece, answers: Mapping[str, object], spared: list[str]
+    root: Path,
+    piece: Piece,
+    answers: Mapping[str, object],
+    spared: list[str],
+    *,
+    piece_changes: Mapping[str, object] | None = None,
 ) -> None:
     """The next times: Copier's update, three-way, conflicts inline like the template's. Copier
     wants a clean tree and the template has just changed this one: it runs on a clone of the
     last commit, and only what it changed comes back. Copier renders the old revision with the
     piece's recorded answers alone: ion-repo's are added to them in the clone (committed there,
     never in the repo), or a line reading `title` would conflict at each release of the tool."""
+    changes = dict(piece_changes or {})
     with tempfile.TemporaryDirectory() as scratch:
         # Resolved: macOS's /var is a link to /private/var, and Copier compares the two.
         clone = Path(scratch).resolve() / "repo"
@@ -181,23 +279,36 @@ def _update_piece(
         )
         answers_path = clone / piece.answers_file
         recorded = yaml.safe_load(answers_path.read_text(encoding="utf-8")) or {}
+        previous_keys = {key for key in recorded if not str(key).startswith("_")}
         answers_path.write_text(yaml.safe_dump({**answers, **recorded}), encoding="utf-8")
         _clone_commit(clone)
         src = _recorded_source(answers_path) or piece.template
-        copier.run_update(
-            clone,
-            answers_file=piece.answers_file,
-            data=dict(answers),
-            vcs_ref=_revision(src),
-            use_prereleases=follows_candidates(),
-            exclude=spared,
-            defaults=True,
-            skip_answered=True,
-            overwrite=True,
-            conflict="inline",
-            quiet=True,
-            unsafe=False,
-        )
+        try:
+            worker = copier.run_update(
+                clone,
+                answers_file=piece.answers_file,
+                data={**answers, **changes},
+                vcs_ref=_revision(src),
+                use_prereleases=follows_candidates(),
+                exclude=spared,
+                defaults=True,
+                skip_answered=True,
+                overwrite=True,
+                conflict="inline",
+                quiet=True,
+                unsafe=False,
+            )
+        except ValueError as error:
+            if not str(error).startswith(VALIDATION_ERROR_PREFIX):
+                raise
+            raise KilnError(f"{piece.tool}: {error}") from error
+        _check_piece_questions(piece.tool, changes, worker.template.questions_data)
+        updated = yaml.safe_load(answers_path.read_text(encoding="utf-8")) or {}
+        new_questions = [
+            str(key)
+            for key in updated
+            if not str(key).startswith("_") and key not in previous_keys and key not in changes
+        ]
         changed = _changed_files(clone)
         for name in changed:
             source, target = clone / name, root / name
@@ -207,7 +318,32 @@ def _update_piece(
             elif target.exists():
                 target.unlink()
     if changed:
-        ui.note(f"{piece.tool}'s piece updated: {', '.join(changed)}.")
+        note = f"{piece.tool}'s piece updated: {', '.join(changed)}"
+        if new_questions:
+            note += f" (new questions defaulted: {', '.join(new_questions)})"
+        ui.note(f"{note}.")
+
+
+def _piece_questions(questions_data: Mapping[str, object]) -> list[str]:
+    return [
+        str(name)
+        for name, spec in questions_data.items()
+        if not str(name).startswith("_")
+        and not (isinstance(spec, Mapping) and spec.get("when") is False)
+    ]
+
+
+def _check_piece_questions(
+    tool: str, given: Mapping[str, object], questions_data: Mapping[str, object]
+) -> None:
+    if not given:
+        return
+    known = _piece_questions(questions_data)
+    unknown = [key for key in given if key not in known]
+    if not unknown:
+        return
+    available = f"questions: {', '.join(known)}" if known else "this piece has no questions"
+    raise KilnError(f"{tool}: unknown question {', '.join(unknown)}; {available}")
 
 
 def _clone_commit(clone: Path) -> None:

@@ -108,8 +108,9 @@ Un worker avec sa propre image, un builder isolé : le projet les déclare lui-m
 - Quotidienne à 3 h 15 (`{{ name }}-backup.timer`), 14 gardées ; une avant chaque bascule, 10
   gardées ; dans `/root/backups`. Copie restic hors du serveur si `/root/.restic-env` existe.
 - Restauration testée chaque dimanche (`{{ name }}-restore-test.timer`) dans un PostgreSQL jetable :
-  `journalctl -u {{ name }}-restore-test` donne le nombre de tables et la durée
-  ([TESTED-BACKUPS]).
+  l'image en service vérifie qu'aucune migration ne manque et compte les lignes utiles (`User` et
+  les modèles de `RESTORE_CHECK_MODELS` dans `backup.env`) ; `journalctl -u {{ name }}-restore-test`
+  donne les comptes et la durée ([TESTED-BACKUPS]).
 - Seaux de `backup.env` : R2 ne garde aucune version, la sauvegarde quotidienne les copie donc dans
   `/root/backups/buckets/` (prévoir sur le disque deux fois leur taille, le test du dimanche les restaurant à côté) puis chez restic, étiquette
   `{{ name }}-bucket-<seau>`, 14 jours, 8 semaines, 12 mois. Le test du dimanche restaure chaque
@@ -263,8 +264,9 @@ A worker with its own image, a sandboxed builder: the project declares them itse
 - Daily at 3:15 (`{{ name }}-backup.timer`), 14 kept; one before each switch, 10 kept; in
   `/root/backups`. A restic copy off the server when `/root/.restic-env` exists.
 - Restore tested every Sunday (`{{ name }}-restore-test.timer`) in a throwaway PostgreSQL:
-  `journalctl -u {{ name }}-restore-test` gives the number of tables and the duration
-  ([TESTED-BACKUPS]).
+  the running image checks that no migration is missing and counts business rows (`User` and
+  any models in `RESTORE_CHECK_MODELS` of `backup.env`); `journalctl -u {{ name }}-restore-test`
+  gives the counts and the duration ([TESTED-BACKUPS]).
 - Buckets of `backup.env`: R2 keeps no versions, so the daily backup mirrors them into
   `/root/backups/buckets/` (the disk needs twice their size, the Sunday test restoring them beside), then sends them to restic, tag
   `{{ name }}-bucket-<bucket>`, 14 days, 8 weeks, 12 months. The Sunday test restores each bucket

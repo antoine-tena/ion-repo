@@ -45,7 +45,7 @@ from ion_repo.ledger import Run, append_run, flaky_tests, run_teeing, seconds_sh
 from ion_repo.quarantine import quarantine_problems
 from ion_repo.shell import KilnError, run, run_status, step
 from ion_repo.sites import affected_sites, site_command
-from ion_repo.stack import Command, Stack, load_stack
+from ion_repo.stack import Command, Stack, load_stack, named
 
 
 def run_checks(root: Path, with_tests: bool = False, changed: list[str] | None = None) -> list[str]:
@@ -102,7 +102,7 @@ def _write_ledger(root: Path, run_log: Run) -> None:
 
 def _run_check(root: Path, command: Command, outputs: list[str] | None = None) -> int:
     """Runs one check; `outputs` collects a test suite's output for the ledger."""
-    is_tests = command.label == f"{command.directory} pytest"
+    is_tests = command.label == f"{named(command.directory)} pytest"
     plan = _ci_django_job(root, command.directory) if is_tests else None
     if plan is None or plan.services is None:
         return _execute(command, root / command.directory, None, outputs if is_tests else None)
@@ -175,14 +175,14 @@ def _check_commands(
                 if files:
                     commands.append(Command("charter", ".", ("charter", "file", *files)))
                 continue
-        elif command.label == f"{command.directory} pytest" and changed is not None:
+        elif command.label == f"{named(command.directory)} pytest" and changed is not None:
             scoped = _scoped_tests(root, command, changed)
             if scoped is None:
                 continue
             command = scoped
         elif not _touches(changed, command.directory):
             continue
-        if command.label == f"{typed_directory} mypy":
+        if typed_directory is not None and command.label == f"{named(typed_directory)} mypy":
             command = Command(command.label, ".", ("charter", "types"))
         elif missing := _missing_from_repo(root, command):
             ui.note(f"{command.label}: {missing}, check skipped")

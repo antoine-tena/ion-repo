@@ -43,6 +43,9 @@ DEV_ENV_FILE = ".env.dev"
 # Run by a coding agent, `astro dev` detaches itself and exits, which reads as a server that
 # stopped at start; this variable, Astro's mark of its own background child, keeps it attached.
 STAY_ATTACHED_ENV = {"ASTRO_DEV_BACKGROUND": "1"}
+# `runserver` spawns one thread per request; persistent connections would fill Postgres.
+RUNSERVER_ENV = {"DATABASE_CONN_MAX_AGE": "0"}
+_RUNSERVER = re.compile(r"\brunserver\b")
 PROCFILE = "Procfile.dev"
 PROCFILE_DIRS = (BACKEND_DIR, FRONTEND_DIR, ROOT_DIR)
 _PROCFILE_LINE = re.compile(r"^([A-Za-z0-9_-]+):\s*(\S.*)$")
@@ -222,6 +225,10 @@ def read_env_file(path: Path) -> dict[str, str]:
     return variables
 
 
+def _is_runserver(command: Command) -> bool:
+    return bool(_RUNSERVER.search(" ".join(command.argv)))
+
+
 def spawn(
     root: Path,
     command: Command,
@@ -236,10 +243,11 @@ def spawn(
     directory = root / command.directory
     dev_env = read_env_file(directory / DEV_ENV_FILE) if full_stack else {}
     merged = {**read_env_file(directory / ENV_FILE), **dev_env, **env}
+    extra = {**STAY_ATTACHED_ENV, **(RUNSERVER_ENV if _is_runserver(command) else {})}
     return subprocess.Popen(
         list(ports.argv(command)),
         cwd=directory,
-        env={**merged, **ports.env(command, merged, directory), **STAY_ATTACHED_ENV},
+        env={**merged, **ports.env(command, merged, directory), **extra},
         stdin=subprocess.DEVNULL,
         stdout=output,
         stderr=subprocess.STDOUT,

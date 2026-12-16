@@ -37,6 +37,7 @@ COMMAND_GROUPS = (
         "Day to day",
         (
             "dev",
+            "open",
             "check",
             "preview",
             "clones",
@@ -84,6 +85,7 @@ NO_RECAP_COMMANDS = frozenset(
         "score",
         "fix",
         "pause",
+        "open",
         "frame",
         "eval-skills",
         "bot",
@@ -247,6 +249,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_fix_command(commands)
     _add_bot_command(commands)
     _add_pause_command(commands)
+    _add_open_command(commands)
     _add_frame_command(commands)
     _add_eval_skills_command(commands)
     status_parser = commands.add_parser(
@@ -397,6 +400,16 @@ def _add_pause_command(commands: argparse._SubParsersAction[_KilnParser]) -> Non
     pause_parser.add_argument("--next", default="", help="the next step")
 
 
+def _add_open_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
+    open_parser = commands.add_parser(
+        "open", help="open a page, file or folder on the person's desktop (WSL included)"
+    )
+    open_parser.add_argument("target", help="URL, file or folder to open")
+    open_parser.add_argument(
+        "--with", dest="browser", metavar="BROWSER", help="open in a named browser (e.g. firefox)"
+    )
+
+
 def _add_frame_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
     frame_parser = commands.add_parser(
         "frame", help="print the two rules that frame an Ion tool's skill answer"
@@ -521,6 +534,18 @@ def _add_new_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
     new_parser.add_argument(
         "--all-questions", action="store_true", help="ask every question of the template"
     )
+    new_parser.add_argument(
+        "--defaults",
+        action="store_true",
+        help="take the default for every unanswered question (including pieces)",
+    )
+    new_parser.add_argument(
+        "--data",
+        action="append",
+        default=[],
+        metavar="KEY=VALUE",
+        help="answer a question without asking (key=value or <tool>.<question>=value)",
+    )
 
 
 def _add_ci_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
@@ -626,7 +651,19 @@ def _new_project_request(arguments: argparse.Namespace) -> new.NewProjectRequest
         answers["owner"] = arguments.owner
     if arguments.team:
         answers["team"] = [login.strip() for login in arguments.team.split(",")]
-    if not arguments.all_questions:
+    piece_answers: dict[str, dict[str, object]] = {}
+    if arguments.data:
+        from ion_repo import renames, settings
+
+        template_data, piece_data = settings.split_assignments(arguments.data)
+        for item in template_data:
+            key, separator, raw_value = item.partition("=")
+            if not separator or not key:
+                raise KilnError(f'"{item}": expected key=value or <tool>.<question>=value')
+            answers[renames.ANSWER_KEYS.get(key, key)] = settings._scalar(raw_value)
+        if piece_data:
+            piece_answers = settings.parse_piece_assignments(piece_data)
+    if not arguments.all_questions and not arguments.defaults:
         from ion_repo import questions
 
         answers = questions.ask_essentials(answers)
@@ -637,6 +674,8 @@ def _new_project_request(arguments: argparse.Namespace) -> new.NewProjectRequest
         should_install=not arguments.no_install,
         should_publish=not arguments.no_github,
         all_questions=arguments.all_questions,
+        defaults=arguments.defaults,
+        piece_answers=piece_answers,
     )
 
 
@@ -702,6 +741,10 @@ def dispatch(arguments: argparse.Namespace) -> list[str]:
         from ion_repo import pause
 
         pause.pause(Path.cwd(), arguments.name, arguments.next)
+    elif arguments.command == "open":
+        from ion_repo import desktop
+
+        desktop.open_target(arguments.target, browser=arguments.browser)
     elif arguments.command == "frame":
         from ion_repo import frame
 
