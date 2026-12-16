@@ -59,7 +59,7 @@ def test_an_env_kept_or_a_database_started_says_nothing(
 ) -> None:
     _django_project(tmp_path, monkeypatch)
     monkeypatch.setattr(check, "_needs_compose_databases", lambda _root: True)
-    monkeypatch.setattr(check.shutil, "which", lambda _name: "/usr/bin/podman")
+    monkeypatch.setattr("shutil.which", lambda _name: "/usr/bin/podman")
     check.run_checks(tmp_path, with_tests=True)
     check.run_checks(tmp_path)
     printed = capsys.readouterr()
