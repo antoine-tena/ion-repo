@@ -16,8 +16,9 @@ conversation, never read it back, never print it, never commit it.
    secret, an env variable…) and how to read it (`# Secrets : secrets get <repo>/.<service>/token`
    when the machine has `secrets`). Keep an existing `config`: complete it, don't overwrite it.
 3. Give the direct link of the page that creates the token (e.g.
-   https://pypi.org/manage/account/token/), the scope to pick, then this command, to run in
-   their own terminal (not with Claude Code's `!`: it waits for keyboard input):
+   https://pypi.org/manage/account/token/), the account to be signed in to when the service has
+   several, the scope to pick, then this command, to run in their own terminal (not with Claude
+   Code's `!`: it waits for keyboard input):
 
        read -rs -p "<Service> token: " t && printf '%s' "$t" > <root>/.<service>/token && chmod 600 <root>/.<service>/token && unset t && echo " ok"
 
@@ -25,7 +26,14 @@ conversation, never read it back, never print it, never commit it.
    machine has the `secrets` command (`command -v secrets`), append
    `&& cd <root> && secrets push .<service>/token && rm .<service>/token`: Bitwarden keeps the
    only copy.
+   For a two-part credential (key and secret), give **one command per block**, and tell the user
+   to run it alone and say "done" before giving the next one — pasting two at once feeds the
+   second command as the first one's secret.
 4. When they say it is done: check that it exists without displaying it - in Bitwarden
-   (`secrets list` names it), else the file is not empty and is `600` (`stat -c %a`). Then use it
-   only inside the command that needs it: `$(secrets get <repo>/.<service>/token)`, else
-   `$(cat <root>/.<service>/token)`; `gh secret set <NAME>` reads either on its standard input.
+   (`secrets list` names it), else the file is not empty and is `600` (`stat -c %a`). Check
+   without printing it that the value does not start like a shell command (`read `, `cd `,
+   `printf `, `secrets `, `export `): if it does, report a wrong paste without printing the value
+   and repeat step 3. Try the key at once with a harmless read against the service before moving on.
+   Then use it only inside the command that needs it: `$(secrets get <repo>/.<service>/token)`,
+   else `$(cat <root>/.<service>/token)`; `gh secret set <NAME>` reads either on its standard
+   input.
