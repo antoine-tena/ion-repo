@@ -47,6 +47,7 @@ COMMAND_GROUPS = (
             "backlog",
             "session",
             "pause",
+            "token",
             "frame",
             "eval-skills",
             "completion",
@@ -85,6 +86,7 @@ NO_RECAP_COMMANDS = frozenset(
         "score",
         "fix",
         "pause",
+        "token",
         "open",
         "frame",
         "eval-skills",
@@ -249,6 +251,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_fix_command(commands)
     _add_bot_command(commands)
     _add_pause_command(commands)
+    _add_token_command(commands)
     _add_open_command(commands)
     _add_frame_command(commands)
     _add_eval_skills_command(commands)
@@ -398,6 +401,28 @@ def _add_pause_command(commands: argparse._SubParsersAction[_KilnParser]) -> Non
         "name", nargs="?", default="", help="the session in a few words (none: names proposed)"
     )
     pause_parser.add_argument("--next", default="", help="the next step")
+
+
+def _add_token_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
+    token_parser = commands.add_parser(
+        "token", help="paste a secret hidden (or generate one) into .<service>/token or a tool"
+    )
+    token_parser.add_argument("service", help="the service name (e.g. pypi, cloudflare)")
+    token_parser.add_argument(
+        "--to",
+        dest="to_command",
+        metavar="COMMAND",
+        help="pipe the secret into this command's stdin without writing it to disk",
+    )
+    token_parser.add_argument(
+        "--generate",
+        nargs="?",
+        const=32,
+        default=None,
+        type=int,
+        metavar="LENGTH",
+        help="generate a random secret (default 32 chars), save it and optionally push with --to",
+    )
 
 
 def _add_open_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
@@ -873,6 +898,15 @@ def _dispatch_in_repo(arguments: argparse.Namespace, root: Path) -> None:
             arguments.note,
             subagent=arguments.subagent,
             agy=arguments.agy,
+        )
+    elif command == "token":
+        from ion_repo import token
+
+        token.run_token(
+            root,
+            arguments.service,
+            to_command=arguments.to_command,
+            generate_length=arguments.generate,
         )
     elif command == "set":
         from ion_repo import settings
