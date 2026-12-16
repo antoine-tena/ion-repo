@@ -226,7 +226,7 @@ def bump_package(pyproject: Path, version: str) -> None:
 DOCS_BY_LANGUAGE = (("README.md", "docs/reference.md"), ("README.fr.md", "docs/reference.fr.md"))
 READMES = tuple(name for docs in DOCS_BY_LANGUAGE for name in docs)
 DOCS_QUOTING_RELEASES = (*READMES, "CONTRIBUTING.md")
-DOCS_RELEASE_REF = re.compile(r"(antoine-tena/ion-repo(?:-ci)?/\S+?)@v\d+\.\d+\.\d+(?:-rc\.\d+)?\b")
+DOCS_RELEASE_REF = re.compile(r"(antoine-tena/ion-repo/\S+?)@v\d+\.\d+\.\d+(?:-rc\.\d+)?\b")
 
 
 def bump_docs(tree: Path, version: str) -> None:

@@ -62,10 +62,10 @@ CONFLICT_MARKER = "<<<<<<< before updating"
 # How Copier's `ValueError` of a refused answer starts.
 VALIDATION_ERROR_PREFIX = "Validation error"
 # A reusable workflow of ion-repo cited at a tag: `antoine-tena/ion-repo/….yml@v0.3.1` (`kiln/`
-# before the Ion family; `ion-repo-ci/` for those exported to the public satellite, ion-repo#T-482).
+# before the Ion family).
 # `…/charter.yml@v0.4.1`, or `…/charter.yml@<sha> # v0.4.1` once pinned: the tag is in the comment.
 ION_REPO_WORKFLOW_REF = re.compile(
-    r"(antoine-tena/(?:ion-repo(?:-ci)?|kiln)/\S+?)@(\S+)(?:[ \t]+#[ \t]*(\S+))?"
+    r"(antoine-tena/(?:ion-repo|kiln)/\S+?)@(\S+)(?:[ \t]+#[ \t]*(\S+))?"
 )
 # Former addresses of the template (init-repo, renamed kiln, renamed ion-repo): GitHub redirects,
 # still replaced.

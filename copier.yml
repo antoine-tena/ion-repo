@@ -462,14 +462,6 @@ update_bot:
   default: "off"
   when: "{{ (update_bot | default('off')) != 'off' }}"
 
-# The commit of ion-repo-ci (the public satellite, ion-repo#T-482) at each release, written by
-# `scripts/export_ci.py --pin` when a release is exported: the workflows a repo calls are cited at
-# it, by SHA ([PINNED-ACTIONS]). Never asked, never kept in the answers.
-ci_pins:
-  type: yaml
-  when: false
-  default: {}
-
 # Heavy files the repo keeps on purpose (a site's film, a model's weights), by their exact path
 # from the root: pre-commit's 1 MB ceiling lets them through, and only them. Set with
 # `ion repo set large_files=frontend/public/film.mp4,…`, never asked; kept in the answers when set.
