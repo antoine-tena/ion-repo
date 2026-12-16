@@ -46,6 +46,7 @@ COMMAND_GROUPS = (
             "doctor",
             "backlog",
             "session",
+            "worktree",
             "pause",
             "token",
             "frame",
@@ -87,6 +88,7 @@ NO_RECAP_COMMANDS = frozenset(
         "fix",
         "pause",
         "token",
+        "worktree",
         "open",
         "frame",
         "eval-skills",
@@ -252,6 +254,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_bot_command(commands)
     _add_pause_command(commands)
     _add_token_command(commands)
+    _add_worktree_command(commands)
     _add_open_command(commands)
     _add_frame_command(commands)
     _add_eval_skills_command(commands)
@@ -428,6 +431,13 @@ def _add_token_command(commands: argparse._SubParsersAction[_KilnParser]) -> Non
         metavar="LENGTH",
         help="generate a random secret (default 32 chars), save it and optionally push with --to",
     )
+
+
+def _add_worktree_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
+    worktree_parser = commands.add_parser(
+        "worktree", help="create a work branch in a ready-to-use git worktree"
+    )
+    worktree_parser.add_argument("branch", help="branch name (e.g. feat/my-feature)")
 
 
 def _add_open_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
@@ -790,6 +800,10 @@ def dispatch(arguments: argparse.Namespace) -> list[str]:
         from ion_repo import pause
 
         pause.pause(Path.cwd(), arguments.name, arguments.next)
+    elif arguments.command == "worktree":
+        from ion_repo import worktree
+
+        worktree.create_worktree(Path.cwd(), arguments.branch)
     elif arguments.command == "open":
         from ion_repo import desktop
 

@@ -10,18 +10,14 @@ an argument, propose one from the task.
 1. Find the root of the repo (`git rev-parse --show-toplevel` of the main tree) and its
    integration branch: the one the project's `CLAUDE.md` names, otherwise `develop` if it exists
    on `origin`, otherwise the default branch (`git symbolic-ref refs/remotes/origin/HEAD`).
-2. From the root, never switching the branch of the main tree: `git fetch -q origin
-   <integration>`, then `git worktree add --no-track .claude/worktrees/<name> -b <branch>
-   origin/<integration>` (`<name>` = the branch with `/` replaced by `-`). Without `--no-track`,
-   the branch would track `origin/<integration>`: a bare `git push` refused, a `git pull` that
-   pulls the integration branch. If the branch already exists, attach it without `-b`. Check
-   that `.claude/worktrees/` is ignored by git; otherwise add it to `.git/info/exclude`.
-3. Prepare the worktree: `bash "${CLAUDE_PLUGIN_ROOT}/scripts/prepare-worktree.sh" <path of the
-   worktree>` (copies the ignored `.env*` files of the main tree, installs the dependencies of
-   each `pnpm-lock.yaml` / `package-lock.json`, then copies the main tree's `.mypy_cache` and `.ruff_cache` into the
-   matching folders when their `uv.lock` and tool config are identical, `warm-caches.sh`). If the repo also provides
-   `.claude/worktree-setup.sh`, run it next with the same argument.
-4. Move the session into it with Claude Code's `EnterWorktree` tool (`path` = the worktree):
+2. Create and prepare the worktree in one command: `ion repo worktree <branch>` (from any tree of
+   the repo, never switching the main tree's branch: fetches `origin/<integration>`, runs
+   `git worktree add --no-track .claude/worktrees/<name> -b <branch> origin/<integration>` — or
+   attaches `<branch>` if it already exists — ensures `.claude/worktrees/` is ignored, runs
+   `prepare-worktree.sh` to copy ignored `.env*` files from the main tree, install JS
+   dependencies and warm mypy/ruff caches, runs any `.claude/worktree-setup.sh`, and prints the
+   worktree path).
+3. Move the session into it with Claude Code's `EnterWorktree` tool (`path` = the worktree):
    the status line, the hooks and the relative paths then describe the branch being worked on,
    not the main tree's integration branch. Without that tool, or when it refuses (a subagent
    launched from the main tree: "is the repository root, not an isolated worktree"), do not
