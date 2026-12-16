@@ -11,6 +11,8 @@ On the `beta` channel, they move to ion-repo's `develop` instead, as a generated
 """
 
 import re
+import shutil
+import subprocess
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
@@ -41,6 +43,9 @@ ION_REPO_USES = re.compile(
 )
 FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
 RAW_URL = "https://raw.githubusercontent.com/antoine-tena/ion-repo/{ref}/{file}"
+# The same file through the GitHub API, with the machine's login: the only way once ion-repo is
+# private (ion-repo#T-482), where raw.githubusercontent.com answers 404 to anyone anonymous.
+API_URL = "repos/antoine-tena/ion-repo/contents/{file}?ref={ref}"
 FETCH_TIMEOUT = 10
 
 Fetch = Callable[[str, str], str]  # (ref, path in ion-repo) -> the file's text
@@ -179,6 +184,22 @@ def _accepted_inputs(workflow_text: str) -> set[str]:
 
 
 def _fetch(ref: str, file: str) -> str:
+    if shutil.which("gh") is not None:
+        api = subprocess.run(
+            [
+                "gh",
+                "api",
+                "-H",
+                "Accept: application/vnd.github.raw",
+                API_URL.format(ref=ref, file=file),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=FETCH_TIMEOUT,
+            check=False,
+        )
+        if api.returncode == 0:
+            return api.stdout
     url = RAW_URL.format(ref=ref, file=file)
     try:
         with urllib.request.urlopen(url, timeout=FETCH_TIMEOUT) as response:

@@ -11,8 +11,8 @@
   again.
 - **promote**: a candidate that proved itself (CI green, soaked, run by a repo), tag `vX.Y.Z`
   on its exact commit (its message is the changelog entry), merged into `main` and back into
-  `develop`, pushed; `pypi.yml` publishes the package and the GitHub Release. `ion repo update
-  --all` stays a separate step, with consent.
+  `develop`, pushed; `pypi.yml` makes the GitHub Release (never PyPI: ion-repo#T-482). `ion repo
+  update --all` stays a separate step, with consent.
 """
 
 import datetime
@@ -400,7 +400,7 @@ def promote(root: Path, wanted: str | None = None, is_urgent: bool = False) -> N
     run(["git", "merge", "-q", "--no-ff", name, "-m", f"Merge tag '{name}' into develop"], tree)
     run(["git", "push", "-q", "origin", "develop"], tree)
     _remove_release_branch(tree, version)  # `root` may be the release worktree it removes
-    ui.success(f"{name} promoted: pypi.yml publishes ion-repo and the GitHub Release")
+    ui.success(f"{name} promoted: pypi.yml makes the GitHub Release")
     ui.note("then, with consent: ion repo update --all")
 
 

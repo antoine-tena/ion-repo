@@ -225,7 +225,7 @@ def test_an_ion_repo_install_is_found_and_upgraded_under_its_name(
 
     assert hook.installed_kiln() == ("pypi", "v0.4.0")
     assert hook.tool_update_command(("pypi", "v0.4.0"), "v0.4.1").startswith(
-        'uv tool install --force "ion-repo==0.4.1" && '
+        'uv tool install --force "git+https://github.com/antoine-tena/ion-repo@v0.4.1" && '
     )
 
 
@@ -237,9 +237,9 @@ def test_a_tester_s_kiln_cli_tool_is_replaced_by_ion_repo(
     uv_tool_dir(hook, tmp_path, monkeypatch)
 
     # Installed again after the uninstall, which removes the commands both tools carry.
+    install = 'uv tool install --force "git+https://github.com/antoine-tena/ion-repo@v0.4.1"'
     assert hook.tool_update_command(("pypi", "v0.4.0"), "v0.4.1").startswith(
-        'uv tool install ion-sh && uv tool install --force "ion-repo==0.4.1" && '
-        'uv tool uninstall kiln-cli && uv tool install --force "ion-repo==0.4.1" && '
+        f"uv tool install ion-sh && {install} && uv tool uninstall kiln-cli && {install} && "
     )
 
 
@@ -263,19 +263,17 @@ def test_the_old_kiln_tool_is_still_found_and_removed_on_update(
     )
 
 
-def test_promoted_versions_come_from_pypi_and_candidates_from_github(
+def test_every_version_comes_from_github_never_from_pypi(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     hook = load_hook()
     uv_tool_dir(hook, tmp_path, monkeypatch)
 
-    assert hook.tool_update_command(("pypi", "v0.4.0"), "v0.4.1").startswith(
-        'uv tool install --force "ion-repo==0.4.1" && '
-    )
-    assert hook.tool_update_command(None, "v0.4.1").startswith('uv tool install --force "ion-repo')
-    assert '"git+https://github.com/antoine-tena/ion-repo@v0.5.0-rc.1"' in hook.tool_update_command(
-        ("pypi", "v0.4.1"), "v0.5.0-rc.1"
-    )
+    for install in (("pypi", "v0.4.0"), None, ("git", "c0")):
+        for tag in ("v0.4.1", "v0.5.0-rc.1"):
+            command = hook.tool_update_command(install, tag)
+            assert f'"git+https://github.com/antoine-tena/ion-repo@{tag}"' in command
+            assert "ion-repo==" not in command
 
 
 def test_the_logo_is_the_one_of_the_banner(monkeypatch: pytest.MonkeyPatch) -> None:

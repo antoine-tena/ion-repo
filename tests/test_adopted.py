@@ -195,3 +195,26 @@ def test_an_adopted_repo_moves_its_a_faire_to_the_backlog(tmp_path: Path) -> Non
     assert not (tmp_path / "docs/backlog/backlog.md").exists()
     assert not (tmp_path / "docs/a-faire").exists()
     assert adopted_names.ticket_mentions(tmp_path) == ["notes.py"]
+
+
+def test_a_workflow_of_the_private_ion_repo_is_read_through_the_machine_s_github_login(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ran: list[list[str]] = []
+
+    def fake_run(command: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+        ran.append(command)
+        return subprocess.CompletedProcess(command, 0, stdout="name: Python\n")
+
+    def no_anonymous_read(*_: object, **__: object) -> None:
+        raise AssertionError("an anonymous read of a private repository")
+
+    monkeypatch.setattr(adopted.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(adopted.subprocess, "run", fake_run)
+    monkeypatch.setattr(adopted.urllib.request, "urlopen", no_anonymous_read)
+
+    assert adopted._fetch("v0.5.0", ".github/workflows/python.yml") == "name: Python\n"
+    assert ran[0][:2] == ["gh", "api"]
+    assert (
+        ran[0][-1] == "repos/antoine-tena/ion-repo/contents/.github/workflows/python.yml?ref=v0.5.0"
+    )

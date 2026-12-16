@@ -161,8 +161,8 @@ def run(*command: str, cwd: Path | None = None) -> subprocess.CompletedProcess[s
     return subprocess.run(command, capture_output=True, text=True, timeout=TIMEOUT_SECONDS, cwd=cwd)
 
 
-# --- Tool: ion-repo installed by uv, from PyPI, from GitHub (commit) or from a directory (checkout)
-# ---
+# --- Tool: ion-repo installed by uv, from GitHub (commit), from a directory (checkout) or, before
+# T-482, from PyPI ---
 
 # uv tools that carry ion-repo: `ion-repo` (PyPI package name), `kiln-cli` (kiln's) and
 # `keramos-kiln` (its planned name), last published at v0.4.11, `kiln` (before PyPI).
@@ -329,15 +329,9 @@ def tool_update_command(install: tuple[str, str] | None, tag: str) -> str:
         checkout = kiln_checkout()
         source = f"--editable {checkout}" if checkout else f'"git+{ION_REPO_GIT_URL}@develop"'
         return f"{legacy}{replacing_tool(source)} && {plugins}"
-    key = release_key(tag)
-    final = key is not None and key[3] == FINAL
-    # PyPI only has promoted releases: a candidate (internal channel) comes from GitHub.
-    if final and (install is None or install[0] == "pypi"):
-        version = tag.removeprefix("v")
-        source = f'"{PYPI_NAME}=={version}"'
-        return f"{legacy}{replacing_tool(source)} && {plugins}"
-    # A copy of a checkout is replaced by the release itself: ion-repo's own work runs with
-    # `uv run ion-repo` in a worktree, never through the installed tool.
+    # Never from PyPI (ion-repo is private, ion-repo#T-482): the release tag on GitHub, through
+    # the machine's GitHub login. A copy of a checkout is replaced by the release itself: ion-repo's
+    # own work runs with `uv run ion-repo` in a worktree, never through the installed tool.
     source = f'"git+{ION_REPO_GIT_URL}@{tag}"'
     return f"{legacy}{replacing_tool(source)} && {plugins}"
 
@@ -506,7 +500,18 @@ def remove_legacy_link(root: Path) -> None:
 
 
 def fetch_changelog(tag: str) -> str:
-    """`CHANGELOG.md` of ion-repo at `tag`; empty without network."""
+    """`CHANGELOG.md` of ion-repo at `tag`; empty without network. Through the GitHub API with the
+    machine's login first: ion-repo is private (ion-repo#T-482), raw.githubusercontent.com
+    answers an anonymous reader 404."""
+    try:
+        api = run(
+            "gh", "api", "-H", "Accept: application/vnd.github.raw",
+            f"repos/antoine-tena/ion-repo/contents/CHANGELOG.md?ref={tag}",
+        )  # fmt: skip
+        if api.returncode == 0:
+            return api.stdout
+    except (OSError, subprocess.TimeoutExpired):
+        pass
     try:
         with urllib.request.urlopen(CHANGELOG_URL.format(tag=tag), timeout=TIMEOUT_SECONDS) as r:
             return str(r.read().decode("utf-8"))
