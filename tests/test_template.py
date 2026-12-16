@@ -520,6 +520,37 @@ def test_template_names_the_plugin_by_its_word(tmp_path: Path) -> None:
     assert ".claude/ion-repo" not in gitignore
 
 
+HALF_RENAMED_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("skill under catalog name", re.compile(r"(?<![A-Za-z0-9_.-])/ion-repo:")),
+    ("plugin id ion-repo@ion-repo", re.compile(r"ion-repo@ion-repo")),
+    ("pre-rename ion-repo version", re.compile(r"\bion-repo v?0\.(?:[0-3]|4\.(?:[0-9]|10))\b")),
+    ("renamed kiln link", re.compile(r"\.claude/ion-repo\b")),
+)
+
+
+def test_no_half_renamed_forms_in_render_or_plugins(tmp_path: Path) -> None:
+    roots = (
+        generate(tmp_path / "demo", project_type="cli", claude_plugin=True),
+        generate(tmp_path / "app"),
+        TEMPLATE_DIR / "plugins",
+    )
+    hits: list[str] = []
+    for root in roots:
+        for path in sorted(root.rglob("*")):
+            if (
+                not path.is_file()
+                or ".git" in path.parts
+                or "__pycache__" in path.parts
+                or path.suffix in (*BINARY_SUFFIXES, ".pyc")
+            ):
+                continue
+            text = path.read_text(errors="ignore")
+            for label, pattern in HALF_RENAMED_PATTERNS:
+                if pattern.search(text):
+                    hits.append(f"{label}: {path.relative_to(root)}")
+    assert hits == []
+
+
 def test_plugin_is_named_without_the_ion_prefix(tmp_path: Path) -> None:
     project_dir = generate(
         tmp_path / "ion-demo", name="ion-demo", project_type="cli", claude_plugin=True
