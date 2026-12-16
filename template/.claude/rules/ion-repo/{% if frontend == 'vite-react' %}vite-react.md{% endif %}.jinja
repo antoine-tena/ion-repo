@@ -29,6 +29,9 @@ paths:
   every informative image an `alt`. Everything works with the keyboard and focus stays visible.
 - **[TEST-DENSITY]** The front's test density never drops: its floor in `charter.toml` is raised
   as it goes up (floor). A component is tested through what it renders (Vitest).
+- **[ADBLOCK-NAMES]** No `id`, class or anchor that ad-blocker filter lists hide (such as
+  `adhesion`, `ad-banner`, `ad-container`; checked by the charter). When a block is missing for
+  some visitors only, look at ad blockers first.
 
 ## Styling
 

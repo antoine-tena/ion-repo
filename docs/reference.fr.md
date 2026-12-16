@@ -446,7 +446,8 @@ uv run ruff check . && uv run mypy src tests
 
 `src/ion_repo/charter/` lit le `charter.toml` à la racine du repo. Interdictions (`[bans]` :
 `django-signals`, `logging`, `django-migrations`, `constant-time`, `personal-data`, `vue-style`,
-`audit-references`, `forbidden-files`, `identical-copies`, `compose-profiles`,
+`audit-references`, `forbidden-files`, `identical-copies`, `compose-profiles`, `adblock-names`
+([ADBLOCK-NAMES] : `id`, classe ou ancre masqués par les bloqueurs de publicité),
 `forbidden-tools` : jamais pip ni docker, ni leurs fichiers, `stack-versions` [VERSIONS] : une version par composant
 (Python, Node.js, PostgreSQL, Redis), la même dans les Containerfiles, compose, CI, `.nvmrc`,
 `.python-version`, `engines` et le tableau de `docs/versions.md`, rejoué avant chaque commit par
