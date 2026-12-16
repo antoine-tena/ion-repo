@@ -1,7 +1,7 @@
 # ion-repo#T-180 · The test suite renders each set of answers once, and copier stops asking git per file
 - **Type**: improvement
 - **Priority**: 🟡 normal
-- **Status**: todo — merged into develop on 2026-12-07; left: the copier pull request, the suite timed at rest (target 90 s)
+- **Status**: in progress — branch perf/t180-tests-render-once, since 2026-12-16; merged into develop on 2026-12-07; left: the copier release, the suite timed at rest (target 90 s)
 - **Opened**: 2026-10-24
 - **Effort**: M · **Owner**: — · **Due**: —
 - **Session**: claude sonnet medium · agy gemini-4-hydrogen medium
