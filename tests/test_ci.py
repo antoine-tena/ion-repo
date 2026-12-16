@@ -15,8 +15,22 @@ import yaml
 from ion_repo.ci import cache, execution, runner
 from ion_repo.ci.execution import Workspace, run_job
 from ion_repo.ci.jobs import BACK_LANE, DEFAULTS, PLANNERS, Services, Step, plan_job
-from ion_repo.ci.progress import Progress
-from ion_repo.ci.runner import SHORT_SHA, _own_gaps, _remove_orphan_workspaces, show_verdict
+from ion_repo.ci.progress import (
+    Estimator,
+    Progress,
+    durations_file,
+    format_progress_line,
+    load_durations,
+    read_progress_line,
+    save_durations,
+)
+from ion_repo.ci.runner import (
+    SHORT_SHA,
+    _own_gaps,
+    _remove_orphan_workspaces,
+    show_running_status,
+    show_verdict,
+)
 from ion_repo.ci.verdict import (
     FAILURE_LINE,
     SUCCESS_LINE,
@@ -765,3 +779,122 @@ def test_remove_orphan_workspaces_cleans_only_dead_runs(
     assert not (ci_cache / f"{dead_wt.name}.pid").exists()
     assert not (ci_cache / f"{dead_wt.name}.progress").exists()
     assert kept_wt.exists()
+
+
+def test_estimator_counts_parallel_lanes_by_their_longest() -> None:
+    now = 100.0
+    estimator = Estimator(
+        {"back": ["backend-quality"], "front": ["frontend-quality"]},
+        {"backend-quality": 240.0, "frontend-quality": 60.0},
+        clock=lambda: now,
+    )
+    assert estimator.has_history
+    assert estimator.total_expected == 240.0
+    estimator.start_job("backend-quality")
+    estimator.start_job("frontend-quality")
+
+    now = 160.0  # 60s elapsed: front finishes, back has 180s left
+    estimator.finish_job("frontend-quality", is_success=True)
+    est = estimator.estimate()
+    assert est is not None
+    assert format_progress_line(1, 4, est) == "25 % · ~3 min left"
+
+
+def test_estimator_caps_at_99_percent_when_job_runs_overtime() -> None:
+    now = 10.0
+    estimator = Estimator(
+        {"back": ["backend-quality"]},
+        {"backend-quality": 120.0},
+        clock=lambda: now,
+    )
+    estimator.start_job("backend-quality")
+
+    now = 200.0  # 190s elapsed > 120s expected
+    est = estimator.estimate()
+    assert est is not None
+    assert format_progress_line(1, 2, est) == "99 % · ~0 min left"
+
+
+def test_progress_first_run_without_history_reports_steps(tmp_path: Path) -> None:
+    estimator = Estimator({"back": ["backend-quality"]}, {})
+    assert not estimator.has_history
+    reported: list[str] = []
+    progress = Progress(
+        tmp_path / "demo.progress",
+        "0" * 40,
+        total=4,
+        estimator=estimator,
+        on_report=reported.append,
+    )
+    progress.advance()
+    progress.advance()
+    progress.close()
+    assert reported == [
+        "25 % · 1/4 steps (first run)",
+        "50 % · 2/4 steps (first run)",
+    ]
+
+
+def test_durations_are_kept_per_repo_and_merged(tmp_path: Path) -> None:
+    path = durations_file(tmp_path, "demo")
+    assert path == tmp_path / "durations" / "demo.json"
+    save_durations(path, {"back": 120.5, "front": 30.0})
+    save_durations(path, {"back": 95.0})
+    assert load_durations(path) == {"back": 95.0, "front": 30.0}
+
+
+def test_show_running_status_prints_live_progress_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo, ci_cache = tmp_path / "demo", tmp_path / "cache"
+    sha = _init_repo(repo)
+    name = f"demo-{sha[:SHORT_SHA]}"
+    ci_cache.mkdir(parents=True)
+    (ci_cache / f"{name}.pid").write_text(str(os.getpid()))
+    (ci_cache / f"{name}.progress").write_text(
+        json.dumps(
+            {
+                "pid": os.getpid(),
+                "sha": sha,
+                "done": 2,
+                "total": 4,
+                "line": "50 % · ~2 min left",
+                "total_expected": 240.0,
+                "remaining_at_update": 120.0,
+                "updated_at": 1000.0,
+            }
+        )
+    )
+    monkeypatch.setattr(runner, "CACHE_DIR", ci_cache)
+    monkeypatch.setattr(runner, "LEGACY_CACHE_DIR", tmp_path / "legacy")
+    monkeypatch.setattr("ion_repo.ci.progress.time.time", lambda: 1000.0)
+
+    assert show_running_status(repo)
+    assert capsys.readouterr().out.strip() == "50 % · ~2 min left"
+
+    assert (
+        read_progress_line(
+            {
+                "done": 2,
+                "total": 4,
+                "total_expected": 240.0,
+                "remaining_at_update": 120.0,
+                "updated_at": 1000.0,
+            },
+            now=1060.0,
+        )
+        == "75 % · ~1 min left"
+    )
+
+
+def test_show_running_status_when_idle(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo, ci_cache = tmp_path / "demo", tmp_path / "cache"
+    _init_repo(repo)
+    ci_cache.mkdir(parents=True)
+    monkeypatch.setattr(runner, "CACHE_DIR", ci_cache)
+    monkeypatch.setattr(runner, "LEGACY_CACHE_DIR", tmp_path / "legacy")
+
+    assert not show_running_status(repo)
+    assert "no ion repo ci running" in capsys.readouterr().out

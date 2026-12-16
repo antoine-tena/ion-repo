@@ -228,3 +228,6 @@ init_error_tracking(
     release=APP_VERSION,
     traces_sample_rate=config("SENTRY_TRACES_SAMPLE_RATE", default=0.0, cast=float),
 )
+
+# Anti-bot check (Cloudflare Turnstile): off while TURNSTILE_SECRET_KEY is empty.
+TURNSTILE_SECRET_KEY: str = config("TURNSTILE_SECRET_KEY", default="")

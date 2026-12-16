@@ -12,6 +12,7 @@ import subprocess
 import time
 from collections import Counter
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -24,7 +25,7 @@ from ion_repo.check import run_checks
 from ion_repo.config import load_config
 from ion_repo.install import install_project
 from ion_repo.shell import KilnError, capture, output_to, require_tools, run, step
-from ion_repo.stack import ANSWERS_FILE, answers_if_any, load_stack, read_answers
+from ion_repo.stack import ANSWERS_FILE, Stack, answers_if_any, load_stack, read_answers
 from ion_repo.update import conflicted_files, update_project
 from ion_repo.versions import is_beta, latest_release, release_version
 
@@ -47,8 +48,26 @@ COMMIT_ATTEMPTS = 2
 # What each repo's update wrote, one log per repo and per run: the terminal gets one line each.
 LOGS_DIR = Path.home() / ".cache" / "ion-repo" / "update-all"
 # Outcomes with nothing left to do by hand.
-DONE_OUTCOMES = ("merged into ", "already up to date", "rehearsal: ", "frozen")
+DONE_OUTCOMES = (
+    "merged into ",
+    "ready to merge into ",
+    "already up to date",
+    "rehearsal: ",
+    "frozen",
+)
 FROZEN_OUTCOME = "frozen (ion repo set frozen_repos): left as it is"
+
+
+@dataclass(frozen=True)
+class PreparedRepo:
+    """One repo prepared on its update branch before merging."""
+
+    root: Path
+    worktree: Path
+    branch: str
+    integration: str
+    outcome: str
+    is_clean: bool
 
 
 # A repo with this file at its root stays out of the commands over all repos: a witness that must
@@ -60,6 +79,15 @@ FROZEN_MARKER = ".ion-repo-frozen"
 class ManagedRepo:
     root: Path
     template_commit: str
+
+
+@dataclass(frozen=True)
+class _RepoSnapshot:
+    waivers: Waivers
+    branch: str
+    is_dirty: bool
+    stack: Stack
+    size: object
 
 
 def find_repos(code_dir: Path) -> list[ManagedRepo]:
@@ -130,19 +158,54 @@ STATUS_COLUMNS = (
     ("waived", 6),
 )
 
+RELEASE_COLUMNS = (
+    ("repo", 30),
+    ("ahead", 7),
+    ("tag", 12),
+    ("license", 9),
+    ("pypi", 16),
+    ("deploy", 14),
+)
+
+
+@dataclass(frozen=True)
+class ReleaseStatus:
+    """Release readiness of one repo of the code folder."""
+
+    ahead: int | None
+    last_tag: str
+    license: str
+    pypi_name: str
+    deployment: str
+    blockers: tuple[str, ...]
+
 
 def show_status(code_dir: Path) -> None:
     header = " ".join(f"{title:<{width}}" for title, width in STATUS_COLUMNS) + " stack"
     print(" ", ui.paint(header.upper(), ui.STONE, bold=True))
-    latest = latest_release()
-    waived: Counter[str] = Counter()
-    for repo in find_repos(code_dir):
-        state = template_state(repo.template_commit, latest)
-        waived.update(_print_status(code_dir, repo.root, state))
-    # On the beta channel, an adopted repo follows ion-repo's develop (`ion repo update`).
-    public = adopted.BETA_REF if is_beta() else latest_release(candidates=False)
-    for root in find_adopted(code_dir):
-        waived.update(_print_status(code_dir, root, adopted_state(root, public)))
+    beta = is_beta()
+    with ThreadPoolExecutor(max_workers=32) as pool:
+        latest_future = pool.submit(latest_release)
+        repos = find_repos(code_dir)
+        adopted_roots = find_adopted(code_dir)
+        public_future = (
+            pool.submit(latest_release, candidates=False) if adopted_roots and not beta else None
+        )
+        repo_futures = [(repo, pool.submit(_inspect_repo, repo.root)) for repo in repos]
+        adopted_futures = [
+            (root, pool.submit(_inspect_repo, root), pool.submit(adopted.quoted_refs, root))
+            for root in adopted_roots
+        ]
+        latest = latest_future.result()
+        waived: Counter[str] = Counter()
+        for repo, future in repo_futures:
+            state = template_state(repo.template_commit, latest)
+            waived.update(_print_status(code_dir, repo.root, state, future.result()))
+        # On the beta channel, an adopted repo follows ion-repo's develop (`ion repo update`).
+        public = adopted.BETA_REF if beta else (public_future.result() if public_future else None)
+        for root, future, refs_future in adopted_futures:
+            state = _format_adopted_state(refs_future.result(), public)
+            waived.update(_print_status(code_dir, root, state, future.result()))
     if waived:
         # A rule waived in several repos probably needs another look in ion-repo.
         counts = ", ".join(f"{target} ({n})" for target, n in waived.most_common())
@@ -151,13 +214,26 @@ def show_status(code_dir: Path) -> None:
 
 def adopted_state(root: Path, public: str | None) -> str:
     """`adopted v0.4.0`, `adopted v0.3.4 → v0.4.0` when its workflows quote an older release."""
-    refs = adopted.quoted_refs(root)
+    return _format_adopted_state(adopted.quoted_refs(root), public)
+
+
+def _format_adopted_state(refs: set[str], public: str | None) -> str:
     if not refs:
         return "adopted"
     quoted = ", ".join(sorted(refs))
     if public is not None and refs != {public}:
         return f"adopted {quoted} → {public}"
     return f"adopted {quoted}"
+
+
+def _inspect_repo(root: Path) -> _RepoSnapshot:
+    return _RepoSnapshot(
+        waivers=load(root),
+        branch=capture(["git", "branch", "--show-current"], root),
+        is_dirty=bool(capture(["git", "status", "--porcelain"], root)),
+        stack=load_stack(root),
+        size=answers_if_any(root).get("size", "?"),
+    )
 
 
 def _state_color(state: str) -> ui.Color:
@@ -167,25 +243,24 @@ def _state_color(state: str) -> ui.Color:
     return ui.FIRE if "→" in state else ui.STONE
 
 
-def _print_status(code_dir: Path, root: Path, state: str) -> set[str]:
+def _print_status(
+    code_dir: Path, root: Path, state: str, snapshot: _RepoSnapshot | None = None
+) -> set[str]:
     """Line of the repo; returns the rules and files it waives."""
-    waivers = load(root)
-    branch = capture(["git", "branch", "--show-current"], root)
-    is_dirty = bool(capture(["git", "status", "--porcelain"], root))
-    stack = load_stack(root)
-    size = answers_if_any(root).get("size", "?")
-    tree_state = "dirty" if is_dirty else "clean"
+    info = snapshot if snapshot is not None else _inspect_repo(root)
+    tree_state = "dirty" if info.is_dirty else "clean"
     print(
         " ",
         ui.paint(f"{root.relative_to(code_dir)!s:<30}", bold=True),
-        ui.paint(f"{branch:<22}", ui.STONE_LIGHT),
-        ui.paint(f"{tree_state:<8}", ui.FIRE if is_dirty else ui.MOSS),
+        ui.paint(f"{info.branch:<22}", ui.STONE_LIGHT),
+        ui.paint(f"{tree_state:<8}", ui.FIRE if info.is_dirty else ui.MOSS),
         ui.paint(f"{state:<18}", _state_color(state)),
-        ui.paint(f"{size!s:<6}", ui.STONE),
-        ui.paint(f"{_waiver_count(waivers):<6}", ui.FIRE if waivers.errors else ui.STONE),
-        f"{stack.backend} + {stack.frontend}{' + podman' if stack.has_podman else ''}",
+        ui.paint(f"{info.size!s:<6}", ui.STONE),
+        ui.paint(f"{_waiver_count(info.waivers):<6}", ui.FIRE if info.waivers.errors else ui.STONE),
+        f"{info.stack.backend} + {info.stack.frontend}"
+        f"{' + podman' if info.stack.has_podman else ''}",
     )
-    return {w.rule or f"file {w.file}" for w in waivers.actives}
+    return {w.rule or f"file {w.file}" for w in info.waivers.actives}
 
 
 def _waiver_count(waivers: Waivers) -> str:
@@ -195,16 +270,186 @@ def _waiver_count(waivers: Waivers) -> str:
     return f"{len(waivers.actives)}{' !' if waivers.errors else ''}"
 
 
+def show_releases(code_dir: Path) -> None:
+    """Lists every repo of the code folder with what it has to release and what blocks it."""
+    header = " ".join(f"{title:<{width}}" for title, width in RELEASE_COLUMNS) + " blockers"
+    print(" ", ui.paint(header.upper(), ui.STONE, bold=True))
+    roots = [repo.root for repo in find_repos(code_dir)] + find_adopted(code_dir)
+    ready_count = 0
+    blocked_count = 0
+    for root in roots:
+        info = release_status(root)
+        if info.ahead:
+            if info.blockers:
+                blocked_count += 1
+            else:
+                ready_count += 1
+        _print_release_status(code_dir, root, info)
+    if ready_count or blocked_count:
+        parts = []
+        if ready_count:
+            parts.append(ui.paint(f"{ready_count} ready to release", ui.MOSS))
+        if blocked_count:
+            parts.append(ui.paint(f"{blocked_count} ahead but blocked", ui.FIRE))
+        print(f"\n  {', '.join(parts)}")
+
+
+def release_status(root: Path) -> ReleaseStatus:
+    """Computes commits ahead of `main`, last tag, license, `pypi_name`, deployment and blockers."""
+    answers = answers_if_any(root)
+    waivers = load(root)
+    is_dirty = bool(capture(["git", "status", "--porcelain"], root))
+    main_ref = _resolve_ref(root, "refs/heads/main", "refs/remotes/origin/main")
+    integration = integration_branch(root)
+    target_ref = _resolve_ref(
+        root, f"refs/heads/{integration}", f"refs/remotes/origin/{integration}", "HEAD"
+    )
+    ahead = _commits_ahead(root, main_ref, target_ref)
+    tags = capture(["git", "tag", "--sort=-v:refname"], root).splitlines()
+    last_tag = tags[0] if tags else "—"
+    license_name = _license_name(root, answers)
+    pypi_name = str(answers.get("pypi_name") or "")
+    deployment = _deployment_summary(root, answers)
+    blockers = _release_blockers(
+        root,
+        answers,
+        main_ref=main_ref,
+        is_dirty=is_dirty,
+        waivers=waivers,
+        license_name=license_name,
+    )
+    return ReleaseStatus(
+        ahead=ahead,
+        last_tag=last_tag,
+        license=license_name,
+        pypi_name=pypi_name,
+        deployment=deployment,
+        blockers=tuple(blockers),
+    )
+
+
+def _resolve_ref(root: Path, *candidates: str) -> str | None:
+    for ref in candidates:
+        if _has_ref(root, ref):
+            return ref
+    return None
+
+
+def _commits_ahead(root: Path, main_ref: str | None, target_ref: str | None) -> int | None:
+    if main_ref is None or target_ref is None:
+        return None
+    if main_ref == target_ref:
+        return 0
+    try:
+        return int(capture(["git", "rev-list", "--count", f"{main_ref}..{target_ref}"], root))
+    except KilnError, ValueError:
+        return None
+
+
+def _license_name(root: Path, answers: dict[str, object]) -> str:
+    configured = str(answers.get("license") or "")
+    if configured:
+        return configured
+    if (root / "LICENSE").is_file() or (root / "LICENSE.md").is_file():
+        return "LICENSE"
+    return "—"
+
+
+def _deployment_summary(root: Path, answers: dict[str, object]) -> str:
+    if answers.get("production") is False:
+        return "no prod"
+    targets: list[str] = []
+    if answers.get("deploy") == "vps" or (root / "scripts/ops/deploy-backend.sh").is_file():
+        targets.append("vps")
+    if (
+        answers.get("frontend_deploy") == "vercel"
+        or (root / "scripts/ops/deploy-frontend.sh").is_file()
+    ):
+        targets.append("vercel")
+    if answers.get("pypi_publish") is True:
+        targets.append("pypi")
+    if answers.get("claude_plugin") is True:
+        targets.append("plugin")
+    return ", ".join(targets) if targets else "—"
+
+
+def _release_blockers(
+    root: Path,
+    answers: dict[str, object],
+    *,
+    main_ref: str | None,
+    is_dirty: bool,
+    waivers: Waivers,
+    license_name: str,
+) -> list[str]:
+    blockers: list[str] = []
+    if answers.get("production") is False:
+        blockers.append("production=false")
+    if main_ref is None:
+        blockers.append("no main")
+    if is_dirty:
+        blockers.append("dirty tree")
+    if waivers.errors:
+        blockers.append("expired waiver")
+    if answers.get("pypi_publish") is True:
+        if license_name == "—":
+            blockers.append("no license for PyPI")
+        if not (root / ".github/workflows/pypi.yml").is_file():
+            blockers.append("no pypi.yml")
+    return blockers
+
+
+def _print_release_status(code_dir: Path, root: Path, info: ReleaseStatus) -> None:
+    if info.ahead is None:
+        ahead_text, ahead_color = "—", ui.STONE
+    elif info.ahead == 0:
+        ahead_text, ahead_color = "0", ui.STONE
+    else:
+        ahead_text = f"+{info.ahead}"
+        ahead_color = ui.FIRE if info.blockers else ui.MOSS
+    pypi_text = info.pypi_name or "—"
+    blockers_text = ", ".join(info.blockers) if info.blockers else "—"
+    print(
+        " ",
+        ui.paint(f"{root.relative_to(code_dir)!s:<30}", bold=True),
+        ui.paint(f"{ahead_text:<7}", ahead_color),
+        ui.paint(f"{info.last_tag:<12}", ui.STONE_LIGHT if info.last_tag != "—" else ui.STONE),
+        ui.paint(f"{info.license:<9}", ui.STONE_LIGHT if info.license != "—" else ui.STONE),
+        ui.paint(f"{pypi_text:<16}", ui.STONE_LIGHT if info.pypi_name else ui.STONE),
+        ui.paint(f"{info.deployment:<14}", ui.STONE),
+        ui.paint(blockers_text, ui.FIRE if info.blockers else ui.STONE),
+    )
+
+
 def update_all(
-    code_dir: Path, *, allow_major: bool, rehearse: bool = False, verbose: bool = False
+    code_dir: Path,
+    *,
+    allow_major: bool,
+    rehearse: bool = False,
+    prepare: bool = False,
+    assume_yes: bool = False,
+    verbose: bool = False,
+    ask: Callable[[str], str] | None = None,
 ) -> None:
     """Every repo updated and merged; with `rehearse`, each update played on a clone, nothing
-    touched (before a promotion or an `update --all`). One line per repo, its output in a log;
-    `verbose`: everything shown as it runs."""
+    touched (before a promotion or an `update --all`). With `prepare`, every repo is prepared on
+    its branch first, reported, and only clean ones are merged on a yes. One line per repo, its
+    output in a log; `verbose`: everything shown as it runs."""
     require_tools("git", "uv")
     # Generated repos replay the template; adopted ones only move ion-repo's workflows' tag.
     roots = [repo.root for repo in find_repos(code_dir)] + find_adopted(code_dir)
     frozen = {code_dir / repo for repo in load_config().frozen_repos}
+    if prepare:
+        _prepare_and_merge_all(
+            code_dir,
+            roots,
+            frozen,
+            allow_major=allow_major,
+            assume_yes=assume_yes,
+            verbose=verbose,
+            ask=ask,
+        )
+        return
 
     def work(root: Path) -> str:
         if root in frozen:
@@ -213,30 +458,136 @@ def update_all(
             return rehearse_one(root, allow_major=allow_major)
         return update_one(root, allow_major=allow_major)
 
-    if verbose:
-        results = [(root, work(root)) for root in roots]
-        step("Summary")
-        for root, outcome in results:
-            print(f"{root.relative_to(code_dir)!s:<30} {outcome}")
-        return
     started = time.monotonic()
-    logs = LOGS_DIR / datetime.datetime.now().astimezone().strftime("%Y-%m-%d-%H%M%S")
-    logs.mkdir(parents=True, exist_ok=True)
-    ui.note(f"\none line per repo, its full output in {logs} (--verbose: shown here)\n")
-    width = max((len(str(root.relative_to(code_dir))) for root in roots), default=0)
-    left = 0
-    for root in roots:
-        name = str(root.relative_to(code_dir))
-        log = logs / f"{name.replace('/', '-')}.log"
-        outcome = run_logged(f"{name:<{width}}", log, functools.partial(work, root))
-        if not outcome.startswith(DONE_OUTCOMES):
-            left += 1
-            print(ui.paint(f"    log: {log}", ui.STONE_DARK), flush=True)
+    _, _, left = _run_fleet(code_dir, roots, work, verbose=verbose)
+    if verbose:
+        return
     total = ui.format_duration(time.monotonic() - started)
     if left:
         ui.note(f"\n{left} of {len(roots)} repos to finish by hand ({total}): each log says why")
     else:
         ui.success(f"{len(roots)} repos updated in {total}")
+
+
+def _run_fleet(
+    code_dir: Path,
+    roots: list[Path],
+    work: Callable[[Path], str],
+    *,
+    verbose: bool,
+    logs: Path | None = None,
+    suffix: str = "",
+) -> tuple[Path | None, int, int]:
+    """Runs `work` across `roots` (either verbosely or one logged line per repo). Returns
+    `(logs_dir, label_width, unfinished_count)`."""
+    width = max((len(str(root.relative_to(code_dir))) for root in roots), default=0)
+    if verbose:
+        results = [(root, work(root)) for root in roots]
+        step("Summary")
+        for root, outcome in results:
+            print(f"{root.relative_to(code_dir)!s:<30} {outcome}")
+        left = sum(1 for _, outcome in results if not outcome.startswith(DONE_OUTCOMES))
+        return None, width, left
+    if logs is None:
+        logs = LOGS_DIR / datetime.datetime.now().astimezone().strftime("%Y-%m-%d-%H%M%S")
+        logs.mkdir(parents=True, exist_ok=True)
+        ui.note(f"\none line per repo, its full output in {logs} (--verbose: shown here)\n")
+    left = 0
+    for root in roots:
+        name = str(root.relative_to(code_dir))
+        log = logs / f"{name.replace('/', '-')}{suffix}.log"
+        outcome = run_logged(f"{name:<{width}}", log, functools.partial(work, root))
+        if not outcome.startswith(DONE_OUTCOMES):
+            left += 1
+            print(ui.paint(f"    log: {log}", ui.STONE_DARK), flush=True)
+    return logs, width, left
+
+
+def _prepare_and_merge_all(
+    code_dir: Path,
+    roots: list[Path],
+    frozen: set[Path],
+    *,
+    allow_major: bool,
+    assume_yes: bool,
+    verbose: bool,
+    ask: Callable[[str], str] | None,
+) -> None:
+    clean: list[PreparedRepo] = []
+
+    def work(root: Path) -> str:
+        if root in frozen:
+            return FROZEN_OUTCOME
+        prepared = prepare_one(root, allow_major=allow_major)
+        if prepared.is_clean:
+            clean.append(prepared)
+        return prepared.outcome
+
+    started = time.monotonic()
+    logs, width, left = _run_fleet(code_dir, roots, work, verbose=verbose)
+    total = ui.format_duration(time.monotonic() - started)
+    if not clean:
+        if left:
+            ui.note(
+                f"\n{left} of {len(roots)} repos to finish by hand ({total}): each log says why"
+            )
+        else:
+            ui.success(f"{len(roots)} repos checked in {total}: nothing to merge")
+        return
+    ready_names = ", ".join(str(p.root.relative_to(code_dir)) for p in clean)
+    ui.note(f"\n{len(clean)} clean repos ready to merge: {ready_names}")
+    if left:
+        ui.note(f"{left} of {len(roots)} repos left on their branch (conflicts or failed checks)")
+    if not _confirm_merge(len(clean), assume_yes=assume_yes, ask=ask):
+        return
+    merge_left = _merge_clean_repos(code_dir, clean, logs=logs, width=width, verbose=verbose)
+    merged = len(clean) - merge_left
+    if left or merge_left:
+        ui.note(f"\n{merged} merged, {left + merge_left} of {len(roots)} repos to finish by hand")
+    else:
+        ui.success(f"{merged} repos merged ({len(roots)} checked)")
+
+
+def _confirm_merge(count: int, *, assume_yes: bool, ask: Callable[[str], str] | None) -> bool:
+    if assume_yes:
+        return True
+    if ask is None:
+        ui.note(
+            "Not merged, nobody to ask: clean repos stay on their branch "
+            "(re-run with --yes, or answer yes at a terminal)."
+        )
+        return False
+    try:
+        answer = ask(f"Merge {count} clean repos? [y/N] ").strip().lower()
+    except EOFError, KeyboardInterrupt:
+        answer = ""
+        print()
+    if answer not in ("y", "yes", "o", "oui"):
+        ui.note("Nothing merged: prepared branches and worktrees are kept.")
+        return False
+    return True
+
+
+def _merge_clean_repos(
+    code_dir: Path,
+    clean: list[PreparedRepo],
+    *,
+    logs: Path | None,
+    width: int,
+    verbose: bool,
+) -> int:
+    by_root = {prepared.root: prepared for prepared in clean}
+    if not verbose:
+        print()
+    _, _, merge_left = _run_fleet(
+        code_dir,
+        [prepared.root for prepared in clean],
+        lambda root: _merge_prepared(by_root[root]),
+        verbose=verbose,
+        logs=logs,
+        suffix="-merge",
+    )
+    return merge_left
 
 
 def run_logged(label: str, log: Path, work: Callable[[], str]) -> str:
@@ -273,10 +624,12 @@ def rehearse_one(root: Path, *, allow_major: bool) -> str:
     return f"rehearsal: {outcome.summary}"
 
 
-def update_one(root: Path, *, allow_major: bool) -> str:
-    """Updates a repo in a worktree then merges it straight into the integration branch
-    ([NO-COMMIT-ON-MAIN]); on failed checks, the branch is pushed without merging. Returns the
-    outcome in one line."""
+def prepare_one(root: Path, *, allow_major: bool) -> PreparedRepo:
+    """Prepares a repo on its update branch and checks it, without merging."""
+    return _prepare_one(root, allow_major=allow_major, push_on_failed_checks=False)
+
+
+def _prepare_one(root: Path, *, allow_major: bool, push_on_failed_checks: bool) -> PreparedRepo:
     step(f"Repo {root.name}")
     integration = integration_branch(root)
     branch = f"{UPDATE_BRANCH_PREFIX}-{datetime.date.today().isoformat()}"
@@ -288,29 +641,64 @@ def update_one(root: Path, *, allow_major: bool) -> str:
         # conflicted files (pnpm-workspace.yaml), and a repo with nothing to take has no branch.
         conflicted = conflicted_files(worktree)
         if conflicted:
-            return f"conflicts to resolve ({', '.join(conflicted)}) in {worktree}"
+            outcome = f"conflicts to resolve ({', '.join(conflicted)}) in {worktree}"
+            return PreparedRepo(root, worktree, branch, integration, outcome, False)
         if not capture(["git", "status", "--porcelain"], worktree):
             _remove_worktree(root, worktree, branch=branch)
-            return "already up to date"
+            return PreparedRepo(root, worktree, branch, integration, "already up to date", False)
         failed_checks = run_checks(worktree)
         commit_in_batches(worktree)
         if failed_checks:
-            run(["git", "push", "-q", "-u", "origin", branch], worktree)
-            return (
-                f"failed checks ({', '.join(failed_checks)}): branch {branch} pushed, "
-                f"not merged, worktree {worktree}"
-            )
-        _merge_into_integration(worktree, branch, integration)
+            if push_on_failed_checks:
+                run(["git", "push", "-q", "-u", "origin", branch], worktree)
+                outcome = (
+                    f"failed checks ({', '.join(failed_checks)}): branch {branch} pushed, "
+                    f"not merged, worktree {worktree}"
+                )
+            else:
+                outcome = (
+                    f"failed checks ({', '.join(failed_checks)}): branch {branch}, "
+                    f"worktree {worktree}"
+                )
+            return PreparedRepo(root, worktree, branch, integration, outcome, False)
     except KilnError as error:
         try:
             cleared = _clear_stale_worktree(root, worktree, branch, integration)
         except KilnError:
             cleared = False
-        if cleared:
-            return f"failed: {error}"
-        return f"failed: {error} (worktree left in {worktree})"
-    _remove_worktree(root, worktree, branch=branch)
-    return f"merged into {integration}"
+        outcome = (
+            f"failed: {error}" if cleared else f"failed: {error} (worktree left in {worktree})"
+        )
+        return PreparedRepo(root, worktree, branch, integration, outcome, False)
+    return PreparedRepo(
+        root,
+        worktree,
+        branch,
+        integration,
+        f"ready to merge into {integration} (branch {branch})",
+        True,
+    )
+
+
+def _merge_prepared(prepared: PreparedRepo) -> str:
+    """Merges a clean prepared repo into its integration branch and removes its worktree."""
+    step(f"Merge {prepared.root.name} into {prepared.integration}")
+    try:
+        _merge_into_integration(prepared.worktree, prepared.branch, prepared.integration)
+    except KilnError as error:
+        return f"failed: {error} (worktree left in {prepared.worktree})"
+    _remove_worktree(prepared.root, prepared.worktree, branch=prepared.branch)
+    return f"merged into {prepared.integration}"
+
+
+def update_one(root: Path, *, allow_major: bool) -> str:
+    """Updates a repo in a worktree then merges it straight into the integration branch
+    ([NO-COMMIT-ON-MAIN]); on failed checks, the branch is pushed without merging. Returns the
+    outcome in one line."""
+    prepared = _prepare_one(root, allow_major=allow_major, push_on_failed_checks=True)
+    if not prepared.is_clean:
+        return prepared.outcome
+    return _merge_prepared(prepared)
 
 
 def _update_worktree(worktree: Path, *, allow_major: bool) -> None:

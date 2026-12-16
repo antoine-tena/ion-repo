@@ -46,6 +46,7 @@ COMMAND_GROUPS = (
             "doctor",
             "backlog",
             "session",
+            "worktree",
             "pause",
             "token",
             "frame",
@@ -87,6 +88,7 @@ NO_RECAP_COMMANDS = frozenset(
         "fix",
         "pause",
         "token",
+        "worktree",
         "open",
         "frame",
         "eval-skills",
@@ -252,6 +254,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_bot_command(commands)
     _add_pause_command(commands)
     _add_token_command(commands)
+    _add_worktree_command(commands)
     _add_open_command(commands)
     _add_frame_command(commands)
     _add_eval_skills_command(commands)
@@ -259,6 +262,11 @@ def build_parser() -> argparse.ArgumentParser:
         "status", help="state of the ion-repo repos of the code folder"
     )
     status_parser.add_argument("--all", action="store_true", help="every repo (the default)")
+    status_parser.add_argument(
+        "--releases",
+        action="store_true",
+        help="what each repo has to release (ahead of main, tag, license, pypi, deploy, blockers)",
+    )
     set_parser = commands.add_parser(
         "set", help="show or change the repo's settings (outside a repo: this machine's)"
     )
@@ -425,6 +433,13 @@ def _add_token_command(commands: argparse._SubParsersAction[_KilnParser]) -> Non
     )
 
 
+def _add_worktree_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
+    worktree_parser = commands.add_parser(
+        "worktree", help="create a work branch in a ready-to-use git worktree"
+    )
+    worktree_parser.add_argument("branch", help="branch name (e.g. feat/my-feature)")
+
+
 def _add_open_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
     open_parser = commands.add_parser(
         "open", help="open a page, file or folder on the person's desktop (WSL included)"
@@ -463,7 +478,9 @@ def _add_session_command(commands: argparse._SubParsersAction[_KilnParser]) -> N
     session_parser = commands.add_parser(
         "session", help="the line that opens a Claude Code session on backlog tickets"
     )
-    session_parser.add_argument("tickets", nargs="+", help="ticket IDs (T-12, 12, <repo>#T-12)")
+    session_parser.add_argument(
+        "tickets", nargs="+", help="ticket IDs (T-12, 12, <repo>#T-12), or `move [<id> <repo>]`"
+    )
     session_parser.add_argument(
         "--effort",
         choices=("low", "medium", "high", "xhigh", "max"),
@@ -481,6 +498,11 @@ def _add_session_command(commands: argparse._SubParsersAction[_KilnParser]) -> N
         "--agy",
         action="store_true",
         help="print the line that opens Antigravity CLI (`agy`) instead of Claude Code's",
+    )
+    session_parser.add_argument(
+        "--undo",
+        action="store_true",
+        help="move: undo the last session move from the journal",
     )
 
 
@@ -575,7 +597,9 @@ def _add_new_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
 
 def _add_ci_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
     ci_parser = commands.add_parser("ci", help="replay a commit's CI on this machine")
-    ci_parser.add_argument("revision", nargs="?", default="HEAD", help="commit (default: HEAD)")
+    ci_parser.add_argument(
+        "revision", nargs="?", default="HEAD", help="commit (default: HEAD), or 'status'"
+    )
     ci_parser.add_argument(
         "--skip", action="append", default=[], metavar="JOB", help="job of ci.yml to leave out"
     )
@@ -629,6 +653,16 @@ def _add_update_command(commands: argparse._SubParsersAction[_KilnParser]) -> No
         "--rehearse",
         action="store_true",
         help="play the update on a throwaway clone first, the repo left untouched",
+    )
+    update_parser.add_argument(
+        "--prepare",
+        action="store_true",
+        help="with --all: prepare every repo on its branch, report, then merge clean ones on a yes",
+    )
+    update_parser.add_argument(
+        "--yes",
+        action="store_true",
+        help="with --all --prepare: merge clean repos without asking",
     )
     update_parser.add_argument(
         "--verbose",
@@ -766,6 +800,10 @@ def dispatch(arguments: argparse.Namespace) -> list[str]:
         from ion_repo import pause
 
         pause.pause(Path.cwd(), arguments.name, arguments.next)
+    elif arguments.command == "worktree":
+        from ion_repo import worktree
+
+        worktree.create_worktree(Path.cwd(), arguments.branch)
     elif arguments.command == "open":
         from ion_repo import desktop
 
@@ -786,6 +824,14 @@ def dispatch(arguments: argparse.Namespace) -> list[str]:
         )
     elif arguments.command == "version":
         _dispatch_version(arguments, repo_root(Path.cwd()))
+    elif arguments.command == "update" and arguments.prepare and not arguments.all:
+        raise KilnError("--prepare goes with --all")
+    elif (
+        arguments.command == "update"
+        and arguments.yes
+        and not (arguments.all and arguments.prepare)
+    ):
+        raise KilnError("--yes goes with --all --prepare")
     elif arguments.command == "status" or (arguments.command == "update" and arguments.all):
         _dispatch_fleet(arguments)
     elif arguments.command == "install" and (arguments.machine or not _is_in_repo()):
@@ -798,6 +844,10 @@ def dispatch(arguments: argparse.Namespace) -> list[str]:
         from ion_repo import machine
 
         machine.run_machine(arguments.assignments)
+    elif arguments.command == "session" and arguments.tickets[0] == "move":
+        from ion_repo import session_move
+
+        session_move.run(Path.cwd(), arguments.tickets[1:], undo=arguments.undo)
     else:
         _dispatch_in_repo(arguments, _repo_root_or_hint())
     return []
@@ -989,6 +1039,10 @@ def _dispatch_ci(root: Path, arguments: argparse.Namespace) -> None:
         if not ci.show_verdict(root, arguments.revision):
             sys.exit(EXIT_FAILURE)
         return
+    if arguments.revision == "status":
+        if not ci.show_running_status(root):
+            sys.exit(EXIT_FAILURE)
+        return
     skipped_jobs = frozenset(arguments.skip)
     ci.require_known_jobs(root, skipped_jobs)
     verdict = ci.run_local_ci(
@@ -1025,17 +1079,26 @@ def _dispatch_waive(root: Path, arguments: argparse.Namespace) -> None:
 
 def _dispatch_fleet(arguments: argparse.Namespace) -> None:
     from ion_repo import fleet
+    from ion_repo.dev.menu import is_interactive
 
     code_dir = load_config().code_dir
     fleet.require_code_dir(code_dir)
     if arguments.command == "status":
-        fleet.show_status(code_dir)
+        if arguments.releases:
+            fleet.show_releases(code_dir)
+        else:
+            fleet.show_status(code_dir)
     else:
+        if arguments.rehearse and arguments.prepare:
+            raise KilnError("--rehearse and --prepare do not go together")
         fleet.update_all(
             code_dir,
             allow_major=arguments.major,
             rehearse=arguments.rehearse,
+            prepare=arguments.prepare,
+            assume_yes=arguments.yes,
             verbose=arguments.verbose,
+            ask=input if is_interactive() else None,
         )
 
 

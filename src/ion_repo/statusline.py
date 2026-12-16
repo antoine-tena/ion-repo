@@ -60,7 +60,7 @@ def apply_statusline_settings(root: Path) -> None:
     show_ci = answers.get("statusline_ci", True) is not False
     # A CI run on the machine is read from its git note (`ion repo ci`), not from GitHub.
     local_ci = answers.get("ci_runner") == "local"
-    value = ("locale" if local_ci else "true") if show_ci else "false"
+    value = ("local" if local_ci else "true") if show_ci else "false"
     run(["git", "config", "statusline.ci", value], root)
     prod_url = str(answers.get("prod_health_url") or "")
     if prod_url:
