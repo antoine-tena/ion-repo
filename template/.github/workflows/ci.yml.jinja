@@ -1,16 +1,18 @@
 {%- set bd = backend_dir | default('backend') %}{%- set fd = frontend_dir | default('frontend') %}{%- set bp = '' if bd == '.' else bd ~ '/' %}{%- set fp = '' if fd == '.' else fd ~ '/' %}{%- set bdir = bd ~ '/' %}{%- set fdir = fd ~ '/' -%}
-{# The ion-repo release the project comes from: its workflows are cited at that release's commit,
-    its tag in a comment ([PINNED-ACTIONS]: a tag can move, a SHA cannot), and `ion repo update`
-    moves both forward. A promoted tag sits on its last candidate's commit: the SHA stays. A
-    template taken outside a release (ion-repo's development) cites develop. #}
+{# The ion-repo release the project comes from: its workflows, exported to ion-repo-ci at each
+    release, are cited at that release's commit there (`ci_pins` of copier.yml), its tag in a
+    comment ([PINNED-ACTIONS]: a tag can move, a SHA cannot), and `ion repo update` moves both
+    forward. A release not pinned yet cites its tag. A template taken outside a release (ion-repo's
+    development) cites develop. #}
 {%- set kiln_commit = _copier_answers._commit | default('') | string %}
 {%- set kiln_ref = kiln_commit if (kiln_commit.startswith('v') and '-g' not in kiln_commit) else 'develop' -%}
-{%- set kiln_pin = (_copier_conf.vcs_ref_hash ~ ' # ' ~ kiln_ref) if kiln_ref != 'develop' else 'develop' -%}
+{%- set ci_sha = (ci_pins | default({})).get(kiln_ref) -%}
+{%- set kiln_pin = (ci_sha ~ ' # ' ~ kiln_ref) if ci_sha else kiln_ref -%}
 name: CI
 
-# The reusable workflows live in ion-repo (antoine-tena/ion-repo, public), cited at the ion-repo release the
-# project comes from ({{ kiln_ref }}): `ion repo update` moves them to the next one. The project only
-# keeps its parameters here.
+# The reusable workflows live in ion-repo-ci (antoine-tena/ion-repo-ci, public: ion-repo itself is
+# private), cited at the ion-repo release the project comes from ({{ kiln_ref }}): `ion repo update`
+# moves them to the next one. The project only keeps its parameters here.
 on:
 {%- if ci_runner | default('github') == 'github' %}
   # Only on the way to main: a release branch. A merge into develop runs fast linters only.
@@ -32,7 +34,7 @@ permissions:
 jobs:
 {%- if backend == 'django' %}
   backend:
-    uses: antoine-tena/ion-repo/.github/workflows/django.yml@{{ kiln_pin }}
+    uses: antoine-tena/ion-repo-ci/.github/workflows/django.yml@{{ kiln_pin }}
     with:
       database: {{ name | replace('-', '_') }}
       env: |
@@ -40,19 +42,19 @@ jobs:
         DJANGO_DEBUG=True
 {%- elif backend in ['fastapi', 'data', 'cli'] %}
   backend:
-    uses: antoine-tena/ion-repo/.github/workflows/python.yml@{{ kiln_pin }}
+    uses: antoine-tena/ion-repo-ci/.github/workflows/python.yml@{{ kiln_pin }}
     with:
       directory: {{ bd }}
 {%- elif backend == 'java' %}
   backend:
-    uses: antoine-tena/ion-repo/.github/workflows/maven.yml@{{ kiln_pin }}
+    uses: antoine-tena/ion-repo-ci/.github/workflows/maven.yml@{{ kiln_pin }}
     with:
       directory: {{ bd }}
 {%- endif %}
 {%- if frontend in ['nuxt', 'next', 'astro', 'vite-react', 'tauri'] %}
 
   frontend:
-    uses: antoine-tena/ion-repo/.github/workflows/pnpm.yml@{{ kiln_pin }}
+    uses: antoine-tena/ion-repo-ci/.github/workflows/pnpm.yml@{{ kiln_pin }}
     with:
 {%- if fleet %}
       fetch_tags: true
@@ -81,7 +83,7 @@ jobs:
 
   # The app built natively where it ships: Windows{% if desktop_macos %} and macOS{% endif %} installers, as artifacts.
   desktop:
-    uses: antoine-tena/ion-repo/.github/workflows/tauri.yml@{{ kiln_pin }}
+    uses: antoine-tena/ion-repo-ci/.github/workflows/tauri.yml@{{ kiln_pin }}
 {%- if fd != 'frontend' or linux_sidecar_bin or not desktop_macos %}
     with:
 {%- if fd != 'frontend' %}
@@ -98,14 +100,14 @@ jobs:
 {%- elif frontend in ['streamlit', 'dash'] %}
 
   frontend:
-    uses: antoine-tena/ion-repo/.github/workflows/python.yml@{{ kiln_pin }}
+    uses: antoine-tena/ion-repo-ci/.github/workflows/python.yml@{{ kiln_pin }}
     with:
       directory: {{ fd }}
 {%- endif %}
 {%- if backend == 'django' and frontend == 'nuxt' %}
 
   api-contract:
-    uses: antoine-tena/ion-repo/.github/workflows/api-contract.yml@{{ kiln_pin }}
+    uses: antoine-tena/ion-repo-ci/.github/workflows/api-contract.yml@{{ kiln_pin }}
     with:
 {%- if bd != 'backend' %}
       backend: {{ bd }}
@@ -118,18 +120,18 @@ jobs:
 {%- endif %}
 
   charter:
-    uses: antoine-tena/ion-repo/.github/workflows/charter.yml@{{ kiln_pin }}
+    uses: antoine-tena/ion-repo-ci/.github/workflows/charter.yml@{{ kiln_pin }}
 
   # [SECRETS]: gitleaks searches the whole history, with no organisation licence.
   secrets-scan:
-    uses: antoine-tena/ion-repo/.github/workflows/secrets.yml@{{ kiln_pin }}
+    uses: antoine-tena/ion-repo-ci/.github/workflows/secrets.yml@{{ kiln_pin }}
 
 {%- set uv_dirs = ([bd] if backend not in ['none', 'java'] else []) + ([fd] if frontend in ['streamlit', 'dash'] else []) %}
 {%- set pnpm_dir = fd if frontend in ['nuxt', 'next', 'astro', 'vite-react', 'tauri'] else '' %}
 {%- if uv_dirs or pnpm_dir or backend == 'java' %}
 
   security:
-    uses: antoine-tena/ion-repo/.github/workflows/security.yml@{{ kiln_pin }}
+    uses: antoine-tena/ion-repo-ci/.github/workflows/security.yml@{{ kiln_pin }}
     with:
       uv: "{{ uv_dirs | join(' ') }}"
       pnpm: "{{ pnpm_dir }}"
@@ -143,7 +145,7 @@ jobs:
 {%- if podman %}
 
   containers:
-    uses: antoine-tena/ion-repo/.github/workflows/infra.yml@{{ kiln_pin }}
+    uses: antoine-tena/ion-repo-ci/.github/workflows/infra.yml@{{ kiln_pin }}
     with:
       containerfiles: "{{ (([(bp ~ 'Containerfile')] if backend not in ['none', 'cli', 'java'] else []) + ([(fp ~ 'Containerfile')] if frontend != 'none' else [])) | join(' ') }}"
       compose: compose.yaml

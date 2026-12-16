@@ -641,7 +641,7 @@ def test_java_backend_gets_a_maven_project(tmp_path: Path) -> None:
     assert "[MODERN-JAVA]" in (project_dir / ".claude/rules/ion-repo/java.md").read_text()
     workflow = yaml.safe_load((project_dir / ".github/workflows/ci.yml").read_text())
     assert workflow["jobs"]["backend"]["uses"].startswith(
-        "antoine-tena/ion-repo/.github/workflows/maven.yml@"
+        "antoine-tena/ion-repo-ci/.github/workflows/maven.yml@"
     )
     # The Maven project audited alone (OSV-Scanner), nothing for uv or pnpm.
     assert workflow["jobs"]["security"]["with"] == {"uv": "", "pnpm": "", "maven": "backend"}
@@ -727,11 +727,15 @@ def released(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, str]:
     return clone, sha.strip()
 
 
+# ion-repo-ci's commit at v9.9.9, which a real release records in `ci_pins` of copier.yml.
+CI_SHA = "d" * 40
+
+
 def generate_released(released: tuple[Path, str], destination: Path, **answers: object) -> Path:
     copier.run_copy(
         str(released[0]),
         destination,
-        data={**ANSWERS, **answers},
+        data={**ANSWERS, "ci_pins": {"v9.9.9": CI_SHA}, **answers},
         defaults=True,
         vcs_ref="v9.9.9",
         quiet=True,
@@ -746,8 +750,12 @@ def test_a_released_template_pins_its_workflows_to_its_version(
 
     text = (project_dir / ".github/workflows/ci.yml").read_text()
     workflow = yaml.safe_load(text)
-    assert workflow["jobs"]["api-contract"]["uses"].endswith(f"api-contract.yml@{released[1]}")
-    assert f"api-contract.yml@{released[1]} # v9.9.9\n" in text
+    # Cited in ion-repo-ci, the public satellite (ion-repo is private), at the release commit there.
+    assert workflow["jobs"]["api-contract"]["uses"].endswith(f"api-contract.yml@{CI_SHA}")
+    assert (
+        f"antoine-tena/ion-repo-ci/.github/workflows/api-contract.yml@{CI_SHA} # v9.9.9\n" in text
+    )
+    assert "antoine-tena/ion-repo/" not in text
     assert workflow["permissions"] == {"contents": "read"}
 
 
@@ -1264,3 +1272,19 @@ def test_a_released_fleet_scores_100_on_the_grid(
     result = score.score_repo(project_dir)
     # The lockfile is written by `ion repo new` right after the template.
     assert {gap.rule for gap in result.gaps} <= {"LOCKED-DEPENDENCIES"}
+
+
+def test_a_release_not_pinned_yet_cites_its_tag_and_develop_cites_develop(
+    tmp_path: Path, released: tuple[Path, str]
+) -> None:
+    unpinned = generate_released(released, tmp_path / "a", ci_pins={})
+    development = generate(tmp_path / "b")
+
+    assert (
+        "ion-repo-ci/.github/workflows/charter.yml@v9.9.9\n"
+        in (unpinned / ".github/workflows/ci.yml").read_text()
+    )
+    assert (
+        "ion-repo-ci/.github/workflows/charter.yml@develop\n"
+        in (development / ".github/workflows/ci.yml").read_text()
+    )

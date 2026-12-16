@@ -29,7 +29,11 @@ PYTHON_WORKFLOW = "on:\n  workflow_call:\n    inputs:\n      directory: {type: s
 
 
 def fetch(ref: str, file: str) -> str:
-    return {"charter.yml": CHARTER_WORKFLOW, "python.yml": PYTHON_WORKFLOW}[Path(file).name]
+    return {
+        "charter.yml": CHARTER_WORKFLOW,
+        "python.yml": PYTHON_WORKFLOW,
+        "bot.yml": CHARTER_WORKFLOW,
+    }[Path(file).name]
 
 
 @pytest.fixture
@@ -63,7 +67,9 @@ def test_a_reference_pinned_by_sha_stays_pinned_at_the_release(repo: Path) -> No
     )
     assert adopted.quoted_refs(repo) == {"v0.3.4", "develop"}
 
-    adopted.move_to_release(repo, "v0.4.0", fetch, resolve={"v0.4.0": new}.__getitem__)
+    adopted.move_to_release(
+        repo, "v0.4.0", fetch, resolve=lambda tag, repo: {("v0.4.0", "ion-repo-ci"): new}[tag, repo]
+    )
 
     text = ci.read_text()
     assert f"charter.yml@{new} # v0.4.0\n" in text
@@ -216,5 +222,23 @@ def test_a_workflow_of_the_private_ion_repo_is_read_through_the_machine_s_github
     assert adopted._fetch("v0.5.0", ".github/workflows/python.yml") == "name: Python\n"
     assert ran[0][:2] == ["gh", "api"]
     assert (
-        ran[0][-1] == "repos/antoine-tena/ion-repo/contents/.github/workflows/python.yml?ref=v0.5.0"
+        ran[0][-1]
+        == "repos/antoine-tena/ion-repo-ci/contents/.github/workflows/python.yml?ref=v0.5.0"
     )
+
+
+def test_the_workflows_a_ci_calls_move_to_the_public_satellite(repo: Path) -> None:
+    """ion-repo is private (ion-repo#T-482): `charter.yml`, `python.yml`… are read from
+    ion-repo-ci; `bot.yml` and `score.yml`, which need the whole tool, stay on ion-repo."""
+    ci = repo / ".github/workflows/ci.yml"
+    ci.write_text(CI + "  bot:\n    uses: antoine-tena/ion-repo/.github/workflows/bot.yml@v0.3.4\n")
+
+    adopted.move_to_release(repo, "v0.4.0", fetch)
+
+    text = ci.read_text()
+    assert "antoine-tena/ion-repo-ci/.github/workflows/charter.yml@v0.4.0" in text
+    assert "antoine-tena/ion-repo-ci/.github/workflows/python.yml@v0.4.0" in text
+    assert "antoine-tena/ion-repo/.github/workflows/bot.yml@v0.4.0" in text
+    assert adopted._repo_of(".github/workflows/security.yml") == "ion-repo-ci"
+    assert adopted._repo_of(".github/workflows/score.yml") == "ion-repo"
+    assert adopted._repo_of("actions/charter/action.yml") == "ion-repo"

@@ -29,6 +29,7 @@ from ion_repo.backlog import (
     split_backlog,
     split_into_folder,
 )
+from ion_repo.ci_export import CI_WORKFLOWS
 from ion_repo.ion_names import convert_ion_names
 from ion_repo.shell import KilnError, step
 from ion_repo.versions import is_beta, latest_release
@@ -38,18 +39,21 @@ BETA_REF = "develop"
 # `uses: antoine-tena/ion-repo/.github/workflows/charter.yml@v0.4.0`, a comment after it kept; or
 # pinned, `…/charter.yml@<sha> # v0.4.0` ([PINNED-ACTIONS]), where the comment holds the tag.
 ION_REPO_USES = re.compile(
-    r"(?P<lead>uses:\s*['\"]?)(?P<path>antoine-tena/(?:ion-repo|kiln)/(?P<file>\S+?))@(?P<ref>[^\s'\"#]+)"
+    r"(?P<lead>uses:\s*['\"]?)(?P<path>antoine-tena/(?:ion-repo(?:-ci)?|kiln)/(?P<file>\S+?))"
+    r"@(?P<ref>[^\s'\"#]+)"
     r"(?P<close>['\"]?)(?P<comment>[ \t]+#[ \t]*(?P<tag>\S+).*)?"
 )
 FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
-RAW_URL = "https://raw.githubusercontent.com/antoine-tena/ion-repo/{ref}/{file}"
+RAW_URL = "https://raw.githubusercontent.com/antoine-tena/{repo}/{ref}/{file}"
 # The same file through the GitHub API, with the machine's login: the only way once ion-repo is
 # private (ion-repo#T-482), where raw.githubusercontent.com answers 404 to anyone anonymous.
-API_URL = "repos/antoine-tena/ion-repo/contents/{file}?ref={ref}"
+API_URL = "repos/antoine-tena/{repo}/contents/{file}?ref={ref}"
+SATELLITE = "ion-repo-ci"
+MAIN = "ion-repo"
 FETCH_TIMEOUT = 10
 
 Fetch = Callable[[str, str], str]  # (ref, path in ion-repo) -> the file's text
-Resolve = Callable[[str], str]  # tag -> its commit SHA
+Resolve = Callable[[str, str], str]  # (tag, repo of antoine-tena) -> its commit SHA
 
 
 def _quoted(match: re.Match[str]) -> str:
@@ -88,12 +92,16 @@ def move_to_release(
             f"kiln's workflows at {tag} no longer take what this repo passes, nothing moved:\n  "
             + "\n  ".join(problems)
         )
-    resolve = resolve or _commit_of
 
     def moved_ref(match: re.Match[str]) -> str:
+        # The workflows a project's CI calls are read from the public satellite since ion-repo
+        # went private (ion-repo#T-482): a reference to ion-repo's moves there.
+        repo = _repo_of(match["file"])
+        path = f"antoine-tena/{repo}/{match['file']}"
         if FULL_SHA.match(match["ref"]):
-            return f"{match['lead']}{match['path']}@{resolve(tag)}{match['close']} # {tag}"
-        return f"{match['lead']}{match['path']}@{tag}{match['close']}{match['comment'] or ''}"
+            sha = (resolve or _commit_of)(tag, repo)
+            return f"{match['lead']}{path}@{sha}{match['close']} # {tag}"
+        return f"{match['lead']}{path}@{tag}{match['close']}{match['comment'] or ''}"
 
     changed = []
     for path, text in texts.items():
@@ -183,7 +191,15 @@ def _accepted_inputs(workflow_text: str) -> set[str]:
     return set((call.get("inputs") or {}).keys())
 
 
+def _repo_of(file: str) -> str:
+    """Where a workflow is read from: the public satellite for those a project's CI calls, ion-repo
+    (private) for the others (`bot.yml`, `score.yml`)."""
+    folder, name = Path(file).parent.as_posix(), Path(file).stem
+    return SATELLITE if folder == ".github/workflows" and name in CI_WORKFLOWS else MAIN
+
+
 def _fetch(ref: str, file: str) -> str:
+    repo = _repo_of(file)
     if shutil.which("gh") is not None:
         api = subprocess.run(
             [
@@ -191,7 +207,7 @@ def _fetch(ref: str, file: str) -> str:
                 "api",
                 "-H",
                 "Accept: application/vnd.github.raw",
-                API_URL.format(ref=ref, file=file),
+                API_URL.format(repo=repo, ref=ref, file=file),
             ],
             capture_output=True,
             text=True,
@@ -200,7 +216,7 @@ def _fetch(ref: str, file: str) -> str:
         )
         if api.returncode == 0:
             return api.stdout
-    url = RAW_URL.format(ref=ref, file=file)
+    url = RAW_URL.format(repo=repo, ref=ref, file=file)
     try:
         with urllib.request.urlopen(url, timeout=FETCH_TIMEOUT) as response:
             return str(response.read().decode("utf-8"))
@@ -208,5 +224,5 @@ def _fetch(ref: str, file: str) -> str:
         raise KilnError(f"{file} at {ref} unreachable ({error}): run again later") from error
 
 
-def _commit_of(tag: str) -> str:
-    return resolve.commit_of("antoine-tena/ion-repo", tag)
+def _commit_of(tag: str, repo: str = MAIN) -> str:
+    return resolve.commit_of(f"antoine-tena/{repo}", tag)
