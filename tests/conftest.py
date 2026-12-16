@@ -150,11 +150,11 @@ def render_cache(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
 
 
 @pytest.fixture(scope="module")
-def slake_probe() -> Iterator[Callable[..., dict[str, str]]]:
-    """slake's probe, named by SLAKE_PROBE (`cargo build --release --example probe` in
-    slake): one JSON request per line on its input, one JSON answer per line on its output."""
+def ion_render_probe() -> Iterator[Callable[..., dict[str, str]]]:
+    """ion-render's probe, named by ION_RENDER_PROBE (`cargo build --release --example probe` in
+    ion-render): one JSON request per line on its input, one JSON answer per line on its output."""
     with subprocess.Popen(
-        [os.environ["SLAKE_PROBE"]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
+        [os.environ["ION_RENDER_PROBE"]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
     ) as process:
         assert process.stdin is not None and process.stdout is not None
         requests, answers = process.stdin, process.stdout

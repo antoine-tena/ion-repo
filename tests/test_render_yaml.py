@@ -1,9 +1,11 @@
-"""slake's port of PyYAML against PyYAML, on random values: `yaml.dump` (the answers file is
+"""ion-render's port of PyYAML against PyYAML, on random values: `yaml.dump` (the answers file is
 written with `to_nice_yaml`) and `yaml.safe_load` (`copier.yml`, answers files).
 
-slake (antoine-tena/slake) is the template engine meant to replace Copier in kiln. The test runs
-when SLAKE_PROBE names its probe:
-`SLAKE_PROBE=~/code/slake/target/release/examples/probe uv run pytest tests/test_slake_yaml.py`.
+ion-render (antoine-tena/ion-render) is the template engine meant to replace Copier in ion-repo.
+The test runs when ION_RENDER_PROBE names its probe, built by
+`cargo build --release --example probe` in ion-render:
+`ION_RENDER_PROBE=~/code/Ion/render/ion-render/target/release/examples/probe uv run pytest
+tests/test_render_yaml.py`.
 """
 
 import os
@@ -15,13 +17,13 @@ import pytest
 import yaml
 
 pytestmark = pytest.mark.skipif(
-    not os.environ.get("SLAKE_PROBE"), reason="SLAKE_PROBE names no slake probe"
+    not os.environ.get("ION_RENDER_PROBE"), reason="ION_RENDER_PROBE names no ion-render probe"
 )
 
 VALUES = 3000
 # `yaml.dump`'s indent and default_flow_style, as `to_nice_yaml` and `to_yaml` call it.
 DUMP_OPTIONS = ((4, False), (2, False), (4, None), (2, None))
-# Gaps of slake's loader, both saphyr-parser's: NEL, LS and PS are no line breaks there (YAML
+# Gaps of ion-render's loader, both saphyr-parser's: NEL, LS and PS are no line breaks there (YAML
 # 1.2), and it refuses a plain scalar's " -" before a flow indicator.
 KNOWN_LOAD_GAPS = re.compile(r"[\x85\u2028\u2029]|\s-[,\]}]")
 # Words YAML 1.1 reads as something other than text, and characters it escapes or quotes.
@@ -30,7 +32,7 @@ WORDS = (
     "1.5", ".inf", "-.nan", "2026-10-26", "2026-1-2 3:04:05", "<<", "=", "!", "&a", "*b", "-",
     "- x", "?", ": x", "a: b", "a #c", "#c", "x,y", "[a]", "{a}", "'q'", '"q"', "%", "@", "`",
     "|", ">", "---", "...", "é", "日本", "😀", "\u2028", "\x85", "\ufeff", "\x00", "\x07", "\t",
-    "\r", "\xa0", "", " ", "  ", "\n", "kiln's", "a\\b", "Projet de démonstration.",
+    "\r", "\xa0", "", " ", "  ", "\n", "ion-repo's", "a\\b", "Projet de démonstration.",
     "v0.4.9-197-g546ecbe",
 )  # fmt: skip
 LETTERS = "abcdefghijklmnop qrstuvwxyz-_.:#'\"\n"
@@ -63,7 +65,7 @@ def random_value(rng: random.Random, depth: int = 0) -> object:
 def mismatches(
     ask: Callable[..., dict[str, str]], value: object, indent: int, default_flow_style: bool | None
 ) -> list[str]:
-    """What slake dumps or loads otherwise than PyYAML, for one value."""
+    """What ion-render dumps or loads otherwise than PyYAML, for one value."""
     written = yaml.dump(
         value, indent=indent, allow_unicode=True, default_flow_style=default_flow_style
     )
@@ -78,11 +80,13 @@ def mismatches(
     return found
 
 
-def test_slake_dumps_and_loads_like_pyyaml(slake_probe: Callable[..., dict[str, str]]) -> None:
+def test_ion_render_dumps_and_loads_like_pyyaml(
+    ion_render_probe: Callable[..., dict[str, str]],
+) -> None:
     rng = random.Random(0)
     found: list[str] = []
     for _ in range(VALUES):
         value = random_value(rng)
-        found += mismatches(slake_probe, value, *rng.choice(DUMP_OPTIONS))
+        found += mismatches(ion_render_probe, value, *rng.choice(DUMP_OPTIONS))
 
     assert not found, "\n".join(found[:SHOWN])

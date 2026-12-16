@@ -1,10 +1,11 @@
-"""slake against Copier: the template rendered by both with the same answers gives the same tree,
-byte for byte, modes and empty directories included, and slake's response says what Copier
-recorded and wrote.
+"""ion-render against Copier: the template rendered by both with the same answers gives the same
+tree, byte for byte, modes and empty directories included, and ion-render's response says what
+Copier recorded and wrote (ion-render#T-09).
 
-slake (antoine-tena/slake) is the template engine meant to replace Copier in kiln. The bench runs
-when SLAKE names its binary:
-`SLAKE=~/code/slake/target/release/slake uv run pytest tests/test_slake_parity.py`.
+ion-render (antoine-tena/ion-render) is the template engine meant to replace Copier in ion-repo.
+The bench runs when ION_RENDER names its binary, built by `cargo build --release` in ion-render:
+`ION_RENDER=~/code/Ion/render/ion-render/target/release/ion-render uv run pytest
+tests/test_render_parity.py`.
 """
 
 import difflib
@@ -21,8 +22,8 @@ import pytest
 import yaml
 from test_template import ANSWERS, PODMAN_STACKS, STACKS, TEMPLATE_DIR
 
-SLAKE = os.environ.get("SLAKE", "")
-pytestmark = pytest.mark.skipif(not SLAKE, reason="SLAKE names no slake binary")
+ION_RENDER = os.environ.get("ION_RENDER", "")
+pytestmark = pytest.mark.skipif(not ION_RENDER, reason="ION_RENDER names no ion-render binary")
 
 # What a render reads: the questions, the macros, the files.
 TEMPLATE_PARTS = ("copier.yml", "macros.jinja", "template")
@@ -41,9 +42,9 @@ RENDERED = {
     **{f"podman-{back}-{front}": stack(back, front, podman=True) for back, front in PODMAN_STACKS},
     "adopt-none-none": stack("none", "none", kept=[".gitignore", "README.md", "backend"]),
     "adopt-django": {**ANSWERS, "kept": ["backend", "CLAUDE.md"]},
-    "spark": {**ANSWERS, "size": "spark"},
-    "flame": {**ANSWERS, "size": "flame"},
-    "blaze": stack("fastapi", "next", size="blaze"),
+    "tiny": {**ANSWERS, "size": "tiny"},
+    "medium": {**ANSWERS, "size": "medium"},
+    "large": stack("fastapi", "next", size="large"),
     "vps-django": {**ANSWERS, "deploy": "vps", "podman": True},
     "vps-streamlit": stack(
         "data", "streamlit", deploy="vps", podman=True, vps_host="deploy@198.51.100.7"
@@ -78,7 +79,7 @@ RENDERED = {
     "dirs": {**ANSWERS, "backend_dir": "api", "frontend_dir": "web"},
     "dirs-adopt": {**ANSWERS, "backend_dir": "server", "kept": ["server"]},
 }
-# The machine's defaults (`user_defaults`), under kiln's answers.
+# The machine's defaults (`user_defaults`), under ion-repo's answers.
 USER_DEFAULTS = {
     "user-defaults": {
         "owner": "someone",
@@ -144,7 +145,7 @@ def render_with_copier(
     )
 
 
-def render_with_slake(
+def render_with_ion_render(
     template: TemplateRepo, destination: Path, answers: dict, user_defaults: dict
 ) -> subprocess.CompletedProcess[str]:
     request = {
@@ -153,10 +154,14 @@ def render_with_slake(
         "answers": answers,
         "defaults": user_defaults,
         "destination": str(destination),
-        "cache": str(destination.parent / "slake-cache"),
+        "cache": str(destination.parent / "ion-render-cache"),
     }
     return subprocess.run(
-        [SLAKE, "render"], input=json.dumps(request), capture_output=True, text=True, check=False
+        [ION_RENDER, "render"],
+        input=json.dumps(request),
+        capture_output=True,
+        text=True,
+        check=False,
     )
 
 
@@ -176,54 +181,65 @@ def content_diff(expected: bytes, actual: bytes) -> str:
         expected.decode(errors="replace").splitlines(),
         actual.decode(errors="replace").splitlines(),
         "copier",
-        "slake",
+        "ion-render",
         lineterm="",
         n=1,
     )
     return "\n".join(list(lines)[:DIFF_LINES])
 
 
-def differences(by_copier: dict, by_slake: dict) -> list[str]:
-    found = [f"only Copier writes {path}" for path in sorted(by_copier.keys() - by_slake.keys())]
-    found += [f"only slake writes {path}" for path in sorted(by_slake.keys() - by_copier.keys())]
-    for path in sorted(by_copier.keys() & by_slake.keys()):
+def differences(by_copier: dict, by_ion_render: dict) -> list[str]:
+    found = [
+        f"only Copier writes {path}" for path in sorted(by_copier.keys() - by_ion_render.keys())
+    ]
+    found += [
+        f"only ion-render writes {path}" for path in sorted(by_ion_render.keys() - by_copier.keys())
+    ]
+    for path in sorted(by_copier.keys() & by_ion_render.keys()):
         kind, mode, content = by_copier[path]
-        slake_kind, slake_mode, slake_content = by_slake[path]
-        if (kind, mode) != (slake_kind, slake_mode):
-            found.append(f"{path}: Copier {kind} {mode:o}, slake {slake_kind} {slake_mode:o}")
-        elif content != slake_content:
-            found.append(f"{path} differs:\n{content_diff(content, slake_content)}")
+        ion_render_kind, ion_render_mode, ion_render_content = by_ion_render[path]
+        if (kind, mode) != (ion_render_kind, ion_render_mode):
+            found.append(
+                f"{path}: Copier {kind} {mode:o}, ion-render {ion_render_kind} {ion_render_mode:o}"
+            )
+        elif content != ion_render_content:
+            found.append(f"{path} differs:\n{content_diff(content, ion_render_content)}")
     return found
 
 
 @pytest.mark.parametrize("case", RENDERED)
-def test_slake_renders_like_copier(case: str, template_repo: TemplateRepo, tmp_path: Path) -> None:
+def test_ion_render_renders_like_copier(
+    case: str, template_repo: TemplateRepo, tmp_path: Path
+) -> None:
     answers, user_defaults = RENDERED[case], USER_DEFAULTS.get(case, {})
     render_with_copier(template_repo, tmp_path / "copier", answers, user_defaults)
-    process = render_with_slake(template_repo, tmp_path / "slake", answers, user_defaults)
+    process = render_with_ion_render(template_repo, tmp_path / "ion-render", answers, user_defaults)
 
     assert process.returncode == 0, process.stdout + process.stderr
     by_copier = snapshot(tmp_path / "copier")
-    found = differences(by_copier, snapshot(tmp_path / "slake"))
+    found = differences(by_copier, snapshot(tmp_path / "ion-render"))
     assert not found, "\n".join(found)
     response = json.loads(process.stdout)
     recorded = yaml.safe_load((tmp_path / "copier/.copier-answers.yml").read_text())
     assert response["answers"] == {
         question: answer for question, answer in recorded.items() if not question.startswith("_")
     }
-    assert response["files"] == [path for path, entry in by_copier.items() if entry[0] == "file"]
+    # The contract sorts the paths as text: `src-tauri/` before `src/`, unlike `Path`s.
+    assert response["files"] == sorted(
+        path for path, entry in by_copier.items() if entry[0] == "file"
+    )
 
 
 @pytest.mark.parametrize("question", REFUSED)
-def test_slake_refuses_what_copier_refuses(
+def test_ion_render_refuses_what_copier_refuses(
     question: str, template_repo: TemplateRepo, tmp_path: Path
 ) -> None:
     with pytest.raises(ValueError, match=f"'{question}'"):
         render_with_copier(template_repo, tmp_path / "copier", REFUSED[question], {})
-    process = render_with_slake(template_repo, tmp_path / "slake", REFUSED[question], {})
+    process = render_with_ion_render(template_repo, tmp_path / "ion-render", REFUSED[question], {})
 
     assert process.returncode == 1
     error = json.loads(process.stdout)["error"]
     assert error["kind"] == "answers"
     assert list(error["questions"]) == [question]
-    assert not (tmp_path / "slake").exists()
+    assert not (tmp_path / "ion-render").exists()
