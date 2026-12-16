@@ -291,8 +291,9 @@ in the tool's repo, and `ion repo update` updates every piece with the same engi
   `.claude/settings.json` adds the tool's repo as a marketplace, at its default branch since a
   tool's `main` has no catalogue or its old one, and enables its plugin under the condition that
   brings its piece: `deploy=vps` gives `host@ion-host`, a website or an app (`frontend` nuxt,
-  next, astro, vite-react or tauri) `design@ion-design`, and in the studio's repos (`owner`, those tools being
-  private) `words@ion-words` and `media@ion-media`. A repo that keeps its own settings file
+  next, astro, vite-react or tauri) `design@ion-design`, in the studio's repos (`owner`, those
+  tools being private) `words@ion-words` and `media@ion-media`, and in `emberstudio-fr` sites
+  `deal@ion-deal`. A repo that keeps its own settings file
   (`kept`) gets those plugins from `ion repo update` too: only additions, its own entries stay.
 - **Files**: the tool's repo holds a `copier.yml` at its root (`_subdirectory: piece`,
   `_answers_file: .copier-answers.<tool>.yml`) and the `piece/` folder. `ion repo new` renders

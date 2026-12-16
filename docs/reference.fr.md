@@ -310,8 +310,9 @@ le même moteur.**
   généré ajoute le repo de l'outil comme catalogue, à sa branche par défaut puisque le `main` d'un
   outil n'a pas de catalogue ou garde l'ancien, et active son plugin sous la condition qui amène sa
   pièce : `deploy=vps` donne `host@ion-host`, un site ou une app (`frontend` nuxt, next, astro, vite-react ou tauri)
-  `design@ion-design`, et dans les repos du studio (`owner`, ces outils étant privés)
-  `words@ion-words` et `media@ion-media`. Un repo qui garde son propre fichier de réglages (`kept`)
+  `design@ion-design`, dans les repos du studio (`owner`, ces outils étant privés)
+  `words@ion-words` et `media@ion-media`, et dans les sites d'`emberstudio-fr` `deal@ion-deal`. Un
+  repo qui garde son propre fichier de réglages (`kept`)
   reçoit aussi ces plugins par `ion repo update` : des ajouts seulement, ses entrées restent.
 - **Fichiers** : le repo de l'outil porte un `copier.yml` à sa racine (`_subdirectory: piece`,
   `_answers_file: .copier-answers.<outil>.yml`) et le dossier `piece/`. `ion repo new` rend

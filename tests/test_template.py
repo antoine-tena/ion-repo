@@ -746,6 +746,28 @@ def test_a_project_without_a_website_gets_no_craft_of_it(tmp_path: Path) -> None
     assert "design@ion-design" not in settings["enabledPlugins"]
 
 
+def test_a_client_site_enables_the_deal_plugin(tmp_path: Path) -> None:
+    client_settings = json.loads(
+        (
+            generate(tmp_path / "client", frontend="astro", owner="emberstudio-fr")
+            / ".claude/settings.json"
+        ).read_text()
+    )
+    personal_settings = json.loads(
+        (
+            generate(tmp_path / "personal", frontend="astro", owner="antoine-tena")
+            / ".claude/settings.json"
+        ).read_text()
+    )
+
+    assert client_settings["enabledPlugins"]["deal@ion-deal"] is True
+    assert client_settings["extraKnownMarketplaces"]["ion-deal"]["source"] == {
+        "source": "github",
+        "repo": "antoine-tena/ion-deal",
+    }
+    assert "deal@ion-deal" not in personal_settings["enabledPlugins"]
+
+
 def test_a_nuxt_repo_lists_the_playwright_plugin_off(tmp_path: Path) -> None:
     settings = json.loads(
         (generate(tmp_path / "demo", frontend="nuxt") / ".claude/settings.json").read_text()

@@ -34,6 +34,10 @@ def _table_row(tool: str) -> pieces.Piece:
     [
         ({"frontend": "nuxt", "owner": "someone"}, ["ion-design"]),
         ({"frontend": "astro", "owner": "antoine-tena"}, ["ion-design", "ion-words", "ion-media"]),
+        (
+            {"frontend": "astro", "owner": "emberstudio-fr"},
+            ["ion-design", "ion-words", "ion-media", "ion-deal"],
+        ),
         ({"frontend": "streamlit", "owner": "antoine-tena"}, []),
         ({"frontend": "none", "owner": "antoine-tena"}, []),
     ],
