@@ -4,7 +4,7 @@
 - **Status**: todo
 - **Opened**: 2026-12-16
 - **Effort**: M · **Owner**: — · **Due**: —
-- **Session**: claude sonnet high · agy gemini-4-hydrogen high, fix/t481-hooks-codex-agy
+- **Session**: claude sonnet medium · agy gemini-4-hydrogen medium, fix/t481-hooks-codex-agy
 - **Touches**: `plugins/repo/hooks/`, `tests/`, both references; migration no; API contract no; front —
 - **Release**: v0.4.13
 - **Origin**: chezmoi session of 16 December 2026 (`~/.local/bin/ai-shared-setup` installs the plugins in Codex 0.177.4 and agy 1.5.32); replayed the same day against a throwaway repo
