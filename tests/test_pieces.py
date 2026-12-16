@@ -6,7 +6,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from ion_repo import pieces
+from ion_repo import pieces, settings
+from ion_repo.shell import KilnError
 
 HEAL = "config/vps/heal.sh"
 
@@ -147,3 +148,115 @@ def test_ion_host_ships_its_skills_only_while_its_repo_is_private() -> None:
         {"deploy": "vps"},
         "",
     )
+
+
+def _tool_with_questions(tmp_path: Path) -> Path:
+    tool = _tool(tmp_path)
+    (tool / "copier.yml").write_text(
+        "_subdirectory: piece\n"
+        "_templates_suffix: .jinja\n"
+        "_answers_file: .copier-answers.ion-host.yml\n"
+        "behind_cloudflare:\n"
+        "  type: bool\n"
+        "  default: false\n"
+        "reboot_at:\n"
+        "  type: str\n"
+        "  default: '04:00'\n"
+        "  validator: \"{% if ':' not in reboot_at %}must be HH:MM{% endif %}\"\n"
+    )
+    (tool / "piece/Caddyfile.jinja").write_text(
+        "# cloudflare={{ behind_cloudflare }} reboot={{ reboot_at }}\n"
+    )
+    _commit(tool, "questions")
+    _git(tool, "tag", "v0.2.0")
+    return tool
+
+
+def test_set_piece_answer_then_update_keeps_the_value(tmp_path: Path) -> None:
+    tool = _tool_with_questions(tmp_path)
+    template = str(_template(tmp_path, tool))
+    project = _project(tmp_path, deploy="vps")
+    pieces.apply_pieces(project, template, [])
+    assert "# cloudflare=False" in (project / "Caddyfile").read_text()
+    _commit(project, "laid")
+
+    parsed = settings.parse_piece_assignments(["ion-host.behind_cloudflare=true"])
+    pieces.set_piece_answers(project, template, parsed)
+    assert "# cloudflare=True" in (project / "Caddyfile").read_text()
+    recorded = yaml.safe_load((project / ".copier-answers.ion-host.yml").read_text())
+    assert recorded["behind_cloudflare"] is True
+    _commit(project, "set cloudflare")
+
+    (tool / "piece/Caddyfile.jinja").write_text(
+        "# v2 cloudflare={{ behind_cloudflare }} reboot={{ reboot_at }}\n"
+    )
+    _commit(tool, "next")
+    _git(tool, "tag", "v0.3.0")
+    pieces.apply_pieces(project, template, [])
+    assert "# v2 cloudflare=True" in (project / "Caddyfile").read_text()
+    assert yaml.safe_load((project / ".copier-answers.ion-host.yml").read_text())[
+        "behind_cloudflare"
+    ] is True
+
+
+def test_refused_piece_answer_leaves_file_unchanged(tmp_path: Path) -> None:
+    tool = _tool_with_questions(tmp_path)
+    template = str(_template(tmp_path, tool))
+    project = _project(tmp_path, deploy="vps")
+    pieces.apply_pieces(project, template, [])
+    before = (project / ".copier-answers.ion-host.yml").read_text()
+    _commit(project, "laid")
+
+    with pytest.raises(KilnError, match="HH:MM"):
+        pieces.set_piece_answers(project, template, {"ion-host": {"reboot_at": "never"}})
+    assert (project / ".copier-answers.ion-host.yml").read_text() == before
+
+
+def test_unknown_piece_question_or_tool_names_the_pieces_questions(tmp_path: Path) -> None:
+    tool = _tool_with_questions(tmp_path)
+    template = str(_template(tmp_path, tool))
+    project = _project(tmp_path, deploy="vps")
+    pieces.apply_pieces(project, template, [])
+    _commit(project, "laid")
+
+    with pytest.raises(KilnError, match="behind_cloudflare.*reboot_at"):
+        pieces.set_piece_answers(project, template, {"ion-host": {"bogus": True}})
+    with pytest.raises(KilnError, match="ion-host"):
+        pieces.set_piece_answers(project, template, {"unknown-tool": {"x": 1}})
+
+
+def test_update_defaults_new_piece_question_and_names_it_in_note(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tool = _tool_with_questions(tmp_path)
+    template = str(_template(tmp_path, tool))
+    project = _project(tmp_path, deploy="vps")
+    pieces.apply_pieces(project, template, [])
+    _commit(project, "laid")
+
+    (tool / "copier.yml").write_text(
+        (tool / "copier.yml").read_text()
+        + "new_option:\n  type: str\n  default: auto\n"
+    )
+    _commit(tool, "add new_option")
+    _git(tool, "tag", "v0.3.0")
+    capsys.readouterr()
+    pieces.apply_pieces(project, template, [])
+    output = capsys.readouterr().out
+    assert "new_option" in output
+    recorded = yaml.safe_load((project / ".copier-answers.ion-host.yml").read_text())
+    assert recorded["new_option"] == "auto"
+
+
+def test_apply_pieces_with_data_answers_piece_questions(tmp_path: Path) -> None:
+    tool = _tool_with_questions(tmp_path)
+    template = str(_template(tmp_path, tool))
+    project = _project(tmp_path, deploy="vps")
+    pieces.apply_pieces(
+        project,
+        template,
+        [],
+        piece_answers={"ion-host": {"behind_cloudflare": True, "reboot_at": "03:30"}},
+        defaults=True,
+    )
+    assert "# cloudflare=True reboot=03:30" in (project / "Caddyfile").read_text()
