@@ -642,7 +642,7 @@ la rejoue sur le poste, depuis le même `ci.yml` :
   d'ion-repo non rejoué donne un verdict `failure`, sauf `sbom`, qui ne peut pas échouer.
 
 `--skip <job>` écarte un job (noté dans le verdict), `--no-push` garde la note en local,
-`--keep` laisse le worktree pour enquêter. Avec `git config statusline.ci locale`, la status
+`--keep` laisse le worktree pour enquêter. Avec `git config statusline.ci local`, la status
 line affiche ce verdict pour la branche d'intégration. Pendant qu'un `ion repo ci` tourne dans le
 repo, il imprime après chaque étape et au moins chaque minute sa progression (`NN % · ~MM min left`
 d'après les durées précédentes, voies parallèles comptées par la plus longue, ou étapes faites sur

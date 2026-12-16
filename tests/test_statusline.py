@@ -31,6 +31,7 @@ from ion_repo.shell import KilnError
 from ion_repo.statusline import (
     REFRESH_SECONDS,
     apply_statusline_choice,
+    apply_statusline_settings,
     ensure_statusline,
     is_kiln_statusline,
 )
@@ -912,3 +913,39 @@ def test_the_status_line_shows_the_progress_of_a_running_ci(home: Path) -> None:
     other.write_text(json.dumps({"pid": os.getpid(), "sha": "0", "done": 1, "total": 2}))
     progress.unlink()
     assert script.ci_progress("/code/annski") is None
+
+
+def test_apply_statusline_settings_writes_local_for_local_ci(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+
+    (repo / ".copier-answers.yml").write_text("ci_runner: local\nstatusline_ci: true\n")
+    apply_statusline_settings(repo)
+    value = subprocess.run(
+        ["git", "-C", str(repo), "config", "--get", "statusline.ci"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    assert value == "local"
+
+    (repo / ".copier-answers.yml").write_text("ci_runner: github\nstatusline_ci: true\n")
+    apply_statusline_settings(repo)
+    value = subprocess.run(
+        ["git", "-C", str(repo), "config", "--get", "statusline.ci"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    assert value == "true"
+
+    (repo / ".copier-answers.yml").write_text("ci_runner: local\nstatusline_ci: false\n")
+    apply_statusline_settings(repo)
+    value = subprocess.run(
+        ["git", "-C", str(repo), "config", "--get", "statusline.ci"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    assert value == "false"

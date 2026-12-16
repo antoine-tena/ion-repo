@@ -1485,12 +1485,12 @@ def collect_repo(status: Status, cwd: str, top: str, gitdir: str = "", common_di
         status.env.append([Item("prod"), *prod])
 
     # CI of the integration branch: replayed on the machine by `ion repo ci` (`statusline.ci
-    # locale`, verdict in the git note refs/notes/ci, ⏳ while its worktree exists), else GitHub
-    # (unless `statusline.ci false`). While `ion repo ci` runs in the repo, its progress instead:
-    # steps done over all, from the file it rewrites after each step.
+    # local`, `locale` before, verdict in the git note refs/notes/ci, ⏳ while its worktree exists),
+    # else GitHub (unless `statusline.ci false`). While `ion repo ci` runs in the repo, its progress
+    # instead: steps done over all, from the file it rewrites after each step.
     if (progress := ci_progress(main)) is not None:
         status.env.append([Item(f"CI {progress}%")])
-    elif options.get("ci") == "locale":
+    elif options.get("ci") in ("local", "locale"):
         sha = integ_sha
         notes_sha = refs.get("refs/notes/ci", ("", ""))[0]
         note = ""

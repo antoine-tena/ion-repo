@@ -40,6 +40,7 @@ from ion_repo.shell import (
     step,
 )
 from ion_repo.stack import ANSWERS_FILE, kept_of, load_stack, read_answers
+from ion_repo.statusline import apply_statusline_settings
 from ion_repo.template import DEFAULT_TEMPLATE_SOURCE, template_revision
 from ion_repo.ticket_names import name_ticket_files
 from ion_repo.tickets import migrate as migrate_tickets
@@ -129,6 +130,7 @@ def update_project(
     # What the template leaves to the repo (SHAs, digests, a lock): closed like ion repo fix, on
     # every run, so the one that follows a conflict (`--no-template`) closes it too (T-400).
     convert_in_place(root, [*frozen_files(root), *kept_of(root)])
+    apply_statusline_settings(root)
     report_changes(root)
     if should_check:
         check_project(root)

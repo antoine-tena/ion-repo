@@ -500,7 +500,8 @@ def test_the_red_ci_is_only_said_in_repos_kiln_looks_after(tmp_path: Path) -> No
     assert hook.follows_kiln(tmp_path)
 
 
-def test_a_red_local_ci_is_read_from_its_git_note(tmp_path: Path) -> None:
+@pytest.mark.parametrize("setting", ["local", "locale"])
+def test_a_red_local_ci_is_read_from_its_git_note(tmp_path: Path, setting: str) -> None:
     hook = load_hook()
     origin, repo = tmp_path / "origin.git", tmp_path / "repo"
     subprocess.run(["git", "init", "-q", "--bare", "-b", "develop", str(origin)], check=True)
@@ -508,7 +509,7 @@ def test_a_red_local_ci_is_read_from_its_git_note(tmp_path: Path) -> None:
     git = ["git", "-C", str(repo)]
     subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "start"], check=True)
     subprocess.run([*git, "push", "-q", "origin", "develop"], check=True)
-    subprocess.run([*git, "config", "statusline.ci", "locale"], check=True)
+    subprocess.run([*git, "config", "statusline.ci", setting], check=True)
 
     assert hook.red_ci(repo) == ""  # never replayed: nothing to say
     note = ["notes", "--ref=refs/notes/ci", "add", "-f", "-m"]
