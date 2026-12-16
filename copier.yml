@@ -541,7 +541,8 @@ pieces:
       when: {deploy: vps}
       template: ""
     # A website has a look, words and images: its crafts come with it. A list is any of its values.
-    # ion-design's repo is public; the two others are private, so only the studio's repos get them.
+    # ion-design's repo is public; the others are private, so only the studio's repos get them,
+    # and ion-deal goes to emberstudio-fr's client sites.
     - tool: ion-design
       repo: antoine-tena/ion-design
       plugin: design
@@ -556,4 +557,9 @@ pieces:
       repo: antoine-tena/ion-media
       plugin: media
       when: {frontend: [nuxt, next, astro, vite-react, tauri], owner: [antoine-tena, emberstudio-fr]}
+      template: ""
+    - tool: ion-deal
+      repo: antoine-tena/ion-deal
+      plugin: deal
+      when: {frontend: [nuxt, next, astro, vite-react, tauri], owner: emberstudio-fr}
       template: ""
