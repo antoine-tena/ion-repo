@@ -39,7 +39,7 @@ Per `CLAUDE.md`, which keeps where it goes and how it is sent. Check it exists f
 `ion repo ci release/vX.Y.Z` (or GitHub CI on the branch): every job. Failure: fix on the release, commit, rerun until green. Report jobs not replayed. `ion repo check --all --tests` on the release branch appends the run to the repo's test ledger (`docs/exploitation/test-ledger.md`: stage durations, 30 slowest tests, tests retried); commit that change on the release, read it against the previous run, and name a slower stage or a new flaky test in the report. A flaky test gets `@pytest.mark.quarantine(until="YYYY-MM-DD")` (a fortnight at most), never a permanent skip.
 
 ## 6. Go-ahead
-Show briefly: number, changes, risks, announcement, CI verdict, rollback (previous release). Wait for agreement: this is production.
+Show briefly: number, changes, risks, announcement, CI verdict, rollback (previous release). For a CLI tool (`backend: cli` or `pypi_name` set in `.copier-answers.yml`), state explicitly whether the tag will publish on PyPI (`pypi_name` set and `pypi_publish: true`, `.github/workflows/pypi.yml` present) or stay on GitHub only. Wait for agreement: this is production.
 
 ## 7. Merge and tag
 ```bash
@@ -53,7 +53,7 @@ git push origin main vX.Y.Z && git worktree remove .claude/worktrees/main
 ## 8. Deploy
 Project's commands (often `scripts/ops/deploy-backend.sh --dry-run`, then without, then `deploy-frontend.sh`; dashboard alone: `deploy-frontend.sh` only), API before front. Then check: script's smoke test, production logs a few minutes (project's diagnosis skill if any), announcement visible. Breakage: back to the previous release via the project's procedure, and say so.
 No deployment (no `scripts/ops/deploy-*.sh`, nothing in `CLAUDE.md`): release ends at the tag on `main`; say so, go to step 9.
-PyPI command (`.github/workflows/pypi.yml`, `ion repo set pypi_name=…`): pushed tag deploys, version `X.Y.Z` from `vX.Y.Z`. `gh run watch`, then check `https://pypi.org/project/<pypi_name>/X.Y.Z/`; a red run names its step. First tag needs either a `PYPI_TOKEN` secret in the `pypi` environment ("Entire account" to create the project, `/repo:token`), or a publisher on https://pypi.org/manage/account/publishing/ (repository, workflow `pypi.yml`, environment `pypi`). A PyPI version can never be re-uploaded: fix a broken one with the next tag.
+PyPI command (`.github/workflows/pypi.yml`, `ion repo set pypi_name=… pypi_publish=true`): pushed tag deploys, version `X.Y.Z` from `vX.Y.Z`. `gh run watch`, then check the JSON API `https://pypi.org/pypi/<pypi_name>/X.Y.Z/json` (the project HTML page returns 200 from an anti-bot page); a red run names its step. First tag needs either a `PYPI_TOKEN` secret in the `pypi` environment ("Entire account" to create the project, `/repo:token`), or a publisher on https://pypi.org/manage/account/publishing/ (repository, workflow `pypi.yml`, environment `pypi`). A PyPI version can never be re-uploaded: fix a broken one with the next tag.
 
 Actions blocked (billing): don't wait on a queued run, whose job can sit for minutes before the refusal shows in its annotations; `gh run cancel` it, so it cannot publish later, and publish from the machine. The repo stays untouched:
 ```bash
@@ -65,7 +65,7 @@ uv build --out-dir dist
 uvx --isolated --from dist/*.whl <command> --version   # and --help of each area
 UV_PUBLISH_TOKEN="$(cat <repo root>/.pypi/token 2>/dev/null || secrets get <repo>/.pypi/token)" uv publish dist/*
 ```
-Then check the project's page as above and delete `$dir`. Token: only the repo's own `.pypi/` (its file, else Bitwarden by `secrets get`), never printed. None: stop, `/repo:token`; another repo's only with the user's yes. Say in the report that this upload has no build provenance (`attest-build-provenance` runs only on GitHub). `pypi.yml` stays: budget back, the next tag publishes with provenance; meanwhile a failed run per tag is the only cost.
+Then check the JSON API as above and delete `$dir`. Token: only the repo's own `.pypi/` (its file, else Bitwarden by `secrets get`), never printed. None: stop, `/repo:token`; another repo's only with the user's yes. Say in the report that this upload has no build provenance (`attest-build-provenance` runs only on GitHub). `pypi.yml` stays: budget back, the next tag publishes with provenance; meanwhile a failed run per tag is the only cost.
 
 ## 9. Merge back, tidy
 ```bash

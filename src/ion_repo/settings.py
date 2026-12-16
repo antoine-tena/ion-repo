@@ -54,6 +54,7 @@ SETTABLE_KEYS = (
     "plugin_name",
     "plugin_root",
     "pypi_name",
+    "pypi_publish",
     "license",
     "java_package",
     "timezone",
