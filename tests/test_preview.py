@@ -76,6 +76,8 @@ const chromium = {
           'div', 'wide-card', { left: 0, right: 900, width: 900, height: 80 }
         );
         const body = {
+          parentElement: null,
+          _style: { display: 'block', visibility: 'visible', overflowX: 'visible' },
           querySelectorAll: () => (overflowRoute ? [wideCard] : []),
         };
         wideCard.parentElement = body;

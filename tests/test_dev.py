@@ -224,9 +224,10 @@ def test_astro_is_told_to_stay_the_process_ion_repo_started(project: Path) -> No
 
 
 def test_django_runserver_disables_persistent_connections_while_worker_keeps_its_env(
-    project: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    (project / "backend/.env").write_text("DATABASE_CONN_MAX_AGE=600\n", encoding="utf-8")
+    (tmp_path / "backend").mkdir()
+    (tmp_path / "backend/.env").write_text("DATABASE_CONN_MAX_AGE=600\n", encoding="utf-8")
     seen: list[str | None] = []
 
     class _FakePopen:
@@ -237,21 +238,21 @@ def test_django_runserver_disables_persistent_connections_while_worker_keeps_its
 
     monkeypatch.setattr(subprocess, "Popen", _FakePopen)
     spawn(
-        project,
+        tmp_path,
         Command("django", "backend", ("uv", "run", "python", "manage.py", "runserver")),
         {},
         subprocess.PIPE,
         full_stack=True,
     )
     spawn(
-        project,
+        tmp_path,
         Command("django", "backend", ("sh", "-c", "uv run python manage.py runserver 8001")),
         {},
         subprocess.PIPE,
         full_stack=True,
     )
     spawn(
-        project,
+        tmp_path,
         Command("worker", "backend", ("sh", "-c", "uv run celery -A config worker")),
         {},
         subprocess.PIPE,

@@ -14,6 +14,7 @@ from ion_repo.release import Evidence, Tag, read_tags
 from ion_repo.shell import KilnError
 
 CHANGELOG = "# What's new\n\nHeader.\n\n## v0.1.0 — 2026-10-01\n- First release.\n"
+_REAL_REQUIRE_PUBLIC_REHEARSAL = shipping._require_public_rehearsal
 
 
 def git(cwd: Path, *args: str) -> str:
@@ -307,7 +308,7 @@ def test_cut_stops_before_long_checks_when_rehearsal_is_private(
     tree = repo / ".claude/worktrees/release-v0.1.1"
     rewrite_draft(tree)
     ran_checks = []
-    monkeypatch.setattr(shipping, "_require_public_rehearsal", shipping._require_public_rehearsal)
+    monkeypatch.setattr(shipping, "_require_public_rehearsal", _REAL_REQUIRE_PUBLIC_REHEARSAL)
     monkeypatch.setattr(shipping, "REHEARSAL_URL", str(tmp_path / "missing.git"))
     monkeypatch.setattr(shipping, "CHECKS", (["sh", "-c", "touch ran_check"],))
     monkeypatch.setattr(shipping, "_redraw_images", lambda *_: ran_checks.append("images"))

@@ -1,6 +1,6 @@
 ---
 name: preview
-description: See a frontend page or dialog as users do, or sweep a list of routes across phones, tablet, laptops, desktop and 4K screens to list horizontal overflows, overflowing elements and console errors. Use to check a rendering (new page, dialog, visual touch-up, mobile overflow, full responsive sweep) or when the user asks to see something.
+description: See a frontend page or dialog as users do, or sweep routes across phones, tablet, laptops, desktop and 4K to list horizontal overflows and console errors. Use to check rendering (new page, dialog, mobile overflow, full responsive sweep) or when asked to see something.
 argument-hint: "<path or URL>... [--sweep] [account]"
 ---
 

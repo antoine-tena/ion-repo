@@ -9,6 +9,10 @@ QUARANTINE_RERUN_DELAY_SECONDS = 1
 @pytest.fixture(autouse=True, scope="session")
 def _ensure_static_root(tmp_path_factory: pytest.TempPathFactory) -> None:
     """Point STATIC_ROOT at an existing directory so WhiteNoise does not warn on requests."""
+    import os
+
+    if not os.environ.get("DJANGO_SETTINGS_MODULE"):
+        return
     from django.conf import settings
 
     settings.STATIC_ROOT = tmp_path_factory.mktemp("staticfiles")
