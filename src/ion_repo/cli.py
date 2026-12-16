@@ -256,6 +256,11 @@ def build_parser() -> argparse.ArgumentParser:
         "status", help="state of the ion-repo repos of the code folder"
     )
     status_parser.add_argument("--all", action="store_true", help="every repo (the default)")
+    status_parser.add_argument(
+        "--releases",
+        action="store_true",
+        help="what each repo has to release (ahead of main, tag, license, pypi, deploy, blockers)",
+    )
     set_parser = commands.add_parser(
         "set", help="show or change the repo's settings (outside a repo: this machine's)"
     )
@@ -995,7 +1000,10 @@ def _dispatch_fleet(arguments: argparse.Namespace) -> None:
     code_dir = load_config().code_dir
     fleet.require_code_dir(code_dir)
     if arguments.command == "status":
-        fleet.show_status(code_dir)
+        if arguments.releases:
+            fleet.show_releases(code_dir)
+        else:
+            fleet.show_status(code_dir)
     else:
         fleet.update_all(
             code_dir,
