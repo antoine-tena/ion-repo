@@ -1,7 +1,7 @@
 # ion-repo#T-181 · The session start does not wait for GitHub
 - **Type**: improvement
 - **Priority**: 🟡 normal
-- **Status**: todo
+- **Status**: in progress — branch fix/t181-session-start-no-wait, since 2026-12-16
 - **Opened**: 2026-10-24
 - **Effort**: S · **Owner**: — · **Due**: —
 - **Origin**: same measurement as ion-repo#T-180, 24 October 2026
