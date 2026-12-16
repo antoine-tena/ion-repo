@@ -41,10 +41,13 @@ jobs:
           repository: antoine-tena/ion-repo
           ref: ${{ job.workflow_sha || 'develop' }}
           path: .ion-repo
-      # Kept to the end of the job, where setup-uv's post step reads the action again; out of git.
-      - uses: ./.ion-repo/actions/charter
-        with:
-          ref: ${{ job.workflow_sha || 'develop' }}
+      # The whole tool, not the public `charter` engine of ion-repo-ci (ion-repo#T-482): this workflow
+      # reads the private ion-repo, so only a repository that may read it can call it.
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - name: ion-repo
+        run: | # zizmor: ignore[github-env] only uv's own folder joins the PATH
+          uv tool install --python 3.14 ./.ion-repo
+          uv tool dir --bin >> "$GITHUB_PATH"
       - name: Keep ion-repo out of the project's git
         run: echo ".ion-repo/" >> .git/info/exclude
 

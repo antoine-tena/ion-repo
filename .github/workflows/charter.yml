@@ -22,17 +22,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          repository: antoine-tena/ion-repo
+          repository: antoine-tena/ion-repo-ci
           ref: ${{ job.workflow_sha || 'develop' }}
-          path: .ion-repo
-      - uses: ./.ion-repo/actions/charter
+          path: .ion-repo-ci
+      - uses: ./.ion-repo-ci/actions/charter
         with:
           ref: ${{ job.workflow_sha || 'develop' }}
       - name: Remove ion-repo from the project directory
         # Its charter action is set aside: setup-uv's post step reads it again at the end.
         run: |
-          cp -r .ion-repo/actions/charter "$RUNNER_TEMP/ion-repo-charter-action"
-          rm -rf .ion-repo
+          cp -r .ion-repo-ci/actions/charter "$RUNNER_TEMP/ion-repo-charter-action"
+          rm -rf .ion-repo-ci
       - name: Charter
         run: charter
 
@@ -40,4 +40,4 @@ jobs:
       # which otherwise fails the job ("Can't find 'action.yml'").
       - name: ion-repo's charter action back
         if: always()
-        run: mkdir -p .ion-repo/actions && cp -r "$RUNNER_TEMP/ion-repo-charter-action" .ion-repo/actions/charter
+        run: mkdir -p .ion-repo-ci/actions && cp -r "$RUNNER_TEMP/ion-repo-charter-action" .ion-repo-ci/actions/charter

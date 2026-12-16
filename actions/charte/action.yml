@@ -16,5 +16,5 @@ runs:
       env:
         REF: ${{ inputs.ref }}
       run: | # zizmor: ignore[github-env] only uv's own folder joins the PATH
-        uv tool install --python 3.14 "git+https://github.com/antoine-tena/ion-repo@${REF}"
+        uv tool install --python 3.14 "git+https://github.com/antoine-tena/ion-repo-ci@${REF}"
         uv tool dir --bin >> "$GITHUB_PATH"
