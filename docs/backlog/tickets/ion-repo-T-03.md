@@ -21,7 +21,8 @@ first Wednesday his accounts are accepted, at the latest v0.6.0. Either way, bot
 opened at once and used for real, never about ion-repo (`urgent.md`).
 
 **The version it waits for: v0.5.0**, and what it has to prove:
-- [ ] `kiln-cli` 0.5.0 or later promoted on PyPI; `uvx kiln-cli score` works from an empty
+- [ ] ion-repo 0.5.0 or later promoted (never on PyPI, ion-repo#T-482);
+  `uv tool install git+https://github.com/antoine-tena/ion-repo` then `ion repo score` work from an empty
   cache on Linux and macOS, on a repo ion-repo never saw (ion-repo#T-142).
 - [ ] `ion repo score` deterministic, offline, without a token, under 5 seconds on a 50,000-line
   repo (ion-repo#T-46); `ion repo fix` closes every scriptable gap of `kiln-demo-legacy`, its checks
@@ -49,7 +50,7 @@ for fixes and answers. 16:00 in Paris is 10:00 in New York and 7:00 in San Franc
 at work, the US East Coast in its morning, the West Coast waking up.
 
 **The day** (Paris time; every text written the week before, each in its forum's format):
-- [ ] 15:30: last check, `uvx kiln-cli score` on a fresh clone of a public repo; README and
+- [ ] 15:30: last check, `ion repo score` (installed from git) on a fresh clone of a public repo; README and
   links.
 - [ ] 16:00: Show HN, by antoine: https://news.ycombinator.com/submit (rules:
   https://news.ycombinator.com/showhn.html). The title is antoine's (he
