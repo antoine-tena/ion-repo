@@ -8,6 +8,7 @@ window) keeps its launcher's PID file, and the next run removes it.
 """
 
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -100,10 +101,35 @@ def show_verdict(root: Path, revision: str) -> bool:
     sha = capture(["git", "rev-parse", "--verify", f"{revision}^{{commit}}"], root)
     note = read_verdict(root, sha)
     if note is None:
+        if interrupted := _interrupted_run(root, sha):
+            job, mtime = interrupted
+            when = datetime.fromtimestamp(mtime).astimezone().strftime("%Y-%m-%d %H:%M")
+            print(f"{sha[:SHORT_SHA]} was interrupted at {job}, {when} (ion repo ci {revision}).")
+            return False
         print(f"{sha[:SHORT_SHA]} was never replayed by ion repo ci (ion repo ci {revision}).")
         return False
     print(note, end="")
     return note.startswith((SUCCESS_LINE, LEGACY_SUCCESS_LINE))
+
+
+def _interrupted_run(root: Path, sha: str) -> tuple[str, float] | None:
+    """If a run of `sha` died without a verdict, returns `(job, mtime)` from its `.pid` and logs."""
+    name = f"{_repo_name(root)}-{sha[:SHORT_SHA]}"
+    for cache_dir in (CACHE_DIR, LEGACY_CACHE_DIR):
+        owner = cache_dir / f"{name}.pid"
+        if not owner.exists():
+            continue
+        pid_text = owner.read_text().strip()
+        if pid_text.isdigit() and is_alive(int(pid_text)):
+            return None
+        log_dir = cache_dir / "logs" / name
+        logs = list(log_dir.glob("*.log")) if log_dir.is_dir() else []
+        if logs:
+            latest = max(logs, key=lambda path: path.stat().st_mtime)
+            job = re.sub(r"\.\d+$", "", latest.stem)
+            return job, latest.stat().st_mtime
+        return PREPARATION, owner.stat().st_mtime
+    return None
 
 
 def _create_workspace(root: Path, sha: str, is_cold: bool = False) -> Workspace:

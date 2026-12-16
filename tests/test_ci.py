@@ -12,11 +12,11 @@ from pathlib import Path
 import pytest
 import yaml
 
-from ion_repo.ci import cache, execution
+from ion_repo.ci import cache, execution, runner
 from ion_repo.ci.execution import Workspace, run_job
 from ion_repo.ci.jobs import BACK_LANE, DEFAULTS, PLANNERS, Services, Step, plan_job
 from ion_repo.ci.progress import Progress
-from ion_repo.ci.runner import _own_gaps
+from ion_repo.ci.runner import SHORT_SHA, _own_gaps, _remove_orphan_workspaces, show_verdict
 from ion_repo.ci.verdict import (
     FAILURE_LINE,
     SUCCESS_LINE,
@@ -699,3 +699,69 @@ def test_a_step_that_always_runs_runs_after_a_failed_one(tmp_path: Path) -> None
     assert outcome == JobOutcome("demo", is_success=False, failed_step="fails")
     assert (tmp_path / "cleaned").exists()
     assert not (tmp_path / "skipped").exists()
+
+
+def _init_repo(path: Path) -> str:
+    _git(path.parent, "init", "-q", str(path))
+    _git(path, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty",
+         "-m", "init")  # fmt: skip
+    return _git(path, "rev-parse", "HEAD")
+
+
+def test_show_verdict_reports_an_interrupted_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo, ci_cache = tmp_path / "demo", tmp_path / "cache"
+    sha = _init_repo(repo)
+    name = f"demo-{sha[:SHORT_SHA]}"
+    log_dir = ci_cache / "logs" / name
+    log_dir.mkdir(parents=True)
+    (ci_cache / f"{name}.pid").write_text("999999")
+    log = log_dir / "backend-quality.0.log"
+    log.write_text("7%\n")
+    fixed_time = datetime(2026, 11, 3, 20, 39).astimezone().timestamp()
+    os.utime(log, (fixed_time, fixed_time))
+    monkeypatch.setattr(runner, "CACHE_DIR", ci_cache)
+    monkeypatch.setattr(runner, "LEGACY_CACHE_DIR", tmp_path / "legacy")
+    monkeypatch.setattr(runner, "is_alive", lambda _pid: False)
+
+    assert not show_verdict(repo, "HEAD")
+    out = capsys.readouterr().out
+    assert f"{sha[:SHORT_SHA]} was interrupted at backend-quality, 2026-11-03 20:39" in out
+
+
+def test_show_verdict_says_never_replayed_when_run_is_still_alive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo, ci_cache = tmp_path / "demo", tmp_path / "cache"
+    sha = _init_repo(repo)
+    name = f"demo-{sha[:SHORT_SHA]}"
+    ci_cache.mkdir(parents=True)
+    (ci_cache / f"{name}.pid").write_text(str(os.getpid()))
+    monkeypatch.setattr(runner, "CACHE_DIR", ci_cache)
+    monkeypatch.setattr(runner, "LEGACY_CACHE_DIR", tmp_path / "legacy")
+
+    assert not show_verdict(repo, "HEAD")
+    assert "was never replayed" in capsys.readouterr().out
+
+
+def test_remove_orphan_workspaces_cleans_only_dead_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, ci_cache = tmp_path / "demo", tmp_path / "cache"
+    sha = _init_repo(repo)
+    dead_wt = ci_cache / f"demo-{sha[:SHORT_SHA]}"
+    kept_wt = ci_cache / "demo-kept00000000"
+    _git(repo, "worktree", "add", "--detach", str(dead_wt), sha)
+    kept_wt.mkdir(parents=True)
+    (ci_cache / f"{dead_wt.name}.pid").write_text("999999")
+    (ci_cache / f"{dead_wt.name}.progress").write_text("{}")
+    monkeypatch.setattr(runner, "CACHE_DIR", ci_cache)
+    monkeypatch.setattr(runner, "LEGACY_CACHE_DIR", tmp_path / "legacy")
+    monkeypatch.setattr(runner, "is_alive", lambda _pid: False)
+
+    assert _remove_orphan_workspaces(repo) == 1
+    assert not dead_wt.exists()
+    assert not (ci_cache / f"{dead_wt.name}.pid").exists()
+    assert not (ci_cache / f"{dead_wt.name}.progress").exists()
+    assert kept_wt.exists()
