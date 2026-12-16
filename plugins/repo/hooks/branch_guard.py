@@ -81,9 +81,11 @@ call = agent_io.read()
 cmd, cwd = call.command, call.cwd
 
 # Each subcommand (separated by ; && || | or a newline) is read in order: a `cd` changes the
-# current directory, a `git [-C dir] switch|checkout` changes the branch of its directory, a
+# current directory until the subshell it is in closes (`pushd` until its `popd` too), a
+# `git [-C dir] switch|checkout` changes the branch of its directory, a
 # `git [-C dir] commit` at the head of a subcommand is checked in its directory, on the branch
 # reached by then. The text "git commit" in an echo or a message does not count.
+WORD = r"""(?:"[^"]*"|'[^']*'|[^\s"';()]+)+"""  # quoted or not: cd "a b", user.name="A B"
 CREATE = {"switch": ("-c", "-C", "--create", "--force-create"), "checkout": ("-b", "-B")}
 
 
@@ -105,22 +107,36 @@ def switched_to(verb: str, args: list[str]) -> str | None:
     return None
 
 
+def unquoted(word: str) -> str:
+    return re.sub(r"[\"']", "", word)
+
+
 targets = []
 branches: dict[str, str | None] = {}
+subshells: list[str] = []  # the folder to come back to when each one closes
+pushed: list[str] = []  # the same for each pushd
 for part in re.split(r"&&|\|\||[;|\n]", cmd):
-    part = part.strip().lstrip("(").strip()
-    m = re.match(r"cd\s+(\S+)", part)
-    if m:
-        cwd = os.path.join(cwd, os.path.expanduser(m.group(1).strip("'\"")))
-        continue
-    m = re.match(r"git((?:\s+-[cC]\s+\S+)*)\s+(commit|switch|checkout)\b(.*)", part)
-    if m:
-        c = re.findall(r"-C\s+(\S+)", m.group(1))
-        where = os.path.realpath(os.path.join(cwd, *(p.strip("'\"") for p in c)) if c else cwd)
+    part = part.strip()
+    bare = re.sub(r"'[^']*'|\"[^\"]*\"", "", part)
+    opened = bare.count("(") - bare.count(")")
+    subshells += [cwd] * opened
+    part = re.sub(r"^(?:\w+=)?\$?\(", "", part).lstrip("( ")
+    if m := re.match(rf"(cd|pushd)\s+(?:--\s+)?({WORD})", part):
+        if m.group(1) == "pushd":
+            pushed.append(cwd)
+        cwd = os.path.join(cwd, os.path.expanduser(unquoted(m.group(2))))
+    elif re.match(r"popd\b", part) and pushed:
+        cwd = pushed.pop()
+    elif m := re.match(rf"git((?:\s+-[cC]\s+{WORD})*)\s+(commit|switch|checkout)\b(.*)", part):
+        c = re.findall(rf"-C\s+({WORD})", m.group(1))
+        where = os.path.realpath(os.path.join(cwd, *map(unquoted, c)) if c else cwd)
         if m.group(2) == "commit":
             targets.append((where, branches.get(where)))
         else:
             branches[where] = switched_to(m.group(2), m.group(3).split())
+    for _ in range(-opened):
+        if subshells:
+            cwd = subshells.pop()
 
 # The message is in the command (-m, heredoc) or in a file (-F, --file).
 SESSION = r"claude-session:"

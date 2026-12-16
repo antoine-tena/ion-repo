@@ -135,3 +135,53 @@ def test_commit_after_switching_off_develop_passes(tmp_path: Path, switch: str) 
 def test_commit_after_switching_onto_develop_is_refused(repo: Path) -> None:
     first_commit(repo)
     assert run_hook("git switch develop && git commit -m x", repo).returncode == 2
+
+
+@pytest.fixture
+def two_repos(tmp_path: Path) -> Path:
+    """`on develop` and `on feature`, side by side, their names with a space."""
+    for name, branch in (("on develop", "develop"), ("on feature", "feat/x")):
+        subprocess.run(["git", "init", "-q", "-b", branch, str(tmp_path / name)], check=True)
+        first_commit(tmp_path / name)
+    return tmp_path
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        'cd "../on feature" && git commit -m x',
+        "cd -- '../on feature' && git commit -m x",
+        'git -C "../on feature" commit -m x',
+        'pushd "../on feature" && git commit -m x',
+        '(cd "../on feature" && git commit -m x)',
+    ],
+)
+def test_the_commit_is_judged_in_the_repo_it_runs_in(two_repos: Path, command: str) -> None:
+    assert run_hook(command, two_repos / "on develop").returncode == 0
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        'cd "../on develop" && git commit -m x',
+        'git -C "../on develop" commit -m x',
+        'git -c user.name="A B" -C "../on develop" commit -m x',
+        '(cd "../on feature" && git commit -m x); cd "../on develop" && git commit -m x',
+        'pushd "../on develop" && git commit -m x',
+    ],
+)
+def test_a_commit_that_runs_in_a_repo_on_develop_is_refused(two_repos: Path, command: str) -> None:
+    assert run_hook(command, two_repos / "on feature").returncode == 2
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        '(cd "../on develop" && git log) && git commit -m x',
+        'pushd "../on develop"; popd; git commit -m x',
+        'echo "$(cd "../on develop" && pwd)"; git commit -m x',
+        'x=$(cd "../on develop" && pwd); git commit -m x',
+    ],
+)
+def test_leaving_a_folder_brings_the_commit_back(two_repos: Path, command: str) -> None:
+    assert run_hook(command, two_repos / "on feature").returncode == 0
