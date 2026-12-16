@@ -91,32 +91,50 @@ const toNames = (file: string, colors: string, gitName: string): Names => {
   }
 }
 
-// The debrief report in color: the result line, then each part under its sign, inline code and
-// bold apart. A part ends at a blank line.
+// The debrief report, made to be scanned: the result on a green banner, each part's title in a
+// pill of its color, its bullets marked in the same color. A part ends at a blank line.
 const RESULT_COLOR = '#4ade80'
 const PART_COLORS: Record<string, string> = { '·': '#60a5fa', '!': '#f87171', '›': '#c084fc', '×': '#fb923c' }
 const CODE_COLOR = '#22d3ee'
-const PART_TITLE = /^\*\*([·!›×]) /
-const RESULT = /^\*\*[^*].*\*\*$/
+const PILL_TEXT = '#0b0f14'
+const PART_TITLE = /^\*\*([·!›×]) (.+?)\s*:?\s*\*\*\s*(.*)$/
+const RESULT = /^\*\*([^*].*)\*\*$/
+const BULLET = /^(-|\d+\.) (.*)$/
 const INLINE = /(`[^`]+`|\*\*.+?\*\*)/
 
-type Line = { text: string; color?: string }
+type Line =
+  | { kind: 'result'; text: string }
+  | { kind: 'title'; sign: string; label: string; text: string; color: string }
+  | { kind: 'bullet'; mark: string; text: string; color?: string }
+  | { kind: 'text'; text: string }
 
 const isReport = (text: string): boolean => text.split('\n').some(line => PART_TITLE.test(line))
 
 // A fenced block stays a string, left to Markdown.
 const reportBlocks = (text: string): (Line[] | string)[] => {
-  let part: string | undefined
-  return text.split(/(^```[\s\S]*?^```$)/m).map(block => {
-    if (block.startsWith('```')) {
-      return block
+  let color: string | undefined
+  const parsed = (line: string): Line => {
+    const title = PART_TITLE.exec(line)
+    if (title) {
+      const [, sign = '', label = '', rest = ''] = title
+      color = PART_COLORS[sign] as string
+      return { kind: 'title', sign, label, text: rest, color }
     }
-    return block.replace(/^\n|\n$/g, '').split('\n').map(line => {
-      const title = PART_TITLE.exec(line)
-      part = title ? PART_COLORS[title[1] as string] : line.trim() === '' ? undefined : part
-      return { text: line, color: RESULT.test(line) && !title ? RESULT_COLOR : part }
-    })
-  })
+    const result = RESULT.exec(line)
+    if (result) {
+      return { kind: 'result', text: (result[1] as string).replaceAll('`', '') }
+    }
+    const bullet = BULLET.exec(line)
+    if (bullet) {
+      const [, mark = '', rest = ''] = bullet
+      return { kind: 'bullet', mark: mark === '-' ? '●' : mark, text: rest, color }
+    }
+    color = line.trim() === '' ? undefined : color
+    return { kind: 'text', text: line }
+  }
+  return text
+    .split(/(^```[\s\S]*?^```$)/m)
+    .map(block => (block.startsWith('```') ? block : block.replace(/^\n|\n$/g, '').split('\n').map(parsed)))
 }
 
 const sender = (origin: Origin, from?: { name?: string }): string | null => {
@@ -215,29 +233,56 @@ export const register: Register = on => {
           {!isReport(e.props.text) ? (
             <Markdown text={e.props.text} />
           ) : (
-            reportBlocks(e.props.text).map((block, index) =>
-              typeof block === 'string' ? (
-                <Markdown key={index} text={block} />
-              ) : (
+            reportBlocks(e.props.text).map((block, index) => {
+              if (typeof block === 'string') {
+                return <Markdown key={index} text={block} />
+              }
+              const inline = (text: string) =>
+                text.split(INLINE).map((piece, at) =>
+                  piece.startsWith('`') ? (
+                    <Text key={at} bold color={CODE_COLOR}>{piece.slice(1, -1)}</Text>
+                  ) : piece.startsWith('**') ? (
+                    <Text key={at} bold>{piece.slice(2, -2)}</Text>
+                  ) : (
+                    piece
+                  ),
+                )
+              return (
                 <Box key={index} flexDirection="column">
-                  {block.map((line, row) => (
-                    <Text key={row} color={line.color}>
-                      {line.text === ''
-                        ? ' '
-                        : line.text.split(INLINE).map((piece, at) =>
-                            piece.startsWith('`') ? (
-                              <Text key={at} color={CODE_COLOR}>{piece.slice(1, -1)}</Text>
-                            ) : piece.startsWith('**') ? (
-                              <Text key={at} bold>{piece.slice(2, -2)}</Text>
-                            ) : (
-                              piece
-                            ),
-                          )}
-                    </Text>
-                  ))}
+                  {block.map((line, row) =>
+                    line.kind === 'result' ? (
+                      <Box key={row} flexDirection="row">
+                        <Text bold color={PILL_TEXT} backgroundColor={RESULT_COLOR}>{` ✓ ${line.text} `}</Text>
+                      </Box>
+                    ) : line.kind === 'title' ? (
+                      <Box key={row} flexDirection="row">
+                        <Box flexShrink={0}>
+                          <Text bold color={PILL_TEXT} backgroundColor={line.color}>
+                            {` ${line.sign} ${line.label.toUpperCase()} `}
+                          </Text>
+                        </Box>
+                        {line.text === '' ? null : (
+                          <Box marginLeft={1} flexShrink={1}>
+                            <Text>{inline(line.text)}</Text>
+                          </Box>
+                        )}
+                      </Box>
+                    ) : line.kind === 'bullet' ? (
+                      <Box key={row} flexDirection="row" paddingLeft={1}>
+                        <Box flexShrink={0} marginRight={1}>
+                          <Text bold color={line.color}>{line.mark}</Text>
+                        </Box>
+                        <Box flexShrink={1}>
+                          <Text>{inline(line.text)}</Text>
+                        </Box>
+                      </Box>
+                    ) : (
+                      <Text key={row}>{line.text === '' ? ' ' : inline(line.text)}</Text>
+                    ),
+                  )}
                 </Box>
-              ),
-            )
+              )
+            })
           )}
         </Box>
       </Box>
