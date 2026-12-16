@@ -192,7 +192,10 @@ app per business domain. Run: `ion repo dev`; check: `ion repo check`.
 - **[OUT-OF-REQUEST]** Email, file generation, call to a third-party API leave the request cycle.
   The side effect is written to an `OutboxEvent` inside the business transaction ([OUTBOX]) and
   run afterwards by Celery (Redis broker): a `celery-beat` service dispatches, `celery-worker`
-  runs the handlers. No direct `.delay()` from a request.
+  runs the handlers. No direct `.delay()` from a request. In `{{ bp }}Procfile.dev`, a
+  `watchfiles`-reloaded worker watches only the app folders (`watchfiles 'celery -A config worker'
+  config <apps…>`), never all of `{{ bp }}` (caches, media; `--ignore-paths` does not reduce
+  the load).
 - **[IDEMPOTENCY]** Every mutation (`POST`, `PUT`, `PATCH`) requires a unique `Idempotency-Key`
   header; a replayed request gets the exact copy of the first stored response.
 - **[OUTBOX]** No external side effect (third-party API, email, Redis publish) inside a
