@@ -1286,3 +1286,14 @@ def test_a_django_backend_monkeypatches_django_stubs_ext_at_startup(tmp_path: Pa
     settings = (project_dir / "backend/config/settings.py").read_text()
     assert "import django_stubs_ext" in settings
     assert "django_stubs_ext.monkeypatch()" in settings
+
+
+def test_astro_without_backend_keeps_no_backend_constants(tmp_path: Path) -> None:
+    without_backend = generate(tmp_path / "site", frontend="astro", backend="none")
+    with_backend = generate(tmp_path / "app", frontend="astro", backend="django")
+
+    site_constants = (without_backend / "frontend/src/constants.ts").read_text()
+    app_constants = (with_backend / "frontend/src/constants.ts").read_text()
+    assert "BACKEND_" not in site_constants
+    assert "SITE_LOCALE" in site_constants
+    assert "BACKEND_DOWN" in app_constants
