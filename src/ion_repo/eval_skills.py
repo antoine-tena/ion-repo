@@ -116,12 +116,14 @@ def launch(command: list[str], root: Path) -> None:
         raise KilnError(f"`claude plugin eval` failed (code {returncode})")
 
 
-def confirm() -> None:
-    """Three ok typed at a terminal: Claude's Bash has none, so it cannot answer for the user."""
+REFUSAL = "eval-skills starts Claude sessions on your quota: run it yourself in a terminal"
+
+
+def confirm(refusal: str = REFUSAL) -> None:
+    """Three ok typed at a terminal: Claude's Bash has none, so it cannot answer for the user.
+    `ion repo modernize run` asks the same way."""
     if not sys.stdin.isatty():
-        raise KilnError(
-            "eval-skills starts Claude sessions on your quota: run it yourself in a terminal"
-        )
+        raise KilnError(refusal)
     for count in range(1, CONFIRMATIONS + 1):
         answer = input(f"Type ok to go on ({count}/{CONFIRMATIONS}): ").strip().lower()
         if answer != "ok":
