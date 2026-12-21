@@ -98,6 +98,7 @@ def read_transcript(path: Path) -> dict[str, Any]:
     """
     found: dict[str, Any] = {"prompt": "", "answer": "", "tasks": [], "work": ""}
     todos: list[str] = []
+    folders: list[Path] = []
     tasks: dict[str, list[str]] = {}
     for entry in entries(path):
         content = (entry.get("message") or {}).get("content")
@@ -110,7 +111,8 @@ def read_transcript(path: Path) -> dict[str, Any]:
                 found["answer"] = block["text"].strip()
             elif block.get("type") == "tool_use":
                 name, given = block.get("name"), block.get("input") or {}
-                found["work"] = worked_in(name, given) or found["work"]
+                if folder := worked_in(name, given):
+                    folders.append(folder)
                 if name == "TodoWrite":
                     todos = [
                         str(todo.get("content", ""))
@@ -124,6 +126,7 @@ def read_transcript(path: Path) -> dict[str, Any]:
                     task[1] = str(given.get("status") or task[1])
     open_tasks = [subject for subject, status in tasks.values() if status in OPEN_STATUSES]
     found["tasks"] = (todos + open_tasks)[:MAX_TASKS]
+    found["work"] = next((str(one) for one in reversed(folders) if in_repo(one)), "")
     return found
 
 
@@ -151,17 +154,20 @@ def is_prompt(entry: dict[str, Any], content: object) -> bool:
     return bool(content.strip()) and not content.lstrip().startswith("<")
 
 
-def worked_in(name: object, given: dict[str, Any]) -> str:
+def worked_in(name: object, given: dict[str, Any]) -> Path | None:
     """The folder a tool call worked in: an edited file's, or where a command `cd`s first."""
     if name in ("Edit", "Write"):
         folder = Path(str(given.get("file_path") or "")).parent
     elif name == "Bash" and (moved := LEADING_CD.match(str(given.get("command") or ""))):
         folder = Path(os.path.expanduser(next(part for part in moved.groups() if part)))
     else:
-        return ""
-    if not folder.is_absolute() or not git(folder, "rev-parse", "--git-dir"):
-        return ""
-    return str(folder)
+        return None
+    return folder if folder.is_absolute() else None
+
+
+def in_repo(folder: Path) -> bool:
+    """Still there and in a repo, without running git: a transcript holds thousands of calls."""
+    return folder.is_dir() and any((up / ".git").exists() for up in (folder, *folder.parents))
 
 
 def tickets_of(root: Path, branch: str) -> list[str]:
