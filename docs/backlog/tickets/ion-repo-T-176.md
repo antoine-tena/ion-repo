@@ -11,5 +11,5 @@
 - [ ] `--pr`: the branch pushed and a pull request opened with the score before and after and
   the why of each commit (the base kiln-bot reuses, ion-repo#T-59).
 - [ ] `--dry-run --verify`: the checks run on the throwaway copy too.
-- [ ] The references in both languages and the README updated with the options
+- [ ] The reference and the README updated with the options
   (`tests/test_docs.py`).
