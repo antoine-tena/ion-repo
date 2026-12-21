@@ -22,6 +22,8 @@ FAILURE_LINE = "ion-repo ci: failure"
 # Written before ion-repo 0.4.18 (and by kiln 0.3), still found on older commits.
 LEGACY_SUCCESS_LINES = ("kiln ci: success", "kiln ci : succès")
 SECONDS_PER_MINUTE = 60
+# The repo's deployment gate (its name before kiln 0.4.0 second).
+DEPLOY_GATES = ("scripts/ops/lib/green-ci.sh", "scripts/ops/lib/ci-verte.sh")
 
 
 @dataclass(frozen=True)
@@ -70,9 +72,20 @@ def _outcome_text(outcome: JobOutcome) -> str:
 def record_verdict(root: Path, verdict: Verdict, should_push: bool) -> None:
     """Puts the note on the commit, after taking in origin's notes, then pushes it."""
     _merge_remote_notes(root)
-    _git(root, "notes", f"--ref={NOTES_REF}", "add", "-f", "-m", verdict.render(), verdict.sha)
+    note = _in_the_gate_s_words(root, verdict.render())
+    _git(root, "notes", f"--ref={NOTES_REF}", "add", "-f", "-m", note, verdict.sha)
     if should_push:
         _git(root, "push", "-q", "origin", NOTES_REF)
+
+
+def _in_the_gate_s_words(root: Path, note: str) -> str:
+    """The note's first line under the name the repo's own deployment gate reads: one that
+    `ion repo update` has not brought up yet accepts `kiln ci` only, and would refuse to deploy."""
+    for gate in DEPLOY_GATES:
+        script = root / gate
+        if script.is_file() and "ion-repo ci: success" not in script.read_text(errors="replace"):
+            return note.replace("ion-repo ci:", "kiln ci:", 1)
+    return note
 
 
 def read_verdict(root: Path, sha: str) -> str | None:
