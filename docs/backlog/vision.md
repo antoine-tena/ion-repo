@@ -229,7 +229,7 @@ reason. ion-repo#T-342 to ion-repo#T-358 come from here; "Q" numbers are the fil
    launch date stays for what needs no history
    (dev.to, Bluesky, X, Mastodon, LinkedIn, a mail to his university's students,
    awesome-claude-code); HN and Reddit on the first Wednesday his accounts are accepted, at the
-   latest v0.6.0 (a stronger story); both accounts opened at once and used for
+   latest v0.7.0 (a stronger story); both accounts opened at once and used for
    real, never about kiln. Moving everything to v1.0 (Q8) is advised against: seven months without
    strangers' repos to calibrate on, and the name left to whoever ships first.
 2. The HN title stays antoine's (he dislikes "Dependabot for your methods"), `kiln score` first.
