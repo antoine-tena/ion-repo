@@ -179,7 +179,7 @@
 <text x="55.6" y="635.5" textLength="92.4" fill="#b9b9b4" font-weight="bold">eval-skills</text>
 <text x="181.6" y="635.5" textLength="520.8">Check that the repo plugin's skills fire (asks three ok first)</text>
 <text x="55.6" y="653.5" textLength="84.0" fill="#b9b9b4" font-weight="bold">completion</text>
-<text x="181.6" y="653.5" textLength="386.4">Shell completion script (eval it in ~/.bashrc)</text>
+<text x="181.6" y="653.5" textLength="369.6">Shell completion script (bash, zsh, or fish)</text>
 <text x="38.8" y="689.5" textLength="67.2" fill="#79dfff" font-weight="bold">THE GRID</text>
 <text x="55.6" y="707.5" textLength="33.6" fill="#b9b9b4" font-weight="bold">grid</text>
 <text x="181.6" y="707.5" textLength="420.0">The rules ion-repo holds as the best, with sources</text>
