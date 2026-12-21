@@ -8,6 +8,6 @@
   changed)
 
 Claude Code learns from fast feedback; a full suite after each edit is too slow on big repos.
-- [ ] `ion repo test --changed`: pytest-testmon, `vitest related`; the full suite stays in
+- [x] `ion repo test --changed`: pytest-testmon, `vitest related`; the full suite stays in
   `ion repo check` and CI.
-- [ ] Offered to Claude as the default test command in the generated rules.
+- [x] Offered to Claude as the default test command in the generated rules.
