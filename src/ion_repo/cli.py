@@ -729,7 +729,9 @@ def _add_dev_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
         "--only", type=lambda names: names.split(","), help="these processes only (django,nuxt)"
     )
     dev_parser.add_argument("-f", "--follow", action="store_true", help="logs: keep following")
-    dev_parser.add_argument("--containers", action="store_true", help="the whole stack in podman")
+    dev_parser.add_argument(
+        "--containers", action="store_true", help="the whole stack in podman or docker"
+    )
 
 
 def _check_dev_arguments(arguments: argparse.Namespace) -> None:

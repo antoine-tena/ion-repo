@@ -6,6 +6,7 @@ The closed tickets of kiln, most recent first, one line each:
 
 Earlier months: [done/](done/).
 
+- **2026-12-22** · ion-repo#T-37 · Docker or podman: the engine the machine has — podman first, Docker otherwise, for `dev`, `check --tests` and `ci`; `doctor` recommends podman without failing; proven by simulated Docker calls, no Docker on this machine (feat/t37-docker-or-podman) · opened 2026-10-26
 - **2026-12-22** · ion-repo#T-181 · The session start does not wait for GitHub — the red CI verdict is read from an hour-long cache that a detached process refreshes for the next start (fix/t181-session-start-no-wait) · opened 2026-10-24
 - **2026-12-22** · ion-repo#T-98 · Tab completion for zsh and fish — `ion repo completion zsh|fish` built from the parser like bash; zsh and fish themselves not installed here, scripts unproven in a real shell (feat/t98-zsh-fish-completion) · opened 2026-10-16
 - **2026-12-22** · ion-repo#T-367 · No bulk staging: `git add -A`, `git add .` and `git commit -a` refused — the Bash hook refuses them and asks to name the files, judged in the repo the command runs in; quotes and heredocs no longer read as commands (feat/t367-no-bulk-staging) · opened 2026-10-27
