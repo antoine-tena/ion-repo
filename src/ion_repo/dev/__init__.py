@@ -11,7 +11,6 @@ the others told where it is (`ports`). `--containers` runs the whole stack in po
 (`containers`), which a repo whose compose file runs its own services is offered at once.
 """
 
-import shutil
 from pathlib import Path
 
 from ion_score import ui
@@ -25,7 +24,7 @@ from ion_repo.dev.backing import (
 )
 from ion_repo.dev.foreground import run_foreground, service_prefix
 from ion_repo.dev.processes import dev_processes, node_installs, read_env_file, runs_beyond_front
-from ion_repo.shell import KilnError, run, step
+from ion_repo.shell import KilnError, container_engine, run, step
 from ion_repo.stack import Command, load_stack
 
 ACTIONS = ("status", "logs", "stop")
@@ -104,9 +103,11 @@ def _compose_instead(root: Path, commands: list[Command], ask: menu.Ask | None) 
     services = app_services(compose)
     if not scripts or not services:
         return False
-    if ask is None or shutil.which("podman") is None:
+    engine = container_engine()
+    if ask is None or engine is None:
         ui.note(
-            f"{compose.name} runs {', '.join(services)} too: ion repo dev --containers, in podman"
+            f"{compose.name} runs {', '.join(services)} too: "
+            f"ion repo dev --containers, in {engine or 'podman'}"
         )
         return False
     return menu.prefers_containers(compose.name, services, background.state_dir(root), ask)

@@ -92,6 +92,8 @@ ion add repo                 # ion-repo
 ion repo install             # hors d'un repo : le plugin Claude Code d'ion-repo dans chaque session
 ```
 
+Complétion shell : `eval "$(ion-repo completion bash)"` (`~/.bashrc`), `eval "$(ion-repo completion zsh)"` (`~/.zshrc`), ou `ion-repo completion fish | source` (`~/.config/fish/config.fish`).
+
 En venant de kiln : le dernier `kiln-cli` vous fait passer à son premier lancement
 (`uv tool install kiln-cli@latest`, puis lancez-le une fois).
 

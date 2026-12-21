@@ -8,7 +8,7 @@
   and integrations, History, forge and registries, One measure drives every command), made a ticket
   on 25 October 2026 at antoine's request
 
-Planned in v0.6.24, "Progress, not perfection: no new finding": The score of a change, a comparison
+Planned in v0.8.2, "Progress, not perfection: no new finding": The score of a change, a comparison
 with any ref, gates on new findings only, scores kept in git notes and drawn as a curve.
 
 - [ ] **I12** `ion repo score --history`: the score at each tag or merge (cheap with the cache), drawn

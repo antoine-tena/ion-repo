@@ -31,8 +31,7 @@ def agent_of(payload: dict[str, Any]) -> str:
     return CODEX if "turn_id" in payload else CLAUDE
 
 
-def read() -> Call:
-    payload = json.load(sys.stdin)
+def parse(payload: dict[str, Any]) -> Call:
     agent = agent_of(payload)
     cwd = payload.get("cwd") or "."
     if agent == AGY:
@@ -49,6 +48,10 @@ def read() -> Call:
         path = tool_input.get("file_path") or ""
         paths = [path] if path else []
     return Call(agent, command, paths, cwd, "")
+
+
+def read() -> Call:
+    return parse(json.load(sys.stdin))
 
 
 def refuse(call: Call, reason: str) -> NoReturn:
