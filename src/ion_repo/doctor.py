@@ -41,6 +41,7 @@ from ion_repo.versions import installed_version, latest_release, release_version
 PROBE_TIMEOUT = 5
 GITHUB_LOGIN_URL = "https://github.com/login/device"
 LABEL_WIDTH = 16
+PODMAN_RECOMMENDATION = "podman recommended: rootless, no daemon"
 
 MORE_THAN_ONE = 2  # commits GitHub's page of two returns when main holds more than one
 
@@ -87,16 +88,25 @@ def run_doctor(cwd: Path, *, fix: bool = False) -> None:
 
 
 def print_finding(finding: Finding) -> None:
-    marks = {
-        Level.OK: ui.paint("✓", ui.MOSS),
-        Level.WARN: ui.paint("!", ui.FIRE, bold=True),
-        Level.FAIL: ui.paint("✗", ui.EMBER, bold=True),
-    }
+    if ui.is_styled():
+        marks = {
+            Level.OK: ui.paint("✓", ui.MOSS),
+            Level.WARN: ui.paint("!", ui.FIRE, bold=True),
+            Level.FAIL: ui.paint("✗", ui.EMBER, bold=True),
+        }
+        fix_prefix = "→ "
+    else:
+        marks = {
+            Level.OK: "OK  ",
+            Level.WARN: "WARN",
+            Level.FAIL: "FAIL",
+        }
+        fix_prefix = "fix: "
     label = ui.paint(f"{finding.label:<{LABEL_WIDTH}}", ui.STONE_LIGHT, bold=True)
     detail = finding.detail if finding.level is Level.OK else ui.paint(finding.detail, ui.FIRE)
     print(f"    {marks[finding.level]} {label}{detail}")
     if finding.fix:
-        print(f"      {' ' * LABEL_WIDTH}{ui.paint('→ ' + finding.fix, ui.STONE)}")
+        print(f"      {' ' * LABEL_WIDTH}{ui.paint(fix_prefix + finding.fix, ui.STONE)}")
 
 
 # --- Machine ---
@@ -113,8 +123,7 @@ def workstation_findings(config: UserConfig, stack: Stack | None) -> list[Findin
             required=stack is not None and stack.pnpm_dir is not None,
             fix=SYSTEM_HINTS["pnpm"][system],
         ),
-        _tool(
-            "podman",
+        _container_engine(
             required=stack is not None and stack.has_podman,
             fix=SYSTEM_HINTS["podman"][system],
         ),
@@ -131,6 +140,20 @@ def workstation_findings(config: UserConfig, stack: Stack | None) -> list[Findin
         _statusline(config),
     ]
     return findings
+
+
+def _container_engine(*, required: bool, fix: str) -> Finding:
+    """Podman first; Docker is accepted without failing, noting why podman is recommended."""
+    if shutil.which("podman") is not None:
+        return _tool("podman", required=required, fix=fix)
+    if shutil.which("docker") is not None:
+        finding = _tool("docker", required=False, fix=fix)
+        if finding.level is Level.OK:
+            return Finding(Level.OK, "docker", f"{finding.detail} ({PODMAN_RECOMMENDATION})")
+        return Finding(finding.level, "docker", f"{finding.detail} ({PODMAN_RECOMMENDATION})", fix)
+    level = Level.FAIL if required else Level.WARN
+    reason = "required by this repo" if required else "missing (useful for some stacks)"
+    return Finding(level, "podman", f"{reason} ({PODMAN_RECOMMENDATION})", fix)
 
 
 def _tool(
