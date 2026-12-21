@@ -133,7 +133,7 @@ $ claude                      # Claude Code le résorbe, avec les règles, skill
 | Une app de bureau (`desktop`) | son cœur Rust | Tauri 2 + React, installeurs Windows et macOS construits par la CI |
 
 Next.js, Vite + React, Dash et Java 25 + Maven sont là aussi, et les tests d'ion-repo génèrent et vérifient chaque
-combinaison. Django et Nuxt sont complets ; les autres stacks sont figées mais entretenues : les
+combinaison. Django et Nuxt sont complets (100/100 à chaque taille et option) ; les autres stacks sont figées mais entretenues (100/100, et 96/100 pour Next.js ou Astro seuls tant que les tests front restent ouverts) : les
 nouvelles règles de la grille vont d'abord à Django et Nuxt.
 
 Chaque repo reçoit aussi uv, pnpm et podman (jamais pip, npm ni docker), une CI qui appelle les

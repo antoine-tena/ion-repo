@@ -125,7 +125,7 @@ $ claude                     # Claude Code works it off, with ion-repo's rules, 
 | A desktop app (`desktop`) | its Rust core | Tauri 2 + React, Windows and macOS installers built by the CI |
 
 Next.js, Vite + React, Dash and Java 25 + Maven are there too, and ion-repo's tests generate and check every
-combination. Django and Nuxt are complete; the other stacks are frozen but maintained: new grid
+combination. Django and Nuxt are complete (100/100 across every size and option); the other stacks are frozen but maintained (100/100, and 96/100 for Next.js or Astro alone while front-end tests are still open): new grid
 rules go to Django and Nuxt first.
 
 Every repo also gets uv, pnpm and podman (never pip, npm or docker), CI that calls ion-repo's
