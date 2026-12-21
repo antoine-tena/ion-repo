@@ -16,7 +16,7 @@ from ion_repo.config import UserConfig, ensure_system, load_config
 from ion_repo.dev.backing import start_backing_services
 from ion_repo.dev.processes import PNPM_LOCKFILE, pnpm_install_command
 from ion_repo.hook_runner import FALLBACK_RUNNER, PREFERRED_RUNNER, hook_runner
-from ion_repo.shell import KilnError, require_tools, run, step
+from ion_repo.shell import KilnError, container_engine, require_tools, run, step
 from ion_repo.stack import (
     MAVEN_WRAPPER,
     ROOT_DIR,
@@ -97,7 +97,7 @@ def install_project(root: Path) -> None:
     stack = load_stack(root)
     _require_stack_tools(stack, config)
     ensure_hook_runner()
-    if stack.has_podman:
+    if stack.has_podman and container_engine() == "podman":
         _ensure_uv_tool("podman-compose")
     for directory in stack.python_dirs:
         step(f"{directory}: Python dependencies")
@@ -241,9 +241,10 @@ def _in(directory: str, command: str) -> str:
 
 def _require_stack_tools(stack: Stack, config: UserConfig) -> None:
     require_tools("git", "uv")
+    engine = container_engine()
     needed = (
         (["pnpm"] if stack.pnpm_dir else [])
-        + (["podman"] if stack.has_podman else [])
+        + (["podman"] if stack.has_podman and engine is None else [])
         + (["java", "unzip"] if stack.maven_dir else [])
         + (["cargo"] if stack.cargo_dir else [])
     )
@@ -252,8 +253,8 @@ def _require_stack_tools(stack: Stack, config: UserConfig) -> None:
         system = config.system or "linux"
         hints = "\n".join(f"  {tool}: {SYSTEM_HINTS[tool][system]}" for tool in missing)
         raise KilnError(f"missing tools:\n{hints}")
-    if stack.has_podman and config.system == "macos":
-        _require_podman_machine()
+    if stack.has_podman and config.system == "macos" and engine is not None:
+        _require_container_daemon(engine)
 
 
 def _has_webkit() -> bool:
@@ -263,10 +264,12 @@ def _has_webkit() -> bool:
     return subprocess.run(command, capture_output=True, check=False).returncode == 0
 
 
-def _require_podman_machine() -> None:
-    completed = subprocess.run(["podman", "info"], capture_output=True, check=False)
+def _require_container_daemon(engine: str) -> None:
+    completed = subprocess.run([engine, "info"], capture_output=True, check=False)
     if completed.returncode != 0:
-        raise KilnError("podman does not answer: podman machine start (or podman machine init)")
+        if engine == "podman":
+            raise KilnError("podman does not answer: podman machine start (or podman machine init)")
+        raise KilnError(f"{engine} does not answer: start Docker Desktop or OrbStack")
 
 
 def ensure_hook_runner() -> None:

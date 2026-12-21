@@ -15,7 +15,7 @@ from pathlib import Path
 
 from ion_repo.shell import KilnError
 
-WORKFLOW = "kiln.yml"
+WORKFLOW = "ion-repo.yml"
 SUCCESS = "success"
 # A run appears a few seconds after the push; beyond that, something is wrong.
 APPEAR_TIMEOUT = 180
