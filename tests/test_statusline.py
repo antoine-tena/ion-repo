@@ -949,3 +949,67 @@ def test_apply_statusline_settings_writes_local_for_local_ci(tmp_path: Path) -> 
         check=True,
     ).stdout.strip()
     assert value == "false"
+
+
+def test_statusline_shows_session_name_and_respects_rename(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    script = load_script()
+    state = home / "state"
+    monkeypatch.setenv("XDG_STATE_HOME", str(state))
+    sessions = state / "ion-repo" / "sessions"
+    sessions.mkdir(parents=True)
+    (sessions / "sid-1.json").write_text(
+        json.dumps({"id": "sid-1", "name": "shop#T-13: Cart", "manual": False}),
+        encoding="utf-8",
+    )
+    assert script.session_name("sid-1") == "shop#T-13: Cart"
+
+    transcript = home / "sid-1.jsonl"
+    transcript.write_text(
+        json.dumps({"type": "custom-title", "customTitle": "User title", "sessionId": "sid-1"})
+        + "\n",
+        encoding="utf-8",
+    )
+    assert script.session_name("sid-1", str(transcript)) == "User title"
+
+    # Read from where the last redraw stopped: a later rename is seen, a line being written waits.
+    again = json.dumps({"type": "custom-title", "customTitle": "Second title"})
+    with transcript.open("a", encoding="utf-8") as file:
+        file.write(again)
+    assert script.session_name("sid-1", str(transcript)) == "User title"
+    with transcript.open("a", encoding="utf-8") as file:
+        file.write("\n")
+    assert script.session_name("sid-1", str(transcript)) == "Second title"
+
+    # Manual `ion repo pause` name wins over an older transcript title.
+    (sessions / "sid-1.json").write_text(
+        json.dumps({"id": "sid-1", "name": "Paused name", "manual": True}),
+        encoding="utf-8",
+    )
+    assert script.session_name("sid-1", str(transcript)) == "Paused name"
+
+
+def test_statusline_shows_cached_score_with_level(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import hashlib
+    import os
+
+    script = load_script()
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setattr(script.score_cache, "refresh_async", lambda *a, **kw: None)
+    repo = tmp_path / "app"
+    repo.mkdir()
+    subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True)
+    key = hashlib.sha1(os.path.realpath(repo).encode()).hexdigest()[:12]
+    cache_file = tmp_path / "cache" / "ion-repo" / "score" / key
+    cache_file.parent.mkdir(parents=True, exist_ok=True)
+    cache_file.write_text("78\n")
+
+    status = script.Status()
+    script.collect_repo(status, str(repo), str(repo))
+    score_items = [item for group in status.env for item in group if item.text.startswith("score ")]
+    assert len(score_items) == 1
+    assert score_items[0].text == "score 78"
+    assert score_items[0].level == 1

@@ -2,6 +2,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -22,6 +23,7 @@ def run_hook(
         input=payload,
         capture_output=True,
         text=True,
+        timeout=20,
         env={**os.environ, "XDG_CONFIG_HOME": str(config)},
     )
 
@@ -135,3 +137,139 @@ def test_commit_after_switching_off_develop_passes(tmp_path: Path, switch: str) 
 def test_commit_after_switching_onto_develop_is_refused(repo: Path) -> None:
     first_commit(repo)
     assert run_hook("git switch develop && git commit -m x", repo).returncode == 2
+
+
+@pytest.fixture
+def two_repos(tmp_path: Path) -> Path:
+    """`on develop` and `on feature`, side by side, their names with a space."""
+    for name, branch in (("on develop", "develop"), ("on feature", "feat/x")):
+        subprocess.run(["git", "init", "-q", "-b", branch, str(tmp_path / name)], check=True)
+        first_commit(tmp_path / name)
+    return tmp_path
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        'cd "../on feature" && git commit -m x',
+        "cd -- '../on feature' && git commit -m x",
+        'git -C "../on feature" commit -m x',
+        'pushd "../on feature" && git commit -m x',
+        '(cd "../on feature" && git commit -m x)',
+    ],
+)
+def test_the_commit_is_judged_in_the_repo_it_runs_in(two_repos: Path, command: str) -> None:
+    assert run_hook(command, two_repos / "on develop").returncode == 0
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        'cd "../on develop" && git commit -m x',
+        'git -C "../on develop" commit -m x',
+        'git -c user.name="A B" -C "../on develop" commit -m x',
+        '(cd "../on feature" && git commit -m x); cd "../on develop" && git commit -m x',
+        'pushd "../on develop" && git commit -m x',
+    ],
+)
+def test_a_commit_that_runs_in_a_repo_on_develop_is_refused(two_repos: Path, command: str) -> None:
+    assert run_hook(command, two_repos / "on feature").returncode == 2
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        '(cd "../on develop" && git log) && git commit -m x',
+        'pushd "../on develop"; popd; git commit -m x',
+        'echo "$(cd "../on develop" && pwd)"; git commit -m x',
+        'x=$(cd "../on develop" && pwd); git commit -m x',
+    ],
+)
+def test_leaving_a_folder_brings_the_commit_back(two_repos: Path, command: str) -> None:
+    assert run_hook(command, two_repos / "on feature").returncode == 0
+
+
+@pytest.mark.parametrize("command", ["git -C /{path} status", "cd /{path}'"])
+def test_a_long_path_is_read_at_once(repo: Path, command: str) -> None:
+    """A backtracking pattern doubles its time at each character: the guard would freeze."""
+    started = time.monotonic()
+    assert run_hook(command.format(path="a" * 200), repo).returncode == 0
+    assert time.monotonic() - started < 5
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git add -A",
+        "git add --all",
+        "git add .",
+        "git add ./",
+        "git add -Av",
+        "git add -A 2>&1",
+        "git add -A > /dev/null",
+        "git add \\\n  -A",
+        "(git add .)",
+        "git status && git add -A",
+        "git commit -a -m x",
+        "git commit -am x",
+        "git commit -qam 'feat: x'",
+        "git commit --all -m x",
+        "git commit -m x -a",
+        "git commit -am \"$(cat <<'EOF'\nfeat: it's\nEOF\n)\"",
+        "echo \"it's\" # don't\ngit add -A",
+        "cat <<'EOF' > f\nit's\nEOF\ngit add .",
+    ],
+)
+def test_bulk_staging_is_refused(repo: Path, command: str) -> None:
+    result = run_hook(command, repo)
+    assert result.returncode == 2
+    assert "name the files" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git add -p",
+        "git add -p .",
+        "git add -n .",
+        "git add src/a.py .gitignore ./b.py",
+        "git add -u src/a.py",
+        "git add -u src tests",
+        "git add -- -A",
+        "git commit -m x",
+        "git commit --amend --no-edit",
+        "git commit -ma",
+        "git commit -m -a",
+        "git commit --message --all",
+        "git commit -uall -m x",
+        "git commit --allow-empty -m x",
+        "git commit -m 'x; git add -A'",
+        'git commit -m "never run git commit -a\nor this: && git add ."',
+        'git commit -m "$(cat <<\'EOF\'\nfeat: x\n\ngit add -A is "refused"\ngit add .\nEOF\n)"',
+        "cat <<EOF > notes\ngit add -A\nEOF",
+        'echo "git add -A"',
+        "grep -r 'a|git add .' src",
+        "# git add -A",
+    ],
+)
+def test_named_files_and_quoted_text_pass(repo: Path, command: str) -> None:
+    result = run_hook(command, repo)
+    assert result.returncode == 0, result.stderr
+
+
+def test_bulk_staging_is_judged_in_the_repo_it_runs_in(two_repos: Path) -> None:
+    """The repo that opted out of the branch guard stages as it wants."""
+    opted_out = two_repos / "on develop"
+    subprocess.run(["git", "-C", str(opted_out), "config", "ion-repo.branch-guard", "false"])
+    feature = two_repos / "on feature"
+    assert run_hook('git -C "../on develop" add -A', feature).returncode == 0
+    assert run_hook('cd "../on develop" && git commit -am x', feature).returncode == 0
+    assert run_hook('git -C "../on feature" add -A', opted_out).returncode == 2
+    assert run_hook('cd "../on feature" && git add .', opted_out).returncode == 2
+
+
+@pytest.mark.parametrize("command", ["git add {path}'", 'echo "{path}', "git commit -{path}"])
+def test_a_long_command_is_read_at_once(repo: Path, command: str) -> None:
+    started = time.monotonic()
+    run_hook(command.format(path="a" * 5000), repo)
+    assert time.monotonic() - started < 5

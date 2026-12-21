@@ -69,11 +69,13 @@ def kiln_command(*arguments: str) -> Callable[[], object]:
 
 
 def grid_screen() -> str:
-    return prompt("ion repo grid") + captured(kiln_command("grid"))
+    return prompt("ion repo standard") + captured(kiln_command("standard"))
 
 
 def rule_screen() -> str:
-    return prompt("ion repo grid pinned-actions") + captured(kiln_command("grid", "pinned-actions"))
+    return prompt("ion repo standard pinned-actions") + captured(
+        kiln_command("standard", "pinned-actions")
+    )
 
 
 def update_screen() -> str:
@@ -237,8 +239,8 @@ THEMES = (
 # Each stage of a release, in order: its name, what it is, and what holds before the next one,
 # in the words of someone who has never seen ion-repo.
 STAGES = (
-    ("kiln", ("template, rules,", "plugins, workflows"), "checked at each merge"),
-    ("candidate", ("tried first on", "kiln's own repos"), "green on Linux, macOS"),
+    ("ion-repo", ("template, rules,", "plugins, workflows"), "checked at each merge"),
+    ("candidate", ("tried first on", "ion-repo's own repos"), "green on Linux, macOS"),
     ("release", ("on PyPI and", "GitHub Releases"), "next candidate ready"),
     ("rehearsal", ("your repo updated", "on a throwaway clone"), "green on every clone"),
     ("your repos", ("ion repo update merges", "template and deps"), "only if checks pass"),
@@ -375,18 +377,18 @@ def images() -> dict[Path, str]:
     """Each image of the README, the reference and the social preview, and what it must contain
     today."""
     drawn = {
-        ASSETS / "kiln-logo.svg": logo_svg(),
-        ASSETS / "kiln-home.svg": svg(home_screen(), "ion-repo welcome screen: the commands"),
-        ASSETS / "kiln-grid.svg": svg(
-            grid_screen(), "ion repo grid: the rules ion-repo stands behind"
+        ASSETS / "ion-repo-logo.svg": logo_svg(),
+        ASSETS / "ion-repo-home.svg": svg(home_screen(), "ion-repo welcome screen: the commands"),
+        ASSETS / "ion-repo-grid.svg": svg(
+            grid_screen(), "ion repo standard: the rules ion-repo stands behind"
         ),
-        ASSETS / "kiln-rule.svg": svg(
-            rule_screen(), "ion repo grid: one rule, its why and sources"
+        ASSETS / "ion-repo-rule.svg": svg(
+            rule_screen(), "ion repo standard: one rule, its why and sources"
         ),
-        ASSETS / "kiln-update.svg": svg(update_screen(), "ion repo update: what is new"),
+        ASSETS / "ion-repo-update.svg": svg(update_screen(), "ion repo update: what is new"),
         ASSETS / "social-preview.svg": social_preview_svg(),
     }
-    drawn |= {ASSETS / f"kiln-flow-{theme.name}.svg": flow_svg(theme) for theme in THEMES}
+    drawn |= {ASSETS / f"ion-repo-flow-{theme.name}.svg": flow_svg(theme) for theme in THEMES}
     return drawn
 
 
