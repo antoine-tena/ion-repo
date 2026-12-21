@@ -77,6 +77,6 @@ jobs:
           if [ -n "$open" ]; then
             gh pr edit "$open" --body-file "$RUNNER_TEMP/body.md"
           else
-            gh pr create --head ion-repo/bot --base "$BASE" --title "ion-repo-bot: the grid's fixes" \
+            gh pr create --head ion-repo/bot --base "$BASE" --title "ion-repo-bot: the Ion standard's fixes" \
               --body-file "$RUNNER_TEMP/body.md"
           fi

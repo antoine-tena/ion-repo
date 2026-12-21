@@ -180,11 +180,11 @@
 <text x="181.6" y="635.5" textLength="520.8">Check that the repo plugin's skills fire (asks three ok first)</text>
 <text x="55.6" y="653.5" textLength="84.0" fill="#b9b9b4" font-weight="bold">completion</text>
 <text x="181.6" y="653.5" textLength="369.6">Shell completion script (bash, zsh, or fish)</text>
-<text x="38.8" y="689.5" textLength="67.2" fill="#79dfff" font-weight="bold">THE GRID</text>
-<text x="55.6" y="707.5" textLength="33.6" fill="#b9b9b4" font-weight="bold">grid</text>
-<text x="181.6" y="707.5" textLength="420.0">The rules ion-repo holds as the best, with sources</text>
+<text x="38.8" y="689.5" textLength="134.4" fill="#79dfff" font-weight="bold">THE ION STANDARD</text>
+<text x="55.6" y="707.5" textLength="67.2" fill="#b9b9b4" font-weight="bold">standard</text>
+<text x="181.6" y="707.5" textLength="571.2">The Ion standard: the rules ion-repo holds as the best, with sources</text>
 <text x="55.6" y="725.5" textLength="42.0" fill="#b9b9b4" font-weight="bold">score</text>
-<text x="181.6" y="725.5" textLength="470.4">Any repo measured against the grid, in seconds, no token</text>
+<text x="181.6" y="725.5" textLength="537.6">Any repo measured against the Ion standard, in seconds, no token</text>
 <text x="55.6" y="743.5" textLength="25.2" fill="#b9b9b4" font-weight="bold">fix</text>
 <text x="181.6" y="743.5" textLength="579.6">Close by script every gap a script can close, on a branch, with proof</text>
 <text x="55.6" y="761.5" textLength="25.2" fill="#b9b9b4" font-weight="bold">bot</text>
