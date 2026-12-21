@@ -1111,7 +1111,8 @@ def changelog_for(
     if fetch is not None:
         return fetch(tag)
     local = read_local_changelog(root)
-    if local and f"## {tag}" in local:
+    # A repo on `beta` has `v0.4.15-354-g5a74186`: the notes of its release, without the network.
+    if local and f"## {tag.partition('-')[0]}" in local:
         return local
     return fetch_changelog(tag) or local
 
