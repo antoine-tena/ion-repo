@@ -258,3 +258,29 @@ def test_the_docs_quote_the_release_they_describe() -> None:
     for name, text in docs().items():
         quoted = set(re.findall(r"antoine-tena/ion-repo/\S+?@v(\d+\.\d+\.\d+)", text))
         assert quoted <= {version}, f"{name} quotes ion-repo at {quoted}, the release is {version}"
+
+
+@pytest.mark.parametrize(
+    ("readme", "reference", "comparison"),
+    [
+        ("README.md", "docs/reference.md", "comparison.md"),
+        ("README.fr.md", "docs/reference.fr.md", "comparison.fr.md"),
+    ],
+)
+def test_comparison_pages_cover_every_tool_and_are_linked(
+    readme: str, reference: str, comparison: str
+) -> None:
+    text = (ROOT / "docs" / comparison).read_text(encoding="utf-8")
+    for tool in (
+        "OpenSSF Scorecard",
+        "SonarQube",
+        "Codacy",
+        "DeepSource",
+        "Snyk",
+        "repolinter",
+        "CHAOSS",
+    ):
+        assert tool in text, f"{comparison} misses {tool}"
+    assert [w for w in SALES_WORDS if re.search(rf"\b{w}\b", text, re.I)] == []
+    assert f"](docs/{comparison})" in (ROOT / readme).read_text(encoding="utf-8")
+    assert f"]({comparison})" in (ROOT / reference).read_text(encoding="utf-8")
