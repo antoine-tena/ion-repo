@@ -19,7 +19,7 @@
 //   ready=html[data-hydrated]        element set when the app has taken over (hydration);
 //                                    without it, a form submitted too early sends a native GET
 // Screenshots go to `.playwright/captures/preview/` by default.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
@@ -94,6 +94,76 @@ function repoRoot(start) {
     directory = parent
   }
   return directory
+}
+
+function gitDirOf(root) {
+  const dotGit = join(root, '.git')
+  if (!existsSync(dotGit)) return null
+  if (statSync(dotGit).isDirectory()) return dotGit
+  const match = readFileSync(dotGit, 'utf8').match(/^gitdir:\s*(.+)$/m)
+  return match ? resolve(root, match[1].trim()) : null
+}
+
+function isAlive(pid) {
+  if (typeof pid !== 'number') return false
+  try {
+    process.kill(pid, 0)
+  } catch (error) {
+    return error.code === 'EPERM'
+  }
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8')
+    const state = stat.slice(stat.lastIndexOf(')') + 1).trim().split(/\s+/)[0]
+    return state !== 'Z'
+  } catch {
+    return true
+  }
+}
+
+const FRONT_LABELS = ['nuxt', 'next', 'astro', 'vite-react', 'tauri', 'streamlit', 'dash', 'data', 'dev']
+const BACK_LABELS = new Set(['django', 'fastapi'])
+
+function worktreeDevServer(root) {
+  const gitDir = gitDirOf(root)
+  if (!gitDir) return null
+  const devDir = join(gitDir, 'ion-repo-dev')
+  if (!existsSync(devDir)) return null
+  const entries = []
+  for (const name of readdirSync(devDir).sort()) {
+    if (!name.endsWith('.json')) continue
+    try {
+      const record = JSON.parse(readFileSync(join(devDir, name), 'utf8'))
+      if (typeof record.port === 'number' && typeof record.pid === 'number') {
+        entries.push({ label: name.slice(0, -5), pid: record.pid, port: record.port })
+      }
+    } catch { /* ignore unreadable or invalid state file */ }
+  }
+  if (entries.length === 0) return null
+  for (const preferred of FRONT_LABELS) {
+    const match = entries.find((entry) => entry.label === preferred)
+    if (match) return match
+  }
+  return entries.find((entry) => !BACK_LABELS.has(entry.label)) ?? entries[0]
+}
+
+function isLocalUrl(url) {
+  try {
+    const { hostname } = new URL(url)
+    return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1' || hostname === '[::1]'
+  } catch {
+    return false
+  }
+}
+
+function resolveBase(config, server) {
+  const base = config.url ?? 'http://localhost:3000'
+  if (!server || !isLocalUrl(base)) return base
+  if (!isAlive(server.pid)) {
+    throw new Error(`dev server (${server.label}, pid ${server.pid}) stopped — run 'ion repo dev' or check 'ion repo dev logs ${server.label}'`)
+  }
+  const url = new URL(base)
+  url.port = String(server.port)
+  return url.href
 }
 
 function readConfig(root) {
@@ -312,8 +382,9 @@ async function main() {
   const options = readArguments(process.argv.slice(2))
   const root = repoRoot(process.cwd())
   const config = readConfig(root)
+  const server = worktreeDevServer(root)
+  const base = resolveBase(config, server)
   const { playwright: { chromium, devices }, binDir } = loadPlaywright()
-  const base = config.url ?? 'http://localhost:3000'
   const output = resolve(options.output ?? join(root, '.playwright', 'captures', 'preview'))
   mkdirSync(output, { recursive: true })
   const devicesList = options.sweep ? SWEEP_DEVICES : DEVICES
@@ -338,10 +409,22 @@ async function main() {
       const url = new URL(route, base).href
       const target = new URL(url)
       consoleErrors.length = 0
-      if (index === 0 && options.account !== null) await logIn(page, config, root, options.account, target)
-      else await page.goto(url, { waitUntil: 'load', timeout: WAIT_TIMEOUT_MS * 2 })
-      await waitUntilReady(page, config)
-      if (options.waitFor) await page.locator(options.waitFor).first().waitFor({ timeout: WAIT_TIMEOUT_MS })
+      try {
+        if (index === 0 && options.account !== null) await logIn(page, config, root, options.account, target)
+        else await page.goto(url, { waitUntil: 'load', timeout: WAIT_TIMEOUT_MS * 2 })
+        await waitUntilReady(page, config)
+        if (options.waitFor) await page.locator(options.waitFor).first().waitFor({ timeout: WAIT_TIMEOUT_MS })
+      } catch (error) {
+        const message = String(error.message)
+        if (message.includes('ERR_CONNECTION_REFUSED') || message.includes('ECONNREFUSED')) {
+          const current = worktreeDevServer(root)
+          if (current && !isAlive(current.pid)) {
+            throw new Error(`dev server (${current.label}, pid ${current.pid}) stopped during capture — check 'ion repo dev logs ${current.label}'`)
+          }
+          throw new Error(`server at ${base} refused connection (is it running? Try 'ion repo dev')`)
+        }
+        throw error
+      }
       const defaultAgent = await page.evaluate(() => navigator.userAgent)
       for (const device of devicesList) {
         const result = await capture(page, session, devices, device, options, route, output, defaultAgent, consoleErrors)
