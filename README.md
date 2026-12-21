@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/kiln-logo.svg" alt="The Ion logo: an ion in flight, in pixel art" width="270">
+<img src="docs/assets/ion-repo-logo.svg" alt="The Ion logo: an ion in flight, in pixel art" width="270">
 
 # ion-repo
 
@@ -10,7 +10,7 @@
 
 Make Claude Code build production-grade repos, bring yours up to that grade, and keep them that way.
 
-[![CI](https://github.com/antoine-tena/ion-repo/actions/workflows/kiln.yml/badge.svg?branch=develop)](https://github.com/antoine-tena/ion-repo/actions/workflows/kiln.yml)
+[![CI](https://github.com/antoine-tena/ion-repo/actions/workflows/ion-repo.yml/badge.svg?branch=develop)](https://github.com/antoine-tena/ion-repo/actions/workflows/ion-repo.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/antoine-tena/ion-repo/badge)](https://scorecard.dev/viewer/?uri=github.com/antoine-tena/ion-repo)
 [![License: MIT](https://img.shields.io/badge/license-MIT-4c4c4c.svg)](LICENSE)
 
@@ -51,7 +51,7 @@ ion-repo itself calls no AI and needs no API key.
   branch those a script can close, one commit per rule, each proven, set aside if your checks turn
   red. `ion repo score --roadmap` hands the rest to Claude Code as a short list with file and line,
   and `/repo:modernize` works through it, each gap proven closed by `ion repo score --rule`.
-  [kiln-bot](docs/reference.md) brings the fixes as a weekly pull request, in one
+  [ion-repo-bot](docs/reference.md) brings the fixes as a weekly pull request, in one
   copy-paste.
 - Skills for worktrees, merges, releases and reviews; hooks that keep Claude off `main` and
   `develop`; a status line that shows CI, tickets and production; an end-of-work report, the
@@ -84,6 +84,8 @@ uv tool install ion-sh       # the `ion` command; uv fetches Python 3.14 if need
 ion add repo                 # ion-repo
 ion repo install             # outside a repo: ion-repo's Claude Code plugin in every session
 ```
+
+Shell completion: `eval "$(ion-repo completion bash)"` (`~/.bashrc`), `eval "$(ion-repo completion zsh)"` (`~/.zshrc`), or `ion-repo completion fish | source` (`~/.config/fish/config.fish`).
 
 Coming from kiln: the last `kiln-cli` moves you at its first run (`uv tool install kiln-cli@latest`, then
 run it once).
@@ -138,8 +140,8 @@ backups), a Nuxt front to Vercel.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/kiln-flow-dark.svg">
-    <img src="docs/assets/kiln-flow-light.svg" alt="One release, every repo current: ion-repo, then a candidate tried on ion-repo's own repos, the release on PyPI, a rehearsal on a clone of your repo, then ion repo update merges it only if the checks pass" width="820">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/ion-repo-flow-dark.svg">
+    <img src="docs/assets/ion-repo-flow-light.svg" alt="One release, every repo current: ion-repo, then a candidate tried on ion-repo's own repos, the release on PyPI, a rehearsal on a clone of your repo, then ion repo update merges it only if the checks pass" width="820">
   </picture>
 </p>
 
@@ -153,7 +155,7 @@ new in each release it crosses. A repo brought in by `ion repo adopt` is updated
 ## The grid
 
 <p align="center">
-  <img src="docs/assets/kiln-rule.svg" alt="ion repo grid pinned-actions: why the rule holds, its theme, scope and level, how it is detected and fixed, its source checked on a date, and how to waive it" width="820">
+  <img src="docs/assets/ion-repo-rule.svg" alt="ion repo grid pinned-actions: why the rule holds, its theme, scope and level, how it is detected and fixed, its source checked on a date, and how to waive it" width="820">
 </p>
 <p align="center"><i><code>ion repo grid &lt;ID&gt;</code>: one rule in full, with its reason, a source checked on a date, and how a repo can waive it.</i></p>
 

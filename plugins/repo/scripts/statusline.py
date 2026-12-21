@@ -1510,9 +1510,11 @@ def collect_repo(status: Status, cwd: str, top: str, gitdir: str = "", common_di
             status.env.append(
                 [
                     {
+                        "ion-repo ci: success": Item("CI ✓"),
+                        "ion-repo ci: failure": Item("CI ✗", 3),
+                        # Notes written before ion-repo 0.4.18 (and by kiln 0.3).
                         "kiln ci: success": Item("CI ✓"),
                         "kiln ci: failure": Item("CI ✗", 3),
-                        # Notes written by kiln 0.3.
                         "kiln ci : succès": Item("CI ✓"),
                         "kiln ci : échec": Item("CI ✗", 3),
                     }.get(note, Item("CI rerun needed", 1, "CI rerun"))

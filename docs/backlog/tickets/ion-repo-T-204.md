@@ -7,7 +7,7 @@
 - **Origin**: ion-repo score ideas of 24 October 2026 (The roadmap for Claude), made a ticket on 25
   October 2026 at antoine's request
 
-Planned in v0.6.0, "Claude closes the gaps alone": Milestone decided by antoine (16 October 2026:
+Planned in v0.7.0, "Claude closes the gaps alone": Milestone decided by antoine (16 October 2026:
 Claude does the work in the repo), its content re-scoped to the vision: the roadmap worked
 unattended within a budget, each pull request kept to its places, the cost of a judgment gap
 measured, a fix made twice turned into a converter.

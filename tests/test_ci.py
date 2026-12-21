@@ -295,6 +295,34 @@ def test_verdict_goes_to_origin_and_comes_back(tmp_path: Path) -> None:
     assert "not replayed: infra (pas rejoué)" in note
 
 
+@pytest.mark.parametrize(
+    ("gate", "reads", "first_line"),
+    [
+        ("green-ci.sh", '"kiln ci: success"', "kiln ci: success"),
+        ("ci-verte.sh", '"kiln ci: success"', "kiln ci: success"),
+        ("green-ci.sh", '"ion-repo ci: success" "kiln ci: success"', SUCCESS_LINE),
+    ],
+)
+def test_the_note_keeps_the_name_the_repo_s_deploy_gate_reads(
+    tmp_path: Path, gate: str, reads: str, first_line: str
+) -> None:
+    """A gate not yet brought up by `ion repo update` accepts `kiln ci: success` only: the new
+    name there would refuse every deployment."""
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty",
+         "-m", "init")  # fmt: skip
+    script = tmp_path / "scripts" / "ops" / "lib" / gate
+    script.parent.mkdir(parents=True)
+    script.write_text(f"accepted=({reads})\n")
+    sha = _git(tmp_path, "rev-parse", "HEAD")
+    outcomes = (JobOutcome("charter", is_success=True),)
+    verdict = Verdict(sha, outcomes, (), datetime.now().astimezone(), 1)
+    record_verdict(tmp_path, verdict, should_push=False)
+    note = read_verdict(tmp_path, sha)
+    assert note is not None
+    assert note.splitlines()[0] == first_line
+
+
 def test_a_failed_job_makes_the_verdict_fail() -> None:
     outcomes = (JobOutcome("a", is_success=True), JobOutcome("b", False, "pytest"))
     verdict = Verdict("0" * 40, outcomes, (), datetime.now().astimezone(), 1)
