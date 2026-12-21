@@ -13,5 +13,10 @@ the old repo, so a push to `main` triggered nothing, silently. Within a minute o
 skill reads the host's last deployment (Cloudflare Workers: `wrangler deployments list`; VPS: the
 running image's tag) and stops on "no deployment started", naming the likely cause (Git build
 disconnected, wrong production branch) and the direct link to its settings.
-- [ ] A deployment older than the tag after one minute is reported, not waited on.
+- [x] A deployment older than the tag after one minute is reported, not waited on.
 - [ ] Reproduced on a copy with the Git build disconnected.
+
+Left: the check is written (`plugins/repo/scripts/deployment_started.py`, step 8 of
+`/repo:release`) and tested against a stub in place of `wrangler`, and the VPS reads
+`/opt/<name>/DEPLOYED`; never tried on a real Worker whose Git build is disconnected (needs a
+Cloudflare account, so not done by a subagent).

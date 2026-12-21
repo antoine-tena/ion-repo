@@ -12,6 +12,7 @@ entries before v0.4.0 quote kiln's former French names.
 - `ion repo check` without `--tests` now ends on "All checks pass (tests not run: --tests).", not as if the tests had passed.
 - `ion repo check` that writes a missing `backend/.env` without starting its database now says how to start it.
 - `ion repo check` types what the mypy config names (`files`, `packages`, `modules`) instead of the whole folder, which could stop on files kept out of mypy.
+- `/repo:release` proves the deployment started: a Cloudflare Worker that built nothing within a minute of the push, or a server still running an older image, is reported instead of waited on.
 - The end-of-work report is drawn in color in Claude Code (a banner for the result, a pill for each part's title), its parts marked `·`, `!`, `›`, `×` instead of `◆`.
 - The end-of-work report reads faster: it opens with the result, Done appears only when it adds to it, Critical keeps what would change your answer, and `detail` gives the rest.
 - The answer of an Ion tool's skill is no longer framed by two double lines; `ion repo frame` still prints them on demand.
