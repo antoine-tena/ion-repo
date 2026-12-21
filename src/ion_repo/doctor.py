@@ -88,16 +88,25 @@ def run_doctor(cwd: Path, *, fix: bool = False) -> None:
 
 
 def print_finding(finding: Finding) -> None:
-    marks = {
-        Level.OK: ui.paint("✓", ui.MOSS),
-        Level.WARN: ui.paint("!", ui.FIRE, bold=True),
-        Level.FAIL: ui.paint("✗", ui.EMBER, bold=True),
-    }
+    if ui.is_styled():
+        marks = {
+            Level.OK: ui.paint("✓", ui.MOSS),
+            Level.WARN: ui.paint("!", ui.FIRE, bold=True),
+            Level.FAIL: ui.paint("✗", ui.EMBER, bold=True),
+        }
+        fix_prefix = "→ "
+    else:
+        marks = {
+            Level.OK: "OK  ",
+            Level.WARN: "WARN",
+            Level.FAIL: "FAIL",
+        }
+        fix_prefix = "fix: "
     label = ui.paint(f"{finding.label:<{LABEL_WIDTH}}", ui.STONE_LIGHT, bold=True)
     detail = finding.detail if finding.level is Level.OK else ui.paint(finding.detail, ui.FIRE)
     print(f"    {marks[finding.level]} {label}{detail}")
     if finding.fix:
-        print(f"      {' ' * LABEL_WIDTH}{ui.paint('→ ' + finding.fix, ui.STONE)}")
+        print(f"      {' ' * LABEL_WIDTH}{ui.paint(fix_prefix + finding.fix, ui.STONE)}")
 
 
 # --- Machine ---

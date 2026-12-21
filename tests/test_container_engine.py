@@ -7,7 +7,7 @@ import pytest
 
 from ion_repo import doctor
 from ion_repo.ci.jobs import Services
-from ion_repo.ci.services import remove_orphan_containers, running_services
+from ion_repo.ci.services import OWNER_LABEL, remove_orphan_containers, running_services
 from ion_repo.config import UserConfig
 from ion_repo.dev import backing
 from ion_repo.doctor import Level, workstation_findings
@@ -133,6 +133,8 @@ def test_ci_services_use_docker_when_podman_is_absent(monkeypatch: pytest.Monkey
     monkeypatch.setattr("ion_repo.ci.services.is_alive", lambda _pid: False)
 
     assert remove_orphan_containers() == 1
+    # Docker's `.Labels` is one string: `index` on it fails, and no orphan would ever be found.
+    assert calls[0][-1] == f'{{{{.Names}}}} {{{{.Label "{OWNER_LABEL}"}}}}'
     assert ["docker", "rm", "-f", "orphan-db"] in calls
 
     calls.clear()

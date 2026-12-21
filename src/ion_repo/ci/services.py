@@ -51,9 +51,13 @@ def remove_orphan_containers() -> int:
     engine = container_engine()
     if engine is None:
         return 0
+    # `.Labels` is a map for podman, one string for Docker, which reads a label by `.Label`.
+    owner_field = (
+        f'index .Labels "{OWNER_LABEL}"' if engine == "podman" else f'.Label "{OWNER_LABEL}"'
+    )
     listing = subprocess.run(
         [engine, "ps", "-a", "--filter", f"label={OWNER_LABEL}",
-         "--format", f'{{{{.Names}}}} {{{{index .Labels "{OWNER_LABEL}"}}}}'],
+         "--format", f"{{{{.Names}}}} {{{{{owner_field}}}}}"],
         capture_output=True, text=True, check=False,
     )  # fmt: skip
     orphans = [
