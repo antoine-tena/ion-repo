@@ -58,7 +58,7 @@ aucune IA et ne demande aucune clé d'API.
   compris, et `/repo:modernize` la traite, chaque écart prouvé comblé par `ion repo score --rule`.
   [kiln-bot](docs/reference.fr.md) apporte les correctifs en pull request chaque
   semaine, en un copier-coller.
-- Des skills pour les worktrees, les fusions, les versions et les relectures ; des hooks qui
+- Des skills pour les worktrees (`ion repo worktree`, `ion repo cleanup` avec `--undo`), les fusions, les versions et les relectures ; des hooks qui
   tiennent Claude à l'écart de `main` et `develop` ; une status line qui montre la CI, les
   tickets et la production ; un compte rendu de fin de travail, le style de sortie `debrief`,
   qui donne l'état git réel, ce qui est cassé et la suite (seul, sans le reste :
