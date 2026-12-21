@@ -23,18 +23,22 @@ At startup, in any folder, Claude also asks once, and again when there is someth
 offer, whether the person wants to change the look of the chat and the status line (`look.py`).
 
 In a repo ion-repo looks after (ion-repo itself included), Claude is also told when the last CI of
-the integration branch is red, to say so before any new work.
+the integration branch is red, to say so before any new work. The start does not wait for GitHub:
+it says the verdict a detached process kept at an earlier start (`CI_CACHE_SECONDS` at most), and
+starts that process again for the next one.
 Never blocking: three seconds at most per network call, silent without network. A repo opts out
 with `git config ion-repo.update-check false` (`kiln.update-check false` before ion-repo 0.4.15,
 `kiln-a-jour.desactive true` before kiln 0.4).
 """
 
+import hashlib
 import importlib.util
 import json
 import os
 import re
 import subprocess
 import sys
+import time
 import tomllib
 import urllib.request
 from collections.abc import Callable
@@ -333,6 +337,11 @@ CHARTER_FILE = "charter.toml"
 LOCAL_CI_VALUES = ("local", "locale")
 CI_NOTES_REFS = ("refs/notes/ci", "refs/notes/ci-origin")
 CI_FAILURES = ("failure", "échec")
+# GitHub's verdict, kept by repository for the next starts: older, it is not said.
+CI_CACHE_DIR = reminders.ION_REPO_STATE / "ci"
+CI_CACHE_SECONDS = 3600
+# The argument of the detached process that asks GitHub.
+CI_REFRESH = "ci-refresh"
 # ion-repo's own checkout, today and as kiln.
 ION_REPO_PACKAGE_MARKERS = (Path("src/ion_repo/versions.py"), Path("src/kiln/versions.py"))
 
@@ -355,10 +364,54 @@ def integration_branch(root: Path) -> str | None:
     return head.stdout.strip().removeprefix("origin/") or None
 
 
+def ci_setting(root: Path) -> str:
+    return run("git", "-C", str(root), "config", "--get", "statusline.ci").stdout.strip()
+
+
+def ci_cache(root: Path) -> Path:
+    """One verdict per repository, its worktrees included."""
+    shared = run("git", "-C", str(root), "rev-parse", "--git-common-dir").stdout.strip()
+    repository = str((root / shared).resolve())
+    return CI_CACHE_DIR / f"{hashlib.sha256(repository.encode()).hexdigest()[:16]}.json"
+
+
+def cached_red_ci(root: Path) -> str:
+    """`red_ci` without waiting for GitHub: what was last heard from it, asked again in the
+    background. The CI run on the machine and the opt out are read at once, without network."""
+    if ci_setting(root) in ("false", *LOCAL_CI_VALUES):
+        return red_ci(root)
+    said = ""
+    try:
+        kept = json.loads(ci_cache(root).read_text(encoding="utf-8"))
+        if time.time() - kept["at"] <= CI_CACHE_SECONDS:
+            said = str(kept["said"])
+    except (OSError, ValueError, KeyError, TypeError):
+        pass  # never asked yet, or unreadable: nothing to say
+    subprocess.Popen(
+        [sys.executable, str(Path(__file__).resolve()), CI_REFRESH, str(root)],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    return said
+
+
+def refresh_ci(root: Path) -> None:
+    """The detached process: asks GitHub and keeps the answer, replaced in one move since several
+    sessions may start at once."""
+    path = ci_cache(root)
+    verdict = {"said": red_ci(root), "at": time.time()}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_suffix(f".{os.getpid()}")
+    partial.write_text(json.dumps(verdict), encoding="utf-8")
+    partial.replace(path)
+
+
 def red_ci(root: Path) -> str:
     """For Claude: the last finished run of a workflow on the integration branch failed; ""
     otherwise (green, running, no gh, not on GitHub, `git config statusline.ci false`)."""
-    setting = run("git", "-C", str(root), "config", "--get", "statusline.ci").stdout.strip()
+    setting = ci_setting(root)
     if setting == "false":
         return ""
     branch = integration_branch(root)
@@ -854,6 +907,9 @@ def main() -> None:
     if sys.argv[1:] in ([TOOL_KEY], ["outil"]):
         print(tool_status())
         return
+    if sys.argv[1:2] == [CI_REFRESH]:
+        refresh_ci(Path(sys.argv[2]))
+        return
     try:
         payload = json.load(sys.stdin)
     except ValueError:
@@ -950,7 +1006,7 @@ def startup_context(payload: dict[str, Any]) -> tuple[str, Offer | None]:
         found = offer(cwd, state)
         if kiln_repo(cwd) is not None:
             reminders.save(state)
-        return (red_ci(root) if follows_kiln(root) else ""), found
+        return (cached_red_ci(root) if follows_kiln(root) else ""), found
     except Exception:
         # No network, GitHub rate limiting, unreadable repo: only the standing rule is said.
         return "", None
