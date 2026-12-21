@@ -51,6 +51,9 @@ from typing import TYPE_CHECKING, TypeVar
 if TYPE_CHECKING:
     import argparse
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), "hooks"))
+import score_cache
+
 CACHE = os.path.expanduser("~/.cache/claude-statusline")
 T = TypeVar("T")
 STYLES = ("plain", "band", "classic", "classic-band")
@@ -1601,6 +1604,14 @@ def collect_repo(status: Status, cwd: str, top: str, gitdir: str = "", common_di
     if mine:
         up = sum(1 for _, s in mine if s == "running")
         status.env.append([Item(f"podman {up}/{len(mine)}")])
+
+    # cached ion-repo score, kept fresh in the background and by the edit hook
+    val, age = score_cache.read(top)
+    if val is None or age > score_cache.DEFAULT_TTL:
+        score_cache.refresh_async(top)
+    if val is not None:
+        level = 0 if val >= 90 else (1 if val >= 70 else (2 if val >= 50 else 3))
+        status.env.append([Item(f"score {val}", level)])
     return main
 
 
