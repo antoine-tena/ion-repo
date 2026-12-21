@@ -15,6 +15,7 @@ from ion_repo.config import UserConfig, ensure_system, load_config
 from ion_repo.dev.backing import start_backing_services
 from ion_repo.dev.processes import PNPM_LOCKFILE, pnpm_install_command
 from ion_repo.hook_runner import FALLBACK_RUNNER, PREFERRED_RUNNER, hook_runner
+from ion_repo.profile import ensure_profile
 from ion_repo.shell import KilnError, require_tools, run, step
 from ion_repo.stack import (
     MAVEN_WRAPPER,
@@ -170,7 +171,7 @@ def install_machine() -> None:
         if LEGACY_MARKETPLACE in known:
             step("kiln's catalogue of Claude Code plugins removed")
             run(["claude", "plugin", "marketplace", "remove", LEGACY_MARKETPLACE], Path.cwd())
-    ensure_trailers(ensure_palette(ensure_statusline(config)))
+    ensure_profile(ensure_trailers(ensure_palette(ensure_statusline(config))))
     ui.success("ion-repo is set up on this machine. Check it: ion repo doctor")
 
 
