@@ -146,7 +146,7 @@ système du poste (Linux, WSL ou macOS) et le garde dans `~/.config/ion-repo/con
 ## Commandes
 
 <p align="center">
-  <img src="assets/kiln-home.svg" alt="L'écran d'accueil d'ion-repo : un four en pixel art au-dessus de ses commandes, rangées par projet, quotidien, grille et tous les repos" width="620">
+  <img src="assets/ion-repo-home.svg" alt="L'écran d'accueil d'ion-repo : un four en pixel art au-dessus de ses commandes, rangées par projet, quotidien, grille et tous les repos" width="620">
 </p>
 <p align="center"><i><code>ion-repo</code> seul : toutes les commandes, rangées selon ce que l'on fait.</i></p>
 
@@ -169,7 +169,7 @@ système du poste (Linux, WSL ou macOS) et le garde dans `~/.config/ion-repo/con
 | `ion repo update --all` | Tous les repos ion-repo du dossier de code (`~/code`, réglable par `code_dir`) : pour chacun, un worktree depuis la branche d'intégration, la mise à jour, des commits de dix fichiers au plus, puis la fusion directe dans l'intégration (commit de fusion poussé) ; contrôles en échec, la branche est poussée sans être fusionnée. Les contrôles tournent une fois la mise à jour entière : un repo qui n'a rien à prendre n'a pas de branche, un conflit du template est signalé comme tel, à résoudre dans son worktree ; un repo de `frozen_repos` est laissé tel quel. L'arbre principal ne change jamais de branche. Une ligne par repo (✓ ou ✗, le résultat, la durée), la sortie complète de chacun dans un journal sous `~/.cache/ion-repo/update-all/`, cité pour un repo à finir à la main ; `--verbose` affiche tout au fil de l'eau. `--all --prepare` : prépare d'abord chaque repo sur sa branche, rend compte de chacun (conflits restants, contrôles), puis ne fusionne que les repos propres après un oui (`--yes` fusionne sans demander). `--all --rehearse` : chaque mise à jour répétée sur un clone, rien n'est touché, un bilan par repo. |
 | `ion repo grid [ID]` | La grille, tenue par ion-score, le moteur de règles de la famille Ion dont ion-repo dépend (les mêmes commandes que `ion score grid`, `ion score grade` et `ion score fix`) : les pratiques qu'ion-repo tient pour les meilleures aujourd'hui, un petit fichier TOML par règle, avec son pourquoi, ses sources vérifiées et datées, son niveau (adopt, trial, assess, hold), sa détection et sa correction. `--theme`, `--scope`, `--level` filtrent ; un identifiant montre la règle en entier, et comment y déroger. |
 | `ion repo score [CHEMIN]` | N'importe quel repo, créé par ion-repo ou non, mesuré face aux règles notées de la grille en une seconde environ, sans jeton : une note sur 100 et une par pilier (chaque règle qui s'applique pèse autant ; celles hors des stacks du repo, ou sans rien à regarder, sont laissées de côté), les trois écarts à combler d'abord, puis chaque écart avec sa raison, son emplacement, sa source et ce qui le comble, et la note à nouveau à la fin, pour qu'une longue liste ne la fasse pas défiler hors de vue. Les règles qui font l'objet d'une dérogation (`waivers.toml`) sont montrées à part. Ce que les fichiers ne disent pas, les réglages GitHub (la branche par défaut ni poussée de force ni supprimée, et un historique linéaire quand le repo ne fusionne pas par commits de fusion ; secret scanning et push protection ; alertes et mises à jour de sécurité Dependabot ; signalement privé des vulnérabilités sur un repo public), est lu par `gh` quand il est connecté avec les droits d'admin sur le repo, chaque écart avec le lien direct vers sa page de réglages ; ion-repo ne lit, ne garde ni n'affiche jamais le jeton. Sans cet accès, ces règles sont laissées de côté et la note dit que les réglages sont inconnus, jamais un échec. Une lecture est gardée un jour (`~/.cache/ion-score/forge/`) et sautée en CI : le détail d'un réglage reste sur le poste du propriétaire, le badge, un signalement à ion-repo et un journal de CI ne portent que la note et les identifiants des règles. Les fichiers sont lus tels qu'ils sont : une source qui n'est pas en UTF-8 est décodée (sa marque d'ordre des octets, puis cp1252 ou latin-1) et listée plutôt que lue vide, un fichier binaire (un octet nul dans ses 8 premiers Ko) et une source minifiée (une ligne de plus de 1 000 caractères) sont laissés hors des règles de code. Coder sans agent n'est pas une faute : la règle des fichiers d'agent (`AI-CONTEXT`) est hors de la note, montrée en conseil au seul repo travaillé avec un agent (un dossier `.claude/`, `.cursor/`, `.codex/` ou `.gemini/`), et une carte du repo compte où qu'elle soit écrite (`README.md`, `CONTRIBUTING.md`, `ARCHITECTURE.md` comme `CLAUDE.md` ou `AGENTS.md`). Les stacks que la grille ne couvre pas encore (Java, .NET, PHP, Go…), reconnues à un manifeste ou à leurs seules sources, sont nommées ; quand elle n'en trouve aucune qu'elle couvre, la note dit qu'elle ne repose que sur les règles universelles. De même pour les paquets connus qu'aucune règle ne couvre encore (Celery, SQLAlchemy, React…) et les règles levées encore et encore par dérogation. Dans un terminal, ion-repo propose ensuite de le signaler à ion-repo, en montrant les lignes exactes qui partiraient et rien d'autre (jamais de code, de chemin ni de nom de paquet privé) : une issue par manque sur GitHub, un 👍 quand elle est déjà ouverte, un lien prérempli sans `gh` ; « jamais » vaut pour le repo, et une ligne signalée une fois n'est plus proposée. `--all` liste chaque règle et chaque emplacement, `--json` le rapport (schéma 1), `--badge` un badge pour le README, `--online` rafraîchit les dates de fin de vie depuis endoflife.date et relit les réglages GitHub. Rien n'est écrit dans le repo. `--roadmap` : ce qu'aucun convertisseur ne comble, pour Claude Code, les écarts sûrs d'abord puis les plus petits, chacun avec sa raison, ses emplacements (fichier et ligne) et sa preuve ; les emplacements d'un détecteur approximatif sont marqués « à confirmer », et un faux positif s'écarte pour de bon par une dérogation sur son chemin (`ion repo waive ID --paths FICHIER --permanent`). `--roadmap --write` en fait des tickets de `docs/backlog/backlog.md`, une fois chacun. `--rule ID` : cette règle seule, en échec tant que son écart reste ouvert (la preuve qu'attend `/repo:modernize`). `--against RÉF` : ce qui a changé depuis un commit, la note et les règles fermées et ouvertes, en Markdown (ce que `score.yml` commente sur une pull request). |
-| `ion repo bot [CHEMIN]` | Le passage de kiln-bot, ce qu'appelle le workflow réutilisable `bot.yml` : sur la branche `kiln/bot`, repartie du dernier commit (refusé si une personne y a commité), `ion repo update` dans un repo ion-repo (`--no-update` pour s'en passer) puis `ion repo fix` (`--no-workflows` laisse de côté les commits qui écrivent `.github/workflows/`, que `GITHUB_TOKEN` ne peut pousser) ; `--body FICHIER` écrit la description de la pull request (la note avant et après, le pourquoi et les points de chaque commit) ; rien quand rien n'a changé. Votre arbre n'est jamais touché. |
+| `ion repo bot [CHEMIN]` | Le passage d'ion-repo-bot, ce qu'appelle le workflow réutilisable `bot.yml` : sur la branche `ion-repo/bot`, repartie du dernier commit (refusé si une personne y a commité), `ion repo update` dans un repo ion-repo (`--no-update` pour s'en passer) puis `ion repo fix` (`--no-workflows` laisse de côté les commits qui écrivent `.github/workflows/`, que `GITHUB_TOKEN` ne peut pousser) ; `--body FICHIER` écrit la description de la pull request (la note avant et après, le pourquoi et les points de chaque commit) ; rien quand rien n'a changé. Votre arbre n'est jamais touché. |
 | `ion repo pause NOM` | Garde la place de la session Claude Code où elle tourne (`--next` pour la prochaine étape), dans `~/.local/state/ion-repo/sessions/` : le démarrage suivant, dans n'importe quel repo, la liste au-dessus du premier message avec son âge et `claude --resume <id>` ; elle quitte la liste une fois reprise ou sa branche supprimée. Lancée par le skill `/repo:pause`. Sans `NOM`, propose des noms tirés du travail en cours (la branche, les tickets du backlog en cours, le dernier commit), chacun avec sa commande prête. |
 | `ion repo token SERVICE [--to COMMANDE] [--generate [LONGUEUR]]` | Demande un secret en saisie cachée depuis le terminal de la personne (refuse hors terminal, si le collage est vide ou ressemble à une commande shell ; coupe les espaces autour et le dit), affiche un masque et sa longueur une fois collé, exclut `.<service>/` dans `.git/info/exclude`, et l'enregistre dans `.<service>/token` (mode `0600`) à la racine de l'arbre principal. `--to COMMANDE` envoie le secret sur l'entrée standard d'un autre outil (`wrangler secret put NOM`, `gh secret set NOM`) sans rien écrire sur disque. `--generate [LONGUEUR]` (32 caractères par défaut) engendre un secret aléatoire sur la machine, l'enregistre dans `.<service>/token` et le pousse éventuellement avec `--to` sans jamais l'afficher. |
 | `ion repo worktree BRANCHE` | Crée une branche de travail dans un worktree prêt à servir (`.claude/worktrees/<nom>`, `/` remplacé par `-`), sans changer la branche de l'arbre principal : récupère la branche d'intégration, lance `git worktree add --no-track` (ou attache `BRANCHE` si elle existe déjà), vérifie que `.claude/worktrees/` est ignoré par git, lance `prepare-worktree.sh` (fichiers `.env*` et liens `.vercel/` ignorés copiés depuis l'arbre principal, dépendances JS installées, caches mypy et ruff préchauffés quand le verrou et la config sont identiques) puis un éventuel `.claude/worktree-setup.sh`, et imprime le chemin du worktree. Lancée par `/repo:worktree`. |
@@ -223,7 +223,7 @@ Options de `new` : `--size`, `--type`, `--backend`, `--frontend`, `--podman`,
 `--all-questions`.
 
 <p align="center">
-  <img src="assets/kiln-grid.svg" alt="ion repo grid : les règles qu'ion-repo défend, par thème, chacune avec son niveau" width="680">
+  <img src="assets/ion-repo-grid.svg" alt="ion repo grid : les règles qu'ion-repo défend, par thème, chacune avec son niveau" width="680">
 </p>
 <p align="center"><i><code>ion repo grid</code> : les règles qu'ion-repo défend aujourd'hui ; <code>ion repo grid &lt;ID&gt;</code> en montre une en entier, comme dans le README.</i></p>
 
@@ -423,7 +423,7 @@ Le travail s'intègre dans `develop` ; `main` ne reçoit que des versions.
   jetable, `ION_REPO_TEMPLATE=<dossier d'ion-repo>`.
 
 <p align="center">
-  <img src="assets/kiln-update.svg" alt="ion repo update : un cadre qui liste les nouveautés de chaque version traversée, lues dans le journal d'ion-repo" width="680">
+  <img src="assets/ion-repo-update.svg" alt="ion repo update : un cadre qui liste les nouveautés de chaque version traversée, lues dans le journal d'ion-repo" width="680">
 </p>
 <p align="center"><i>Ce que montre <code>ion repo update</code> en traversant une version, lu dans le journal d'ion-repo.</i></p>
 
@@ -577,7 +577,7 @@ Python, podman pour les conteneurs (bases de test comprises), podman-compose ins
 | `sbom.yml` | Nomenclatures CycloneDX du back et du front. |
 | `mutation.yml` | Tests par mutation (mutmut), jamais bloquants. |
 | `vercel.yml` | Déploiement du front sur Vercel. |
-| `bot.yml` | kiln-bot : `ion repo update` et `ion repo fix` en une pull request tenue à jour (ci-dessous). |
+| `bot.yml` | ion-repo-bot : `ion repo update` et `ion repo fix` en une pull request tenue à jour (ci-dessous). |
 | `score.yml` | Sur chaque pull request, ce qu'elle change à la note de `ion repo score`, en commentaire. |
 
 `charte.yml`, `securite.yml` et `contrat-api.yml`, leurs noms d'avant 0.4.0, renvoient aux
@@ -586,14 +586,14 @@ nouveaux.
 Actions : `actions/charter` (installe ion-repo et `charter` ; `actions/charte` y renvoie), `actions/services` (PostgreSQL et Redis
 par podman, `DATABASE_URL` et `REDIS_URL` posées).
 
-### kiln-bot
+### ion-repo-bot
 
 Les correctifs de la grille en une pull request, à intervalle régulier (« Dependabot pour vos
 méthodes »). À coller dans n'importe quel dépôt :
 
 ```yaml
-# .github/workflows/kiln-bot.yml
-name: kiln-bot
+# .github/workflows/ion-repo-bot.yml
+name: ion-repo-bot
 on:
   schedule:
     - cron: "0 6 * * 1"
@@ -607,16 +607,17 @@ jobs:
       pull-requests: write
     uses: antoine-tena/ion-repo/.github/workflows/bot.yml@v0.4.17
     secrets:
-      token: ${{ secrets.KILN_BOT_TOKEN }}  # optional, see below
+      token: ${{ secrets.ION_REPO_BOT_TOKEN || secrets.KILN_BOT_TOKEN }}  # optional, see below
 ```
 
-Chaque passage repart du dernier commit de la branche par défaut sur la branche `kiln/bot` :
+Chaque passage repart du dernier commit de la branche par défaut sur la branche `ion-repo/bot` :
 `ion repo update` dans un repo ion-repo, puis `ion repo fix`, chaque commit prouvé, et une seule pull request
 tenue à jour avec la note avant et après et le pourquoi de chaque commit ; fermée quand il n'y a
 plus rien à proposer. Le piège : une pull request ouverte avec `GITHUB_TOKEN` ne lance pas la CI
 du dépôt. Créez un [jeton à portée fine](https://github.com/settings/personal-access-tokens/new)
 limité à ce dépôt, *Contents*, *Pull requests* et *Workflows* en lecture et écriture, et
-enregistrez-le dans le secret `KILN_BOT_TOKEN` (ou le jeton d'une GitHub App). Sans lui, kiln-bot
+enregistrez-le dans le secret `ION_REPO_BOT_TOKEN` (ou le jeton d'une GitHub App ; `KILN_BOT_TOKEN`
+reste lu). Sans lui, ion-repo-bot
 tourne quand même, mais `GITHUB_TOKEN` ne peut jamais pousser `.github/workflows/` : les commits
 qui y écrivent sont laissés de côté et nommés dans la pull request, et le dépôt doit l'autoriser
 dans *Settings*, *Actions*, *General* : « Allow GitHub Actions to create and approve pull
@@ -638,7 +639,8 @@ la rejoue sur le poste, depuis le même `ci.yml` :
 - le back (pytest) tourne à côté du reste ; un journal par job dans `~/.cache/ion-repo/ci/logs/`,
   et la durée de chaque job gardée par dépôt dans `~/.cache/ion-repo/ci/durations/` ;
 - le verdict part en note git (`refs/notes/ci`) poussée sur origin. Sa première ligne,
-  `kiln ci: success`, est ce que `scripts/ops/lib/green-ci.sh` accepte avant un déploiement ; la
+  `ion-repo ci: success`, est ce que `scripts/ops/lib/green-ci.sh` accepte avant un déploiement
+  (écrite `kiln ci: …`, l'ancien nom, tant que le script du dépôt ne lit que celui-là) ; la
   note liste aussi les jobs **non rejoués** (services propres au job, `sbom`…). Un workflow
   d'ion-repo non rejoué donne un verdict `failure`, sauf `sbom`, qui ne peut pas échouer.
 
