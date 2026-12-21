@@ -69,11 +69,13 @@ def kiln_command(*arguments: str) -> Callable[[], object]:
 
 
 def grid_screen() -> str:
-    return prompt("ion repo grid") + captured(kiln_command("grid"))
+    return prompt("ion repo standard") + captured(kiln_command("standard"))
 
 
 def rule_screen() -> str:
-    return prompt("ion repo grid pinned-actions") + captured(kiln_command("grid", "pinned-actions"))
+    return prompt("ion repo standard pinned-actions") + captured(
+        kiln_command("standard", "pinned-actions")
+    )
 
 
 def update_screen() -> str:
@@ -378,10 +380,10 @@ def images() -> dict[Path, str]:
         ASSETS / "kiln-logo.svg": logo_svg(),
         ASSETS / "kiln-home.svg": svg(home_screen(), "ion-repo welcome screen: the commands"),
         ASSETS / "kiln-grid.svg": svg(
-            grid_screen(), "ion repo grid: the rules ion-repo stands behind"
+            grid_screen(), "ion repo standard: the rules ion-repo stands behind"
         ),
         ASSETS / "kiln-rule.svg": svg(
-            rule_screen(), "ion repo grid: one rule, its why and sources"
+            rule_screen(), "ion repo standard: one rule, its why and sources"
         ),
         ASSETS / "kiln-update.svg": svg(update_screen(), "ion repo update: what is new"),
         ASSETS / "social-preview.svg": social_preview_svg(),

@@ -49,7 +49,7 @@ aucune IA et ne demande aucune clé d'API.
   0,15 s environ : outils bannis, noms, tailles de fichiers, données personnelles dans les logs.
   Des compteurs qui ne peuvent que baisser (cliquets) et des seuils de couverture tiennent à
   chaque commit et en CI. Une dérogation demande une raison et une date de fin.
-- `ion repo grid` liste les pratiques qu'ion-repo défend, chacune avec sa raison, ses sources
+- `ion repo standard` liste les pratiques qu'ion-repo défend, chacune avec sa raison, ses sources
   (vérifiées et datées) et sa façon d'être détectée. `ion repo score` y mesure n'importe quel repo
   en une seconde environ, sans jeton : une note sur 100, une par pilier, et les écarts à
   combler d'abord. `ion repo fix` comble sur une branche ceux qu'un script peut combler, un
@@ -134,7 +134,7 @@ $ claude                      # Claude Code le résorbe, avec les règles, skill
 
 Next.js, Vite + React, Dash et Java 25 + Maven sont là aussi, et les tests d'ion-repo génèrent et vérifient chaque
 combinaison. Django et Nuxt sont complets ; les autres stacks sont figées mais entretenues : les
-nouvelles règles de la grille vont d'abord à Django et Nuxt.
+nouvelles règles du standard vont d'abord à Django et Nuxt.
 
 Chaque repo reçoit aussi uv, pnpm et podman (jamais pip, npm ni docker), une CI qui appelle les
 workflows réutilisables d'ion-repo, des branches `main` et `develop` protégées, un `docs/backlog/`
@@ -160,12 +160,12 @@ workflows d'ion-repo à la version exacte qu'ils suivent : rien ne leur arrive e
 et `ion repo update` montre les nouveautés de chaque version qu'il traverse. Un repo repris par
 `ion repo adopt` se met à jour de la même façon.
 
-## La grille
+## Le standard Ion
 
 <p align="center">
-  <img src="docs/assets/kiln-rule.svg" alt="ion repo grid pinned-actions : pourquoi la règle tient, son thème, sa portée et son niveau, sa détection et sa correction, sa source vérifiée à une date, et comment y déroger" width="820">
+  <img src="docs/assets/kiln-rule.svg" alt="ion repo standard pinned-actions : pourquoi la règle tient, son thème, sa portée et son niveau, sa détection et sa correction, sa source vérifiée à une date, et comment y déroger" width="820">
 </p>
-<p align="center"><i><code>ion repo grid &lt;ID&gt;</code> : une règle en entier, avec sa raison, une source vérifiée à une date, et la façon pour un repo d'y déroger.</i></p>
+<p align="center"><i><code>ion repo standard &lt;ID&gt;</code> : une règle en entier, avec sa raison, une source vérifiée à une date, et la façon pour un repo d'y déroger.</i></p>
 
 Un petit fichier TOML par règle, sur deux axes : son thème (chaîne d'approvisionnement,
 conteneurs, tests…) et sa portée (universelle, un langage, un framework, un outil). Chacune dit
@@ -174,7 +174,7 @@ sécurité, études mesurées, données d'adoption, blogs) et porte un niveau du
 Thoughtworks : adopter, essayer, évaluer, abandonner. Seules les règles adoptées comptent :
 43 (chaîne d'approvisionnement, CI, conteneurs, tests, normes de code, sécurité de Django et de
 Vue), chacune passée sur deux vrais repos pour traquer les faux positifs ; 96 brouillons
-attendent derrière `ion repo grid --level assess`.
+attendent derrière `ion repo standard --level assess`.
 Chaque règle notée a un repo qui la respecte et un qui l'enfreint.
 
 ## Comparé à Copier et cookiecutter
@@ -213,7 +213,7 @@ mainteneur l'écrit avec Claude Code, sous les règles mêmes qu'il donne à vos
 ses versions comme Claude Code : en `0.x`, chaque version monte le correctif, les changements
 cassants viennent en tête du [journal](CHANGELOG.md) et `ion repo update` les convertit ; la mineure
 marque une étape. Le semver strict commence à la 1.0. La suite est pour les repos que vous avez
-déjà : n'importe quel repo Django ou Nuxt noté face à la grille en quelques secondes, puis mis à
+déjà : n'importe quel repo Django ou Nuxt noté face au standard Ion en quelques secondes, puis mis à
 niveau par script partout où un script le peut (v0.5.0). Ensuite Claude Code qui comble seul ce
 qu'un script laisse, les organisations entières, chaque stack, CI et machine courantes, et la
 promesse de stabilité de la 1.0, version par version : [**ROADMAP.fr.md**](ROADMAP.fr.md).
