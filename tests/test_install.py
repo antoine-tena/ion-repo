@@ -103,7 +103,7 @@ def test_prek_is_installed_by_uv_when_missing(
     machine: list[list[str]], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr("ion_repo.install.shutil.which", lambda name: None)
-    install._ensure_hook_runner()
+    install.ensure_hook_runner()
     assert machine == [["uv", "tool", "install", "prek"]]
 
 
@@ -117,7 +117,7 @@ def test_pre_commit_is_installed_when_prek_cannot_be(monkeypatch: pytest.MonkeyP
 
     monkeypatch.setattr(install, "run", run)
     monkeypatch.setattr("ion_repo.install.shutil.which", lambda name: None)
-    install._ensure_hook_runner()
+    install.ensure_hook_runner()
     assert commands[-1] == ["uv", "tool", "install", "pre-commit", "--with", "pre-commit-uv"]
 
 

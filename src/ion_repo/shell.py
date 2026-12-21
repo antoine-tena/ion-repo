@@ -21,7 +21,9 @@ from ion_score.shell import (
     run,
     run_status,
     shows_spinner,
-    spinner_line,
+)
+from ion_score.shell import (
+    spinner_line as _ion_spinner_line,
 )
 
 # Running a command and its error live in ion-score, re-exported here for ion-repo's modules.
@@ -53,6 +55,18 @@ KilnError = IonError
 
 def step(title: str) -> None:
     ui.step(title)
+
+
+@contextmanager
+def spinner_line(label: str) -> Iterator[None]:
+    """Work done in ion-repo itself shown like a command: the spinner in a styled terminal,
+    or a plain line otherwise."""
+    if shows_spinner():
+        with _ion_spinner_line(label):
+            yield
+        return
+    ui.note(label)
+    yield
 
 
 @contextmanager
