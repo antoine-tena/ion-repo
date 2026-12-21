@@ -159,7 +159,7 @@ function resolveBase(config, server) {
   const base = config.url ?? 'http://localhost:3000'
   if (!server || !isLocalUrl(base)) return base
   if (!isAlive(server.pid)) {
-    throw new Error(`dev server (${server.label}, pid ${server.pid}) stopped — run 'ion repo dev' or check 'ion repo dev logs ${server.label}'`)
+    throw new Error(`dev server (${server.label}, pid ${server.pid}) stopped — run 'ion repo dev' check 'ion repo dev logs ${server.label}', or 'ion repo dev stop' to forget it`)
   }
   const url = new URL(base)
   url.port = String(server.port)

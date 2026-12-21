@@ -513,6 +513,12 @@ def test_a_red_local_ci_is_read_from_its_git_note(tmp_path: Path, setting: str) 
 
     assert hook.red_ci(repo) == ""  # never replayed: nothing to say
     note = ["notes", "--ref=refs/notes/ci", "add", "-f", "-m"]
+    subprocess.run(
+        [*git, *note, "ion-repo ci: failure\nbackend: tests", "origin/develop"], check=True
+    )
+    assert hook.red_ci(repo).startswith("The CI of `develop` is red: `ion repo ci` failed")
+    subprocess.run([*git, *note, "ion-repo ci: success", "origin/develop"], check=True)
+    assert hook.red_ci(repo) == ""
     subprocess.run([*git, *note, "kiln ci: failure\nbackend: tests", "origin/develop"], check=True)
     assert hook.red_ci(repo).startswith("The CI of `develop` is red: `ion repo ci` failed")
     subprocess.run([*git, *note, "kiln ci: success", "origin/develop"], check=True)
