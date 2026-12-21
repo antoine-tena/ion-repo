@@ -23,7 +23,13 @@ import tempfile
 from pathlib import Path
 
 import agent_io
+import paused
 import score_cache
+
+TICKET_HEADING = re.compile(r"^#{1,3}\s+(\S+#T-\d+|T-\d+)\s+·\s+(.+)$")
+STATUS_IN_PROGRESS = re.compile(
+    r"^-\s+\*\*Status\*\*:\s*in progress(?:\s+[—-]+\s+branch\s+([^,\s]+))?", re.IGNORECASE
+)
 
 ESLINT_SUFFIXES = (".ts", ".vue", ".js", ".mjs")
 CHARTER_SUFFIXES = (".py", ".ts", ".vue", ".js", ".mjs", ".css")
@@ -176,6 +182,48 @@ def checked(file_path: str) -> str:
     return f"Check failed after editing {file_path}:\n\n" + "\n\n".join(reports)
 
 
+def _git_branch(cwd: Path) -> str:
+    done = subprocess.run(
+        ["git", "-C", str(cwd), "branch", "--show-current"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return done.stdout.strip() if done.returncode == 0 else ""
+
+
+def _name_from_backlog(call: agent_io.Call, file_path: str) -> None:
+    """When `/repo:backlog start` marks a ticket in progress on a work branch, name the session."""
+    if not call.session_id:
+        return
+    path = Path(file_path)
+    if not path.is_file() or path.suffix != ".md":
+        return
+    is_ticket = path.parent.name == "tickets" and path.parent.parent.name == "backlog"
+    is_legacy = path.name == "backlog.md" and path.parent.name == "backlog"
+    if not is_ticket and not is_legacy:
+        return
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return
+    git_branch = _git_branch(path.parent)
+    ticket_id, title = "", ""
+    for line in lines:
+        if heading := TICKET_HEADING.match(line.strip()):
+            ticket_id, title = heading.group(1), heading.group(2).strip()
+            continue
+        if ticket_id and (status := STATUS_IN_PROGRESS.match(line.strip())):
+            branch = status.group(1) or git_branch
+            # Another session's ticket, edited from here: not what this session works on.
+            if git_branch and branch != git_branch:
+                continue
+            if branch and branch not in paused.SHARED_BRANCHES:
+                name = f"{ticket_id}: {title.removesuffix('...')}"
+                paused.auto_name(call.session_id, name, path.parent, branch, call.transcript_path)
+                return
+
+
 def refresh_score(paths: list[str]) -> None:
     """Keep the cached ion-repo score fresh after edits in a git repo."""
     seen: set[Path] = set()
@@ -188,6 +236,8 @@ def refresh_score(paths: list[str]) -> None:
 
 
 call = agent_io.read()
+for path in call.paths:
+    _name_from_backlog(call, path)
 found = [text for path in call.paths if (text := checked(path))]
 refresh_score(call.paths)
 if found:
