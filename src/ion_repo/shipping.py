@@ -312,9 +312,7 @@ def _tag_candidate(root: Path, version: str, tags: list[Tag]) -> None:
     ui.step(f"Tag {name}")
     run(["git", "tag", "-a", name, "-m", f"Release candidate {name}"], tree)
     run(["git", "push", "-q", "origin", f"release/v{version}", name], tree)
-    ui.success(
-        f"{name} pushed: the internal channel follows it (ion repo update --all, with consent)"
-    )
+    ui.success(f"{name} pushed: the beta channel follows it (ion repo update --all, with consent)")
 
 
 # A release whose READMEs truly have nothing new says why in its entry, with this marker.

@@ -255,9 +255,9 @@ def released_kiln(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
     )
     config_dir = root / "config" / "kiln"
     config_dir.mkdir(parents=True)
-    # The internal channel: the release under test is a candidate.
+    # The beta channel: the release under test is a candidate.
     (config_dir / "config.toml").write_text(
-        'system = "linux"\nstatusline = "custom"\nchannel = "internal"\n'
+        'system = "linux"\nstatusline = "custom"\nchannel = "beta"\n'
     )
     env = {
         key: value for key, value in os.environ.items() if key != "ION_REPO_TEMPLATE"

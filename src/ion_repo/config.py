@@ -24,10 +24,11 @@ LEGACY_CONFIG_RELATIVE_PATH = Path("kiln") / "config.toml"  # before ion-repo 0.
 DEFAULT_CODE_DIR = Path.home() / "code"
 
 SYSTEMS = ("linux", "wsl", "macos")
-# Release channel: `public` (promoted releases), `internal` (candidates included) or `beta`
+# Release channel: `public` (promoted releases), `beta` (candidates included) or `edge`
 # (the tool runs ion-repo's `develop`, read live from the checkout of the code directory).
-PUBLIC_CHANNEL, INTERNAL_CHANNEL, BETA_CHANNEL = "public", "internal", "beta"
-CHANNELS = (PUBLIC_CHANNEL, INTERNAL_CHANNEL, BETA_CHANNEL)
+PUBLIC_CHANNEL, BETA_CHANNEL, EDGE_CHANNEL = "public", "beta", "edge"
+CHANNELS = (PUBLIC_CHANNEL, BETA_CHANNEL, EDGE_CHANNEL)
+CHANNEL_MIGRATED_MARKER = "channel-migrated"
 # Claude Code's status line: an ion-repo style, none, or the user's own (`custom`).
 STATUSLINE_STYLES = ("plain", "band", "classic", "classic-band")
 NO_STATUSLINE, CUSTOM_STATUSLINE = "none", "custom"
@@ -187,6 +188,38 @@ def save_config(config: UserConfig) -> None:
     path = config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines) + "\n")
+    _mark_channel_migrated()
+
+
+def _channel_migrated_marker() -> Path:
+    return state_dir() / CHANNEL_MIGRATED_MARKER
+
+
+def _mark_channel_migrated() -> None:
+    marker = _channel_migrated_marker()
+    if not marker.exists():
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.touch()
+
+
+def migrate_channel_setting() -> str | None:
+    """Convert pre-0.5.9 channel names (`internal` → `beta`, `beta` → `edge`) once."""
+    move_legacy_config()
+    path = config_path()
+    if not path.exists():
+        _mark_channel_migrated()
+        return None
+    values = tomllib.loads(path.read_text())
+    raw_channel = values.get("channel") or values.get("canal")
+    migrated = _channel_migrated_marker().exists()
+    if raw_channel in ("internal", "interne"):
+        save_config(load_config())
+        return f"channel: {raw_channel} → {BETA_CHANNEL} (release candidates)"
+    if not migrated and raw_channel == BETA_CHANNEL:
+        save_config(replace(load_config(), channel=EDGE_CHANNEL))
+        return f"channel: {BETA_CHANNEL} → {EDGE_CHANNEL} (ion-repo's develop)"
+    _mark_channel_migrated()
+    return None
 
 
 def detect_system() -> str:

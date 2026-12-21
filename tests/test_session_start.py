@@ -534,24 +534,24 @@ def test_every_start_recalls_that_errors_may_come_from_kiln(
     assert said == hook.ERROR_ORIGIN
 
 
-def beta_machine(
+def edge_machine(
     hook: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, place: str = "kiln"
 ) -> Path:
-    """A machine on the beta channel, with ion-repo's checkout in its code directory, at `place`."""
+    """A machine on the edge channel, with ion-repo's checkout in its code directory, at `place`."""
     checkout = tmp_path / "code" / place
     (checkout / "src/ion_repo").mkdir(parents=True)
     (checkout / "src/ion_repo/versions.py").write_text("")
     config = tmp_path / "config.toml"
-    config.write_text(f'channel = "beta"\ncode_dir = "{tmp_path / "code"}"\n')
+    config.write_text(f'channel = "edge"\ncode_dir = "{tmp_path / "code"}"\n')
     monkeypatch.setattr(hook, "CONFIG_PATH", config)
     return checkout
 
 
-def test_on_the_beta_channel_the_editable_checkout_is_never_outdated(
+def test_on_the_edge_channel_the_editable_checkout_is_never_outdated(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     hook = load_hook()
-    checkout = beta_machine(hook, tmp_path, monkeypatch)
+    checkout = edge_machine(hook, tmp_path, monkeypatch)
     fake_tool(
         tmp_path / "tools",
         "kiln-cli",
@@ -565,11 +565,11 @@ def test_on_the_beta_channel_the_editable_checkout_is_never_outdated(
     assert hook.tool_status() == "up to date"
 
 
-def test_on_the_beta_channel_the_checkout_may_sit_in_a_folder_of_the_code_directory(
+def test_on_the_edge_channel_the_checkout_may_sit_in_a_folder_of_the_code_directory(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     hook = load_hook()
-    checkout = beta_machine(hook, tmp_path, monkeypatch, place="tools/ion-repo")
+    checkout = edge_machine(hook, tmp_path, monkeypatch, place="tools/ion-repo")
     fake_tool(
         tmp_path / "uv-tools",
         "kiln-cli",
@@ -586,23 +586,23 @@ def test_on_the_beta_channel_the_checkout_may_sit_in_a_folder_of_the_code_direct
     assert hook.tool_status() == "up to date"
 
 
-def test_on_the_beta_channel_a_release_is_replaced_by_the_checkout(
+def test_on_the_edge_channel_a_release_is_replaced_by_the_checkout(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     hook = load_hook()
-    checkout = beta_machine(hook, tmp_path, monkeypatch)
+    checkout = edge_machine(hook, tmp_path, monkeypatch)
     monkeypatch.setattr(hook, "installed_kiln", lambda: ("pypi", "v0.4.4"))
     monkeypatch.setattr(hook, "has_legacy_tool", lambda: False)
 
     assert hook.tool_status().startswith(f"uv tool install --force --editable {checkout} && ")
 
 
-def test_on_the_beta_channel_without_checkout_the_tool_follows_github_develop(
+def test_on_the_edge_channel_without_checkout_the_tool_follows_github_develop(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     hook = load_hook()
     config = tmp_path / "config.toml"
-    config.write_text(f'canal = "beta"\ndossier_code = "{tmp_path}"\n')
+    config.write_text(f'canal = "edge"\ndossier_code = "{tmp_path}"\n')
     monkeypatch.setattr(hook, "CONFIG_PATH", config)
     monkeypatch.setattr(hook, "has_legacy_tool", lambda: False)
     monkeypatch.setattr(hook, "installed_pypi_name", lambda: "ion-repo")
@@ -613,11 +613,23 @@ def test_on_the_beta_channel_without_checkout_the_tool_follows_github_develop(
 
     monkeypatch.setattr(hook, "run", run)
 
-    assert not hook.is_beta_tool_outdated(("git", "c2"))
-    assert hook.is_beta_tool_outdated(("git", "c1"))
+    assert not hook.is_edge_tool_outdated(("git", "c2"))
+    assert hook.is_edge_tool_outdated(("git", "c1"))
     assert "git+https://github.com/antoine-tena/ion-repo@develop" in hook.tool_update_command(
         ("git", "c1"), ""
     )
+
+
+def test_on_the_beta_channel_candidates_are_followed_without_running_develop(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hook = load_hook()
+    config = tmp_path / "config.toml"
+    config.write_text('channel = "beta"\n')
+    monkeypatch.setattr(hook, "CONFIG_PATH", config)
+
+    assert hook.follows_candidates()
+    assert not hook.is_edge()
 
 
 def test_tool_update_moves_an_installed_plugin_to_the_marketplace_version(
@@ -686,11 +698,11 @@ def test_pause_needs_a_claude_code_session(tmp_path: Path, monkeypatch: pytest.M
         pause.pause(tmp_path, "x", "")
 
 
-def test_on_the_beta_channel_the_checkout_may_sit_in_a_tool_folder_of_a_family(
+def test_on_the_edge_channel_the_checkout_may_sit_in_a_tool_folder_of_a_family(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     hook = load_hook()
-    checkout = beta_machine(hook, tmp_path, monkeypatch, place="family/ion-repo/ion-repo")
+    checkout = edge_machine(hook, tmp_path, monkeypatch, place="family/ion-repo/ion-repo")
 
     assert hook.kiln_checkout() == checkout
 
@@ -815,11 +827,11 @@ def test_outside_a_repo_nothing_is_told(monkeypatch: pytest.MonkeyPatch, tmp_pat
     assert others.context(str(outside), "mine") == ""
 
 
-def test_on_the_beta_channel_a_tag_outside_develop_never_makes_the_repo_late(
+def test_on_the_edge_channel_a_tag_outside_develop_never_makes_the_repo_late(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     hook = load_hook()
-    checkout = beta_machine(hook, tmp_path, monkeypatch)
+    checkout = edge_machine(hook, tmp_path, monkeypatch)
     git = ["git", "-C", str(checkout), "-c", "user.name=t", "-c", "user.email=t@t"]
     subprocess.run([*git, "init", "-q", "-b", "develop"], check=True)
     subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "a"], check=True)

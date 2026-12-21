@@ -60,10 +60,10 @@ FINAL = 10**9
 CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
 CONFIG_PATH = CONFIG_DIR / "ion-repo" / "config.toml"
 LEGACY_CONFIG_PATH = CONFIG_DIR / "kiln" / "config.toml"  # before ion-repo 0.4.14
-# Release channel that follows candidates (`interne` before kiln 0.4).
-INTERNAL_CHANNELS = ("internal", "interne")
+# Release channel that follows candidates (`internal` / `interne` before 0.5.9).
+BETA_CHANNELS = ("beta", "internal", "interne")
 # The tool runs ion-repo's `develop`: the checkout of the code directory, installed editable.
-BETA_CHANNEL = "beta"
+EDGE_CHANNEL = "edge"
 DEFAULT_CODE_DIR = Path.home() / "code"
 TIMEOUT_SECONDS = 3
 CHANGELOG_URL = "https://raw.githubusercontent.com/antoine-tena/ion-repo/{tag}/CHANGELOG.md"
@@ -120,16 +120,16 @@ def channel() -> str:
 
 
 def follows_candidates() -> bool:
-    """Is the machine on the internal or the beta channel (`channel` in ion-repo's config)?"""
-    return channel() in (*INTERNAL_CHANNELS, BETA_CHANNEL)
+    """Is the machine on the beta or the edge channel (`channel` in ion-repo's config)?"""
+    return channel() in (*BETA_CHANNELS, EDGE_CHANNEL)
 
 
-def is_beta() -> bool:
-    return channel() == BETA_CHANNEL
+def is_edge() -> bool:
+    return channel() == EDGE_CHANNEL
 
 
 def kiln_checkout() -> Path | None:
-    """ion-repo's checkout in the code directory (`code_dir`), the source of the beta channel: at
+    """ion-repo's checkout in the code directory (`code_dir`), the source of the edge channel: at
     its root, in one of its folders or one level further (a family folder with one folder per
     tool), by its real path (a link left at the old place leads there); `kiln` before ion-repo."""
     values = machine_settings()
@@ -236,7 +236,7 @@ def has_legacy_tool() -> bool:
 
 
 def latest_release() -> tuple[str, str] | None:
-    """(tag, commit) of the latest release, candidates included on the internal channel; None
+    """(tag, commit) of the latest release, candidates included on the beta/edge channel; None
     without network or release."""
     candidates = follows_candidates()
     commits: dict[str, str] = {}
@@ -273,8 +273,8 @@ def is_tool_outdated(install: tuple[str, str] | None, tag: str, release_commit: 
     return where != tag
 
 
-def is_beta_tool_outdated(install: tuple[str, str] | None) -> bool:
-    """On the beta channel, the tool is ion-repo's checkout installed editable (never outdated: read
+def is_edge_tool_outdated(install: tuple[str, str] | None) -> bool:
+    """On the edge channel, the tool is ion-repo's checkout installed editable (never outdated: read
     live), otherwise GitHub's `develop` at its last commit."""
     checkout = kiln_checkout()
     if checkout is not None:
@@ -291,11 +291,11 @@ def is_repo_late(commit: str, tag: str) -> bool:
     current, latest = release_key(commit), release_key(tag)
     if latest is None or (current is not None and current >= latest):
         return False
-    return not is_beta() or is_in_beta_template(tag)
+    return not is_edge() or is_in_edge_template(tag)
 
 
-def is_in_beta_template(tag: str) -> bool:
-    """On the beta channel, `ion repo update` takes the template at the checkout's commit: a tag
+def is_in_edge_template(tag: str) -> bool:
+    """On the edge channel, `ion repo update` takes the template at the checkout's commit: a tag
     cut on a release branch that `develop` does not contain is out of its reach, and asking
     would come back at every session."""
     checkout = kiln_checkout()
@@ -314,7 +314,7 @@ def tool_update_command(install: tuple[str, str] | None, tag: str) -> str:
         "&& claude plugin update repo@ion-repo --scope user"
     )
     legacy = "uv tool uninstall kiln && " if has_legacy_tool() else ""
-    if is_beta():
+    if is_edge():
         checkout = kiln_checkout()
         source = f"--editable {checkout}" if checkout else f'"git+{ION_REPO_GIT_URL}@develop"'
         return f"{legacy}{replacing_tool(source)} && {plugins}"
@@ -810,7 +810,7 @@ def offer(
     tag = latest[0]
     repo_due = reminders.is_due(state, str(root)) and is_repo_late(commit, tag)
     install = installed_kiln()
-    tool_due = is_beta_tool_outdated(install) if is_beta() else is_tool_outdated(install, *latest)
+    tool_due = is_edge_tool_outdated(install) if is_edge() else is_tool_outdated(install, *latest)
     if not tool_due and not repo_due:
         return None
     notes = (changelog or fetch_changelog)(tag)
@@ -837,9 +837,9 @@ def instructions(
 
 def tool_status() -> str:
     """`up to date`, or the command that updates the installed tool (skill `/repo:update`)."""
-    if is_beta():
+    if is_edge():
         install = installed_kiln()
-        return tool_update_command(install, "") if is_beta_tool_outdated(install) else "up to date"
+        return tool_update_command(install, "") if is_edge_tool_outdated(install) else "up to date"
     latest = latest_release()
     if latest is None:
         return "up to date"
