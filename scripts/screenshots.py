@@ -4,7 +4,7 @@
 
 Each terminal image is the screen ion-repo prints, rendered in colour (true-colour escape codes
 turned into SVG), for a demo project and without a version number that would date it. The
-diagram is drawn in ion-repo's palette, in a light and a dark variant; the logo and the social
+diagram is drawn in the logo's colours, in a light and a dark variant; the logo and the social
 preview draw the banner's Ion logo pixel by pixel. `tests/test_docs.py` fails when a committed image
 no longer matches what this script draws: the README never shows an old screen. The animated
 demo is recorded apart (`docs/assets/kiln-new.tape`).
@@ -233,8 +233,8 @@ class Theme:
 
 
 THEMES = (
-    Theme("light", "#ffffff", "#faf8f5", "#e2ddd5", "#1c1b19", "#3d3b37", "#7a776f", "#c2551f"),
-    Theme("dark", "#0d1117", "#1c1b19", "#3a3833", "#f2efe8", "#d4d0c7", "#9a968c", "#f79628"),
+    Theme("light", "#ffffff", "#f7f8fc", "#dce0ec", "#12141f", "#3a4052", "#667085", "#676bf6"),
+    Theme("dark", "#0d1117", "#161a28", "#2e3650", "#f0f3fa", "#ced4e2", "#9299ad", "#79dfff"),
 )
 # Each stage of a release, in order: its name, what it is, and what holds before the next one,
 # in the words of someone who has never seen ion-repo.
