@@ -1,7 +1,7 @@
 # ion-repo#T-386 · Sessions named on their own: at the branch, then at the ticket
 - **Type**: improvement
 - **Priority**: 🟡 normal
-- **Status**: todo
+- **Status**: todo (done here on 2026-12-22, ion-learn's box left)
 - **Opened**: 2026-10-30
 - **Effort**: S · **Owner**: — · **Due**: —
 - **Origin**: the user, 2026-10-30: which Ion tool should rename Claude sessions? ion-repo, not
@@ -12,14 +12,21 @@ ion-repo#T-344 names a session only when someone runs `ion repo pause`, and left
 `/rename` and its automatic title. Most sessions end unnamed by us, though ion-repo already knows
 what each one works on: `suggested_names()` in `src/ion_repo/pause.py` draws a name from the branch,
 the ticket in progress and the last commit, with no call to the model (no token spent).
-- [ ] When `/repo:worktree` creates the branch, the session takes the branch made readable as its
+- [x] When `/repo:worktree` creates the branch, the session takes the branch made readable as its
   name; when `/repo:backlog start ion-repo#T-NN` runs, it becomes `ion-repo#T-NN: <title>`. A session left on the
   integration branch keeps Claude Code's own title.
-- [ ] A name the user gave (`/rename`, `ion repo pause "<name>"`) is never overwritten.
-- [ ] Where the name lives, decided first: `/rename` appends
+- [x] A name the user gave (`/rename`, `ion repo pause "<name>"`) is never overwritten.
+- [x] Where the name lives, decided first: `/rename` appends
   `{"type":"custom-title","customTitle":…,"sessionId":…}` to the session's transcript (seen
   on 2026-10-30, beside Claude Code's `ai-title` lines), an undocumented format written by the
   live process. Either a supported way for a hook or a command to set that title exists, or
   ion-repo keeps its own name in `~/.local/state/ion-repo/sessions/<id>.json` (as `ion repo pause` does) and
   shows it in its status line and the list at session start, Claude Code's title untouched.
-- [ ] ion-learn's `/learn:distill` offers the sessions by these names.
+- [ ] (ion-learn's repo) ion-learn's `/learn:distill` offers the sessions by these names.
+- [ ] Claude Code's own title too: since then its hooks documentation gives `sessionTitle`, output of
+  `SessionStart` and `UserPromptSubmit`, with the same effect as `/rename` (read on 2026-12-22). The
+  next prompt could set it from the kept name; a title equal to that name is ours, any other one the
+  person's, never overwritten.
+
+Decided: ion-repo keeps its own file. An agent that creates a worktree shares its parent's session id,
+so the parent takes the name of the last branch created.

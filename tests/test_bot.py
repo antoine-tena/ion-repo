@@ -1,6 +1,5 @@
-"""`ion repo bot` (ion-repo#T-59): kiln-bot's run on `kiln/bot`, one pull request's body, nothing
-when
-nothing changed, a person's commits never reset. The network is faked."""
+"""`ion repo bot` (ion-repo#T-59): ion-repo-bot's run on `ion-repo/bot`, one pull request's body,
+nothing when nothing changed, a person's commits never reset. The network is faked."""
 
 import subprocess
 from pathlib import Path
@@ -52,9 +51,9 @@ def test_the_week_s_fixes_become_one_pull_request_body(tmp_path: Path) -> None:
     text = (tmp_path / "body.md").read_text()
     assert text.startswith(f"## ion repo score: {proposal.before} → {proposal.after} (+")
     assert "- **fix(TS-EXPECT-ERROR): " in text and " · Score: " in text
-    # On kiln/bot, the user's tree and branch untouched.
+    # On ion-repo/bot, the user's tree and branch untouched.
     assert git(root, "branch", "--show-current").strip() == "main"
-    assert "fix(TS-EXPECT-ERROR)" in git(root, "log", "--format=%s", "main..kiln/bot")
+    assert "fix(TS-EXPECT-ERROR)" in git(root, "log", "--format=%s", "main..ion-repo/bot")
 
 
 def test_a_second_run_starts_the_branch_again_from_the_last_commit(tmp_path: Path) -> None:
@@ -62,7 +61,7 @@ def test_a_second_run_starts_the_branch_again_from_the_last_commit(tmp_path: Pat
     first = bot.run(root)
     again = bot.run(root)
     assert [subject for subject, _ in again.commits] == [subject for subject, _ in first.commits]
-    assert git(root, "rev-list", "--count", "main..kiln/bot").strip() == str(len(first.commits))
+    assert git(root, "rev-list", "--count", "main..ion-repo/bot").strip() == str(len(first.commits))
 
 
 def test_nothing_is_proposed_when_nothing_changed(tmp_path: Path) -> None:
@@ -70,19 +69,19 @@ def test_nothing_is_proposed_when_nothing_changed(tmp_path: Path) -> None:
     proposal = bot.run_bot(root, update=False, body_path=tmp_path / "body.md")
     assert not proposal.changed
     assert not (tmp_path / "body.md").exists()
-    assert git(root, "branch", "--list", "kiln/bot") == ""
+    assert git(root, "branch", "--list", "ion-repo/bot") == ""
 
 
 def test_a_person_s_commit_on_the_branch_is_never_reset(tmp_path: Path) -> None:
     root = make(tmp_path, {"README.md": "# a\n"})
-    git(root, "switch", "-q", "-c", "kiln/bot")
+    git(root, "switch", "-q", "-c", "ion-repo/bot")
     (root / "notes.md").write_text("mine\n")
     git(root, "add", "notes.md")
     git(root, "commit", "-q", "-m", "docs: my notes")
     git(root, "switch", "-q", "main")
-    with pytest.raises(KilnError, match="kiln-bot did not write"):
+    with pytest.raises(KilnError, match="ion-repo-bot did not write"):
         bot.run(root)
-    assert "docs: my notes" in git(root, "log", "--format=%s", "kiln/bot")
+    assert "docs: my notes" in git(root, "log", "--format=%s", "ion-repo/bot")
 
 
 def test_without_a_token_what_writes_workflows_is_left_out_and_named(tmp_path: Path) -> None:
@@ -98,7 +97,7 @@ def test_without_a_token_what_writes_workflows_is_left_out_and_named(tmp_path: P
     proposal = bot.run(root, workflows=False)
     subjects = [subject for subject, _ in proposal.commits]
     assert any(subject.startswith("fix(TS-EXPECT-ERROR)") for subject in subjects)
-    changed = git(root, "diff", "--name-only", "main..kiln/bot")
+    changed = git(root, "diff", "--name-only", "main..ion-repo/bot")
     assert ".github/workflows/" not in changed
     assert "fix(WORKFLOW-PERMISSIONS)" in proposal.notes[0]
-    assert "KILN_BOT_TOKEN" in bot.body(proposal)
+    assert "ION_REPO_BOT_TOKEN" in bot.body(proposal)

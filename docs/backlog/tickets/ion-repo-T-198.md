@@ -8,7 +8,7 @@
   Code standards, Architecture, Application security, Front, accessibility and i18n, Containers,
   CI/CD), made a ticket on 25 October 2026 at antoine's request
 
-Planned in v0.5.13, "The grid grows: the exact rules first, three new themes": ion-score#T-11 opens here, its
+Planned in v0.6.2, "The grid grows: the exact rules first, three new themes": ion-score#T-11 opens here, its
 other boxes being the theme releases below: the rules a detector decides exactly today, the first
 rule of `licensing`, `infrastructure` and `data-science`, and the template held to every new rule by
 its own test.
