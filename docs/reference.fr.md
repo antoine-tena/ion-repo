@@ -87,7 +87,7 @@ Les plugins Claude Code vivent dans [`plugins/`](../plugins/), catalogue `ion-re
   style se choisit par poste : `ion repo set statusline=plain|band|classic|classic-band`,
   `none` (retirée) ou `custom` (ion-repo ne touche plus à la `statusLine` de l'utilisateur, choix
   automatique s'il en a déjà une) ; sa palette aussi, proposée au premier `ion repo install` :
-  `ion repo set statusline_palette=…`, vingt-huit palettes dont huit d'une seule teinte (`blue`, `pink`…, un gris puis la teinte de la moins à la plus frappante ; `rose` d'avant 0.4.14 lu comme `pink`) et `chat` (les couleurs de la personne et de Claude dans le chat, selon le thème et `/repo:color`) (pierre et feu par défaut), sombres ou claires selon `/theme` de Claude Code ;
+  `ion repo set statusline_palette=…`, vingt-neuf palettes dont huit d'une seule teinte (`blue`, `pink`…, un gris puis la teinte de la moins à la plus frappante ; `rose` d'avant 0.4.14 lu comme `pink`) et `chat` (les couleurs de la personne et de Claude dans le chat, selon le thème et `/repo:color`) (`ion`, les couleurs du logo, par défaut ; `stone-fire`, pierre et feu, avant), sombres ou claires selon `/theme` de Claude Code ;
 - `nuxt` (skills `nuxt`, `vue-best-practices`, `vue-testing-best-practices`, `vitest`,
   `preview` — captures sur trois téléphones et un ordinateur, ou `--sweep` sur plusieurs routes et tailles jusqu'à la 4K listant débordements et erreurs console, sans MCP ; `polish` renvoie
   à `/design:polish` d'ion-design, où vit désormais l'audit visuel d'une page) et `django` (skills
@@ -208,7 +208,7 @@ d'accueil : commandes par section et exemples ; `ion-repo <commande> --help` (ou
 les options d'une commande de la même façon (bannière, usage court
 `ion repo new [options] [directory]`, arguments, options) ; `ion-repo --version` (ou `-V`, `-v`) donne
 la version ; les étapes, succès, erreurs et le tableau de
-`status` suivent la même palette pierre et feu, sans couleur hors terminal.
+`status` suivent la même palette (titres au violet du logo, orange à traiter, rouge en échec), sans couleur hors terminal.
 Chaque commande externe (`uv sync`, `pnpm install`, contrôles…) tourne derrière une roue animée
 qui montre le temps écoulé et sa dernière ligne, puis laisse `✓ commande  durée` ; sa sortie complète n'apparaît
 qu'en cas d'échec. Un bilan encadré clôt la commande : verdict, durée totale et durée de chaque

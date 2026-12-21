@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 
 from ion_repo.config import (
+    DEFAULT_PALETTE,
     STATUSLINE_PALETTES,
     UserConfig,
     config_path,
@@ -698,6 +699,12 @@ def test_levels_give_each_palette_its_four_colors(
     levels = json.loads(done.stdout)
 
     assert set(levels) == set(STATUSLINE_PALETTES)
+    assert levels["ion"] == {
+        "all well": "#8b92a3",
+        "to watch": "#79dfff",
+        "to handle": "#f79628",
+        "urgent": "#e84842",
+    }
     assert levels["stone-fire"] == {
         "all well": "#8c8c87",
         "to watch": "#ffe178",
@@ -974,3 +981,38 @@ def test_statusline_shows_cached_score_with_level(
     assert len(score_items) == 1
     assert score_items[0].text == "score 78"
     assert score_items[0].level == 1
+
+
+def contrast(one: tuple[int, int, int], other: tuple[int, int, int]) -> float:
+    """WCAG contrast ratio of two sRGB colors."""
+
+    def luminance(color: tuple[int, int, int]) -> float:
+        red, green, blue = (
+            part / 12.92 if part <= 0.04045 else ((part + 0.055) / 1.055) ** 2.4
+            for part in (channel / 255 for channel in color)
+        )
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+    darker, lighter = sorted((luminance(one), luminance(other)))
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+@pytest.mark.parametrize("shade", ["dark", "light"])
+def test_the_default_palette_is_the_logo_s_and_its_levels_read(shade: str) -> None:
+    script = load_script()
+    assert script.chosen_palette({}) == DEFAULT_PALETTE == "ion"
+    strong, mid, _, pill, glow, fire, ember, text, band = script.PALETTES["ion"][shade]
+    terminal = {"dark": (0, 0, 0), "light": (255, 255, 255)}[shade]
+
+    for color in (strong, mid, glow, fire, ember, text):
+        assert min(contrast(color, terminal), contrast(color, band)) >= 4
+    assert contrast(pill, (255, 255, 255)) >= 4.5
+
+
+def test_the_chat_palette_keeps_its_grays_whatever_the_default() -> None:
+    script = load_script()
+    former = script.PALETTES["stone-fire"]["dark"]
+
+    chat = script.chat_palette("dark", {})["dark"]
+
+    assert (*chat[:3], *chat[6:]) == (*former[:3], *former[6:])

@@ -208,7 +208,7 @@ def show_palettes(levels: dict[str, dict[str, str]]) -> None:
 
 
 def ask_palette() -> str:
-    """Outside a terminal, the default: stone and fire."""
+    """Outside a terminal, the default: the Ion logo's colors."""
     if not sys.stdin.isatty():
         return DEFAULT_PALETTE
     levels = palette_levels()
