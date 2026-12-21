@@ -69,6 +69,10 @@ def _start(root: Path, *, foreground: bool, only: list[str] | None, ask: menu.As
         _offer_logs(root, None if foreground else ask)
         return
     if not every:
+        if only is None and compose_file(root) is not None:
+            containers.up(root, detached=not foreground)
+            _offer_logs(root, None if foreground else ask)
+            return
         raise KilnError(
             "nothing to run: no server of the stack, no dev script in package.json,"
             " no Procfile.dev (`name: command`, one per line)"

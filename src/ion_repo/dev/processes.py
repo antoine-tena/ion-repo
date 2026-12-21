@@ -28,7 +28,15 @@ import subprocess
 from pathlib import Path
 from typing import IO
 
+import yaml
+
 from ion_repo.dev.ports import Ports
+from ion_repo.dev.providers import (
+    devcontainer_commands,
+    dir_prefix,
+    provider_commands,
+    task_runner_commands,
+)
 from ion_repo.stack import (
     BACKEND_DIR,
     FRONTEND_DIR,
@@ -47,10 +55,13 @@ STAY_ATTACHED_ENV = {"ASTRO_DEV_BACKGROUND": "1"}
 RUNSERVER_ENV = {"DATABASE_CONN_MAX_AGE": "0"}
 _RUNSERVER = re.compile(r"\brunserver\b")
 PROCFILE = "Procfile.dev"
+HEROKU_PROCFILE = "Procfile"
 PROCFILE_DIRS = (BACKEND_DIR, FRONTEND_DIR, ROOT_DIR)
+MONOREPO_CONTAINERS = ("apps", "services", "packages")
+SERVICE_DIRS = ("api", "server", "web", "client", "app", "worker")
 _PROCFILE_LINE = re.compile(r"^([A-Za-z0-9_-]+):\s*(\S.*)$")
 PACKAGE_FILE = "package.json"
-DEV_SCRIPTS = ("dev", "server", "serve", "watch")
+DEV_SCRIPTS = ("dev", "server", "serve", "watch", "start:dev", "start:watch")
 DEV_SCRIPT_PREFIXES = ("dev:", "watch:")
 # `start` often serves the build, as in production: only when nothing else is there.
 FALLBACK_SCRIPT = "start"
@@ -74,20 +85,35 @@ NPM_WITHOUT_LOCK = ("npm", "install")
 
 
 def dev_processes(root: Path) -> list[Command]:
-    """The stack's servers, then the processes of the `Procfile.dev`s; a same name replaces."""
+    """The stack's servers, package scripts, task runners, providers and Procfiles."""
     stack = load_stack(root)
     by_label = {
         command.label: through_lock_manager(root, command) for command in stack.dev_commands()
     }
     served = {command.directory for command in by_label.values()}
+    workspaces = root_workspaces(root)
     # The root package runs its workspaces itself (`npm run dev` at the root): never twice.
-    if ROOT_DIR in served or package_script_commands(root, ROOT_DIR):
-        served |= root_workspaces(root)
-    directories = list(dict.fromkeys((stack.backend_dir, stack.frontend_dir, *PROCFILE_DIRS)))
+    if (
+        ROOT_DIR in served
+        or package_script_commands(root, ROOT_DIR)
+        or procfile_commands(root, ROOT_DIR)
+        or (not by_label and task_runner_commands(root, ROOT_DIR))
+    ):
+        served |= workspaces
+    extra_dirs = sorted(workspaces | (monorepo_subdirs(root) - excluded_workspaces(root)))
+    directories = list(
+        dict.fromkeys((stack.backend_dir, stack.frontend_dir, *PROCFILE_DIRS, *extra_dirs))
+    )
     for directory in directories:
-        if directory not in served:
-            for command in package_script_commands(root, directory):
-                by_label.setdefault(command.label, command)
+        if directory in served:
+            continue
+        found = package_script_commands(root, directory)
+        if not found and not (directory == ROOT_DIR and by_label):
+            found = task_runner_commands(root, directory) or devcontainer_commands(root, directory)
+        if not found:
+            found = provider_commands(root, directory, allow_static=(not by_label))
+        for command in found:
+            by_label.setdefault(command.label, command)
     for directory in directories:
         for command in procfile_commands(root, directory):
             by_label[command.label] = command
@@ -113,15 +139,19 @@ def runs_beyond_front(commands: list[Command], front_dir: str = FRONTEND_DIR) ->
 
 
 def procfile_commands(root: Path, directory: str) -> list[Command]:
-    path = root / directory / PROCFILE
-    if not path.is_file():
-        return []
-    commands = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if line_match := _PROCFILE_LINE.match(line.strip()):
-            label, shell_command = line_match.groups()
-            commands.append(Command(label, directory, ("sh", "-c", shell_command)))
-    return commands
+    """Processes from `Procfile` (excluding `release:`) and `Procfile.dev` (`Procfile.dev` wins)."""
+    by_label: dict[str, Command] = {}
+    for filename, skip_release in ((HEROKU_PROCFILE, True), (PROCFILE, False)):
+        path = root / directory / filename
+        if not path.is_file():
+            continue
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line_match := _PROCFILE_LINE.match(line.strip()):
+                label, shell_command = line_match.groups()
+                if skip_release and label == "release":
+                    continue
+                by_label[label] = Command(label, directory, ("sh", "-c", shell_command))
+    return list(by_label.values())
 
 
 def package_script_commands(root: Path, directory: str) -> list[Command]:
@@ -131,7 +161,7 @@ def package_script_commands(root: Path, directory: str) -> list[Command]:
         name for name in scripts if name in DEV_SCRIPTS or name.startswith(DEV_SCRIPT_PREFIXES)
     ] or [name for name in scripts if name == FALLBACK_SCRIPT]
     manager = package_manager(root / directory)
-    prefix = "" if directory == "." else f"{directory}-"
+    prefix = dir_prefix(directory)
     return [
         Command(prefix + name.replace(":", "-"), directory, (manager, "run", name))
         for name in names
@@ -139,23 +169,71 @@ def package_script_commands(root: Path, directory: str) -> list[Command]:
 
 
 def root_workspaces(root: Path) -> set[str]:
-    """The folders the root `package.json` names as its workspaces (npm, yarn, bun form)."""
+    """The folders the root `package.json` or `pnpm-workspace.yaml` names as its workspaces."""
+    matched, ignored = _workspace_sets(root)
+    return matched - ignored
+
+
+def excluded_workspaces(root: Path) -> set[str]:
+    """Workspace folders explicitly excluded (`!apps/docs`) in `pnpm-workspace.yaml`."""
+    _, ignored = _workspace_sets(root)
+    return ignored
+
+
+def _workspace_sets(root: Path) -> tuple[set[str], set[str]]:
+    patterns: list[str] = []
     try:
         package = json.loads((root / PACKAGE_FILE).read_text(encoding="utf-8"))
     except OSError, json.JSONDecodeError:
-        return set()
-    workspaces = package.get("workspaces") if isinstance(package, dict) else None
-    if isinstance(workspaces, dict):
-        workspaces = workspaces.get("packages")
-    if not isinstance(workspaces, list):
-        return set()
-    return {
+        package = None
+    if isinstance(package, dict):
+        workspaces = package.get("workspaces")
+        if isinstance(workspaces, dict):
+            workspaces = workspaces.get("packages")
+        if isinstance(workspaces, list):
+            patterns.extend(item for item in workspaces if isinstance(item, str))
+    excluded: list[str] = []
+    pnpm_ws = root / "pnpm-workspace.yaml"
+    if pnpm_ws.is_file():
+        with contextlib.suppress(OSError, yaml.YAMLError):
+            loaded = yaml.safe_load(pnpm_ws.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict) and isinstance(loaded.get("packages"), list):
+                for item in loaded["packages"]:
+                    if not isinstance(item, str):
+                        continue
+                    if item.startswith("!"):
+                        excluded.append(item[1:])
+                    else:
+                        patterns.append(item)
+    matched = {
         str(folder.relative_to(root))
-        for pattern in workspaces
-        if isinstance(pattern, str)
+        for pattern in patterns
+        for folder in root.glob(pattern.rstrip("/"))
+        if folder.is_dir() and folder != root
+    }
+    ignored = {
+        str(folder.relative_to(root))
+        for pattern in excluded
         for folder in root.glob(pattern.rstrip("/"))
         if folder.is_dir()
     }
+    return matched, ignored
+
+
+def monorepo_subdirs(root: Path) -> set[str]:
+    """Conventional monorepo and service folders (`apps/*`, `services/*`, `api/`, `web/`, ...)."""
+    found: set[str] = set()
+    for container in MONOREPO_CONTAINERS:
+        parent = root / container
+        if not parent.is_dir():
+            continue
+        for child in parent.iterdir():
+            if child.is_dir() and not child.name.startswith(".") and child.name != "node_modules":
+                found.add(f"{container}/{child.name}")
+    for name in SERVICE_DIRS:
+        if (root / name).is_dir():
+            found.add(name)
+    return found
 
 
 def package_scripts(folder: Path) -> dict[str, object]:
