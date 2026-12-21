@@ -4,11 +4,12 @@
 **Branch guard.** Refuses a `git commit` on a main branch (main, master, and develop or the
 repo's `protected_branches` in its stead), a `Claude-Session:` line (a link nobody else can open),
 and a `Co-Authored-By: Claude` line on a machine set to `ion repo set ai_trailers=never`: once
-pushed to the integration branch, it cannot be erased. Two exceptions: the commit that creates the
-repo (no commit anywhere yet), the one `ion repo new` makes on main; the commit that concludes a
-merge in progress (MERGE_HEAD present). A repo where commits go straight to the main branch opts
-out with `git config ion-repo.branch-guard false` (`kiln.branch-guard false` before ion-repo
-0.4.15, `garde-branche.desactive true` before kiln 0.4).
+pushed to the integration branch, it cannot be erased. Refuses bulk staging too (bulk_staging.py):
+`git add -A`, `git commit -a` and the like take in files nobody named. Two exceptions: the commit
+that creates the repo (no commit anywhere yet), the one `ion repo new` makes on main; the commit
+that concludes a merge in progress (MERGE_HEAD present). A repo where commits go straight to the
+main branch opts out with `git config ion-repo.branch-guard false` (`kiln.branch-guard false`
+before ion-repo 0.4.15, `garde-branche.desactive true` before kiln 0.4).
 
 **rtk.** Routes the command through rtk, which condenses its output before it enters the context.
 Without rtk in the PATH, nothing. The rewrite comes from `rtk hook claude`, minus its permission
@@ -37,6 +38,8 @@ from pathlib import Path
 from typing import Any
 
 import agent_io
+import bulk_staging
+import shell_parts
 
 PROTECTED_BRANCHES = {"main", "master"}
 INTEGRATION_BRANCHES = {"develop"}
@@ -67,6 +70,15 @@ def read_git_flags(directory: str, cache: dict[str, dict[str, str]]) -> dict[str
                 flags[name.lower()] = value.strip()
         cache[key] = flags
     return cache[key]
+
+
+def opted_out(directory: str, cache: dict[str, dict[str, str]]) -> bool:
+    flags = read_git_flags(directory, cache)
+    return (
+        flags.get("ion-repo.branch-guard") == "false"
+        or flags.get("kiln.branch-guard") == "false"  # before ion-repo 0.4.15
+        or flags.get("garde-branche.desactive") == "true"
+    )
 
 
 def answered_branches(directory: str) -> set[str] | None:
@@ -132,17 +144,18 @@ def unquoted(word: str) -> str:
 
 
 def check_branch_guard(call: agent_io.Call, flags_cache: dict[str, dict[str, str]]) -> None:
-    """Each subcommand (separated by ; && || | or a newline) is read in order: a `cd` changes the
-    current directory until the subshell it is in closes (`pushd` until its `popd` too), a
-    `git [-C dir] switch|checkout` changes the branch of its directory, a `git [-C dir] commit` at
-    the head of a subcommand is checked in its directory, on the branch reached by then. The text
-    "git commit" in an echo or a message does not count."""
+    """Each subcommand (shell_parts.py: cut outside quotes and heredocs) is read in order: a `cd`
+    changes the current directory until the subshell it is in closes (`pushd` until its `popd`
+    too), a `git [-C dir] switch|checkout` changes the branch of its directory, a
+    `git [-C dir] commit` at the head of a subcommand is checked in its directory, on the branch
+    reached by then. The text "git commit" in an echo or a message does not count."""
     cmd, cwd = call.command, call.cwd
     targets = []
+    bulk: list[str] = []  # the folders where a subcommand stages files nobody named
     branches: dict[str, str | None] = {}
     subshells: list[str] = []  # the folder to come back to when each one closes
     pushed: list[str] = []  # the same for each pushd
-    for part in re.split(r"&&|\|\||[;|\n]", cmd):
+    for part in shell_parts.split(cmd):
         part = part.strip()
         bare = re.sub(r"'[^']*'|\"[^\"]*\"", "", part)
         opened = bare.count("(") - bare.count(")")
@@ -154,17 +167,27 @@ def check_branch_guard(call: agent_io.Call, flags_cache: dict[str, dict[str, str
             cwd = os.path.join(cwd, os.path.expanduser(unquoted(m.group(2))))
         elif re.match(r"popd\b", part) and pushed:
             cwd = pushed.pop()
-        elif m := re.match(rf"git((?:\s+-[cC]\s+{WORD})*)\s+(commit|switch|checkout)\b(.*)", part):
+        elif m := re.match(
+            rf"git((?:\s+-[cC]\s+{WORD})*)\s+(add|commit|switch|checkout)\b(?!-)(.*)", part, re.S
+        ):
             c = re.findall(rf"-C\s+({WORD})", m.group(1))
             where = os.path.realpath(os.path.join(cwd, *map(unquoted, c)) if c else cwd)
+            if bulk_staging.stages_in_bulk(m.group(2), m.group(3)):
+                bulk.append(where)
             if m.group(2) == "commit":
                 targets.append((where, branches.get(where)))
-            else:
+            elif m.group(2) != "add":
                 branches[where] = switched_to(m.group(2), m.group(3).split())
         for _ in range(-opened):
             if subshells:
                 cwd = subshells.pop()
 
+    if any(not opted_out(where, flags_cache) for where in bulk if os.path.isdir(where)):
+        agent_io.refuse(
+            call,
+            "Refused: no bulk staging (git add -A, --all or ., git commit -a or --all). "
+            "Stage only the task's files and name the files: git add <path>…",
+        )
     if not targets:
         return
 
@@ -197,12 +220,6 @@ def check_branch_guard(call: agent_io.Call, flags_cache: dict[str, dict[str, str
             )
         except Exception:
             continue
-        flags = read_git_flags(target, flags_cache)
-        is_disabled = (
-            flags.get("ion-repo.branch-guard") == "false"
-            or flags.get("kiln.branch-guard") == "false"  # before ion-repo 0.4.15
-            or flags.get("garde-branche.desactive") == "true"
-        )
         is_merging = (
             subprocess.run(
                 ["git", "-C", target, "rev-parse", "-q", "--verify", "MERGE_HEAD"],
@@ -220,7 +237,7 @@ def check_branch_guard(call: agent_io.Call, flags_cache: dict[str, dict[str, str
         answered = answered_branches(target)
         integration = answered or INTEGRATION_BRANCHES
         is_protected = branch in PROTECTED_BRANCHES | integration
-        if is_protected and not is_disabled and not is_merging and not is_first:
+        if is_protected and not opted_out(target, flags_cache) and not is_merging and not is_first:
             agent_io.refuse(
                 call, f"Commit refused: never commit on {branch}. Create a branch (worktree) first."
             )
