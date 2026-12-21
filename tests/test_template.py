@@ -1028,6 +1028,14 @@ def test_no_deployment_cites_no_deploy_workflow(tmp_path: Path) -> None:
     assert not (project_dir / "scripts").exists()
 
 
+def test_project_rules_include_code_ladder(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo")
+
+    rules = (project_dir / ".claude/rules/ion-repo/project.md").read_text()
+    assert "[CODE-LADDER]" in rules
+    assert "validation at boundaries" in rules
+
+
 def test_large_files_kept_on_purpose_pass_the_size_ceiling(tmp_path: Path) -> None:
     default = generate(tmp_path / "default")
     hooks = yaml.safe_load((default / ".pre-commit-config.yaml").read_text())["repos"][0]["hooks"]
