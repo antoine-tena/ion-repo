@@ -193,7 +193,10 @@ Quand une version d'ion-repo plus récente est sortie sur le canal du poste, une
 un terminal finit par proposer de l'installer (GitHub interrogé au plus une fois par jour ; après
 un non, la même version revient une semaine plus tard). Pas dans Claude Code, dont le début de
 session pose la question, ni dans `ion repo doctor`, ni pour un outil installé depuis un dossier ;
-`ION_REPO_NO_UPDATE_CHECK=1` la coupe.
+`ION_REPO_NO_UPDATE_CHECK=1` la coupe. Dans un dépôt en retard sur cette version, la commande
+finit aussi par proposer `ion repo update` (au rythme de `update-reminders`, hebdomadaire par
+défaut), même quand ion-repo tourne depuis un dossier : un oui lance la mise à jour sur une
+branche et la fusionne si les contrôles passent, un conflit renvoie vers `/repo:update`.
 
 `ION_REPO_ENGINE=ion-render` (expérimental, tant que la parité d'ion-render n'est pas prouvée) fait
 rendre et mettre à jour le modèle par `ion-render`, alors requis dans le `PATH`, au lieu de Copier,
