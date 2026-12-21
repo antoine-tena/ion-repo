@@ -614,6 +614,17 @@ def _add_ci_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
         "--cold", action="store_true", help="ignore the tool caches kept between runs"
     )
     ci_parser.add_argument("--status", action="store_true", help="verdict only, no replay")
+    ci_parser.add_argument(
+        "--fix",
+        action="store_true",
+        help="red: Claude Code fixes it on a new branch, after you typed ok three times",
+    )
+    ci_parser.add_argument(
+        "--attempts", type=int, metavar="N", help="--fix: at most N attempts (default: 3)"
+    )
+    ci_parser.add_argument(
+        "--budget", type=float, metavar="USD", help="--fix: at most this many dollars (default: 2)"
+    )
 
 
 def _add_dev_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
@@ -1040,6 +1051,11 @@ def _dispatch_check(root: Path, arguments: argparse.Namespace) -> None:
 def _dispatch_ci(root: Path, arguments: argparse.Namespace) -> None:
     from ion_repo import ci
 
+    if arguments.fix:
+        _dispatch_ci_fix(root, arguments)
+        return
+    if arguments.attempts is not None or arguments.budget is not None:
+        raise KilnError("--attempts and --budget go with --fix")
     if arguments.status:
         if not ci.show_verdict(root, arguments.revision):
             sys.exit(EXIT_FAILURE)
@@ -1060,6 +1076,24 @@ def _dispatch_ci(root: Path, arguments: argparse.Namespace) -> None:
     )
     print("\n" + verdict.render(), end="")
     if not verdict.is_success:
+        sys.exit(EXIT_FAILURE)
+
+
+def _dispatch_ci_fix(root: Path, arguments: argparse.Namespace) -> None:
+    from ion_repo import ci
+    from ion_repo.ci import fix
+
+    if arguments.status or arguments.revision == "status" or arguments.keep:
+        raise KilnError("--fix replays the CI: no status, no --keep")
+    skipped_jobs = frozenset(arguments.skip)
+    ci.require_known_jobs(root, skipped_jobs)
+    bounds = fix.Attempts(
+        fix.DEFAULT_ATTEMPTS if arguments.attempts is None else arguments.attempts,
+        fix.DEFAULT_BUDGET_USD if arguments.budget is None else arguments.budget,
+        skipped_jobs,
+        arguments.cold,
+    )
+    if not fix.fix_ci(root, arguments.revision, bounds, should_push=not arguments.no_push):
         sys.exit(EXIT_FAILURE)
 
 
