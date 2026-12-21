@@ -330,3 +330,62 @@ def test_require_public_rehearsal_accepts_a_clonable_repo(
     monkeypatch.setattr(shipping, "REHEARSAL_URL", str(tmp_path / "origin.git"))
 
     shipping._require_public_rehearsal(repo)
+
+
+PROMISE = (
+    "## v1.0.0\n- What is public API: the commands and the grid format.\n"
+    "- A major is supported for twelve months.\n\n"
+)
+
+
+def test_stable_proposes_one_from_any_0x_and_nothing_past_it() -> None:
+    assert release.next_version(Version("0.4.17"), ["fix: a"], stable=True) == "1.0.0"
+    with pytest.raises(KilnError, match="past it"):
+        release.next_version(Version("1.2.0"), ["fix: a"], stable=True)
+
+
+def test_stable_is_refused_without_the_note_stating_the_promise(repo: Path) -> None:
+    publish(repo, "feat: one")
+    with pytest.raises(KilnError, match="public API, the grid format, how long"):
+        shipping.cut(repo, stable=True)
+    (repo / "CHANGELOG.md").write_text(
+        CHANGELOG.replace("## v0.1.0", "## v1.0.0\n- public API.\n\n## v0.1.0")
+    )
+    publish(repo, "docs: half a promise")
+    with pytest.raises(KilnError, match="missing the grid format, how long"):
+        release.show_release_status(repo, stable=True)
+    assert "release/v" not in git(repo, "branch", "-a")
+
+
+def test_cut_stable_drafts_1_0_0_with_the_promise_first(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (repo / "CHANGELOG.md").write_text(CHANGELOG.replace("## v0.1.0", PROMISE + "## v0.1.0"))
+    publish(repo, "feat: the last of 0.x")
+
+    release.show_release_status(repo, stable=True)
+    assert "v1.0.0-rc.1" in capsys.readouterr().out
+    shipping.cut(repo, stable=True)
+
+    text = (repo / ".claude/worktrees/release-v1.0.0/CHANGELOG.md").read_text()
+    assert text.count("## v1.0.0") == 1
+    entry = shipping.changelog_entry(text, "1.0.0")
+    assert entry.index("grid format") < entry.index("The last of 0.x")
+
+
+def test_status_names_the_milestone_the_backlog_plans_next(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    releases = repo / "docs/backlog/releases"
+    releases.mkdir(parents=True)
+    (releases / "v0.2.0.md").write_text("# v0.2.0 · Claude alone\n")
+    publish(repo, "feat: one")
+
+    release.show_release_status(repo)
+    out = capsys.readouterr().out
+    assert "the next release is the v0.2.0 milestone · Claude alone" in out
+    assert "v0.1.1-rc.1" not in out
+
+    (releases / "v0.1.1.md").write_text("# v0.1.1 · A patch first\n")
+    release.show_release_status(repo)
+    assert "v0.1.1-rc.1" in capsys.readouterr().out

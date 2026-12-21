@@ -34,6 +34,9 @@ The number dates a release; the release note says what changes. From Next.js, th
   stability promise, just before the community modules (ion-repo#T-69). Their content and the v1.0.0 bar
   are in the backlog (`docs/backlog/releases/`, `docs/backlog/vision.md`); `ROADMAP.md`'s two hand-written
   milestone tables follow them.
+- Leaving 0.x: `ion repo version cut --stable`, once `CHANGELOG.md` on `develop` holds a
+  `## v1.0.0` note stating the promise (what is public API, the grid format included; how long a
+  major is supported).
 - From 1.0, strict semver like Next.js: breaking → major (rare and planned), `feat` → minor, the
   rest → patch. `ion repo version` (`release.py`) proposes the number and says which candidates are
   ready.

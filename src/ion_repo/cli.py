@@ -244,8 +244,14 @@ def build_parser() -> argparse.ArgumentParser:
     version_parser.add_argument(
         "--urgent", action="store_true", help="promote: no soak nor repo, the CI green only"
     )
-    version_parser.add_argument(
+    version_step = version_parser.add_mutually_exclusive_group()
+    version_step.add_argument(
         "--minor", action="store_true", help="the next one is a milestone: bump the minor"
+    )
+    version_step.add_argument(
+        "--stable",
+        action="store_true",
+        help="leave 0.x for 1.0.0 (needs the `## v1.0.0` note stating the promise)",
     )
     doctor_parser = commands.add_parser(
         "doctor", help="diagnose this machine and the repo, with the fixes"
@@ -340,7 +346,7 @@ def _dispatch_version(arguments: argparse.Namespace, root: Path) -> None:
     if arguments.action == "cut":
         from ion_repo import shipping
 
-        shipping.cut(root, milestone=arguments.minor)
+        shipping.cut(root, milestone=arguments.minor, stable=arguments.stable)
     elif arguments.action == "promote":
         from ion_repo import shipping
 
@@ -348,7 +354,7 @@ def _dispatch_version(arguments: argparse.Namespace, root: Path) -> None:
     else:
         from ion_repo import release
 
-        release.show_release_status(root, milestone=arguments.minor)
+        release.show_release_status(root, milestone=arguments.minor, stable=arguments.stable)
 
 
 def _dispatch_score(arguments: argparse.Namespace) -> None:
