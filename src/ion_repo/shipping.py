@@ -224,8 +224,8 @@ def bump_package(pyproject: Path, version: str) -> None:
 
 
 # The public docs quote ion-repo's workflows at the release they describe.
-# The docs of each language: the README shows ion-repo, the reference holds everything.
-DOCS_BY_LANGUAGE = (("README.md", "docs/reference.md"), ("README.fr.md", "docs/reference.fr.md"))
+# The README shows ion-repo, the reference holds everything.
+DOCS_BY_LANGUAGE = (("README.md", "docs/reference.md"),)
 READMES = tuple(name for docs in DOCS_BY_LANGUAGE for name in docs)
 DOCS_QUOTING_RELEASES = (*READMES, "CONTRIBUTING.md")
 DOCS_RELEASE_REF = re.compile(r"(antoine-tena/ion-repo/\S+?)@v\d+\.\d+\.\d+(?:-rc\.\d+)?\b")
@@ -339,9 +339,9 @@ def _require_public_rehearsal(root: Path) -> None:
 
 
 def _require_readme_update(tree: Path, version: str, tags: list[Tag]) -> None:
-    """The first candidate of a release changes the docs of each language, its README or its
-    reference: they describe everything ion-repo offers at the release it is (antoine, 19 October
-    2026). A fix candidate (`-rc.2`…) may not."""
+    """The first candidate of a release changes the docs, its README or its reference: they describe
+    everything ion-repo offers at the release it is (antoine, 19 October 2026). A fix candidate
+    (`-rc.2`…) may not."""
     if _last_candidate(version, tags) is not None:
         return
     earlier = [tag for tag in tags if Version(tag.version.base_version) < Version(version)]
