@@ -12,8 +12,7 @@ the end, so that the diff stays reviewable.
 
 - The working tree is clean. Branch `refactor/dedupe-<scope>` the way the project's rules say
   (`/repo:worktree`, or a plain branch where they forbid worktrees).
-- `git branch -a --no-merged <integration>`: list these branches to the user. They may copy or
-  edit the code about to be merged.
+- `git branch -a --no-merged <integration>` and `git diff --shortstat <integration>...<branch>`: list these branches to the user. They may copy or edit the code about to be merged; warn against starting while a large branch stays unmerged — better merged first.
 - Run the project's tests, type check, lint and build (`ion repo check --all --tests`; the build only when the project has one), and keep the results. Red: stop and say so,
   since nothing could prove the merges afterwards.
 

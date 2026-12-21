@@ -18,7 +18,7 @@ Conventions: project `CLAUDE.md` (commit rules, repo map), `CONTRIBUTING.md`, `g
 - **Subject**: `type(scope): summary` (`!` if breaking), history's language, under 72 chars, what changes not how; no `wip`, `test`, `oops`, `fix typo`, `update`, `.`, bare file name.
 - **Body, trailers**: no `Claude-Session:`, no "Generated with"; `Co-Authored-By: Claude` only if the machine discloses (`ion repo set ai_trailers`, default `disclose`; branch guard refuses it under `never`); breaking says `BREAKING CHANGE:`.
 - **Author**: user's usual identity here (`git config user.name/email`, history), never a placeholder or machine address; an outside contributor keeps theirs.
-- **Shape**: atomic, task files only. Fold in: `fixup!`/`squash!`, a commit fixing or reverting one of the same branch, duplicate subjects, formatting churn after the real change.
+- **Shape**: atomic, task files only. Fold in: `fixup!`/`squash!`, `checkpoint:` commits, a commit fixing or reverting one of the same branch, duplicate subjects, formatting churn after the real change.
 
 ## 3. Diff
 - No secret or real personal data: `git log -p origin/<integration>..<branch> | gitleaks stdin` if installed (a worktree-moved session refuses `gitleaks git`); else read for keys, tokens, `.env`, e-mails, phones.
@@ -33,7 +33,7 @@ Report first, short list: fine, wrong, proposed fix.
 Rewrite only this branch, never integration, `main` or a tag, and only if nobody builds on it: not on `origin` (`git ls-remote --heads origin <branch>` empty), or the user's own with no open PR from someone else. Pushed branch: only with the user's yes, then `git push --force-with-lease origin <branch>`. Otherwise report without rewriting.
 
 Note the tip (`git rev-parse <branch>`), then from the branch's worktree, never interactive (`GIT_EDITOR=true` before each rebase):
-- fold: `git commit --fixup=<sha>` (or existing `fixup!`), then `git rebase --autosquash origin/<integration>`;
+- fold: `git commit --fixup=<sha>` (or existing `fixup!`), then `git rebase --autosquash origin/<integration>` (and squash any `checkpoint:` commits into clean atomic commits via `git rebase -i` or `git reset --soft`);
 - reword: `git commit --allow-empty -m "amend! <current subject>" -m "<new message>"`, same rebase (`--fixup=reword:` refuses `-m`, opens an editor);
 - stray file: `git rm --cached <file>` in a fixup of the commit adding it, pattern in `.gitignore` if it can return;
 - secret already pushed: stop, user revokes first; rewriting does not unpublish it.
