@@ -2,9 +2,9 @@
 
 They live in `~/.config/ion-repo/config.toml`: system, default GitHub owner and team of `ion repo
 new`, code directory of `ion repo status` and `ion repo update --all`, release channel, Claude
-Code's status line and its palette, whether Claude's commits say Claude helped, the repos `ion repo
-update --all` leaves alone. Keys and values of before kiln 0.4.0 (`canal=interne`) are still
-accepted.
+Code's status line and its palette, whether Claude's commits say Claude helped, the coding agents
+the person uses, the repos `ion repo update --all` leaves alone. Keys and values of before kiln
+0.4.0 (`canal=interne`) are still accepted.
 """
 
 from dataclasses import replace
@@ -13,7 +13,9 @@ from pathlib import Path
 from ion_score import ui
 
 from ion_repo import renames
+from ion_repo.agents import CLAUDE_ALONE, described, parse_agents
 from ion_repo.config import (
+    AGENTS,
     BETA_CHANNEL,
     CHANNELS,
     DEFAULT_PALETTE,
@@ -42,6 +44,7 @@ MACHINE_KEYS = (
     "statusline",
     "statusline_palette",
     "ai_trailers",
+    "agents",
     "frozen_repos",
 )
 
@@ -64,6 +67,10 @@ def show_machine(config: UserConfig) -> None:
         "ai_trailers": (
             f"{config.ai_trailers or DISCLOSE_TRAILERS} (disclose: Claude's commits and pull "
             "requests say Claude helped; never: they don't)"
+        ),
+        "agents": (
+            f"{described(CLAUDE_ALONE if config.agents is None else config.agents)} "
+            f"({' / '.join(AGENTS)}, several with commas, or none: the instructions new repos get)"
         ),
         "frozen_repos": (
             f"{', '.join(config.frozen_repos) or '(none)'} (left alone by ion repo update --all)"
@@ -106,6 +113,8 @@ def apply_machine(config: UserConfig, assignments: list[str]) -> UserConfig:
             updated = replace(updated, owner=value or None)
         elif key == "team":
             updated = replace(updated, team=_listed(value))
+        elif key == "agents":
+            updated = replace(updated, agents=parse_agents(_listed(value)))
         elif key == "frozen_repos":
             updated = replace(updated, frozen_repos=_listed(value))
         elif key == "channel":

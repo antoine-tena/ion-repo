@@ -72,6 +72,9 @@ DEFAULT_PALETTE = "stone-fire"
 # disclosed by default, as the AI policies of several large open-source projects ask.
 DISCLOSE_TRAILERS, NO_TRAILERS = "disclose", "never"
 TRAILER_CHOICES = (DISCLOSE_TRAILERS, NO_TRAILERS)
+# The coding agents ion-repo lays instructions for (`agents.py`).
+CLAUDE = "claude"
+AGENTS = (CLAUDE, "codex", "cursor", "gemini", "copilot")
 SYSTEM_LABELS = {"linux": "Linux", "wsl": "Windows (WSL)", "macos": "macOS"}
 
 
@@ -85,6 +88,8 @@ class UserConfig:
     statusline: str | None = None  # None: not chosen yet (ion repo install sets it)
     statusline_palette: str | None = None  # None: not chosen yet (ion repo install asks)
     ai_trailers: str | None = None  # None: not chosen yet (ion repo install asks)
+    # None: not chosen yet (ion repo install asks), Claude Code; empty: no agent
+    agents: tuple[str, ...] | None = None
     # Repos of the code folder `ion repo update --all` leaves as they are (a witness repo kept at an
     # old release on purpose), by their path in it.
     frozen_repos: tuple[str, ...] = ()
@@ -143,6 +148,7 @@ def load_config() -> UserConfig:
     statusline = values.get("statusline")
     palette = values.get("statusline_palette")
     frozen = values.get("frozen_repos", [])
+    agents = values.get("agents")
     return UserConfig(
         system=values.get("system"),
         owner=values.get("owner"),
@@ -154,6 +160,7 @@ def load_config() -> UserConfig:
         if palette
         else None,
         ai_trailers=values.get("ai_trailers"),
+        agents=tuple(a for a in AGENTS if a in agents) if isinstance(agents, list) else None,
         frozen_repos=tuple(str(repo) for repo in frozen) if isinstance(frozen, list) else (),
     )
 
@@ -182,6 +189,8 @@ def save_config(config: UserConfig) -> None:
         lines.append(f'statusline_palette = "{config.statusline_palette}"')
     if config.ai_trailers:
         lines.append(f'ai_trailers = "{config.ai_trailers}"')
+    if config.agents is not None:
+        lines.append("agents = [" + ", ".join(f'"{agent}"' for agent in config.agents) + "]")
     if config.frozen_repos:
         lines.append("frozen_repos = [" + ", ".join(f'"{r}"' for r in config.frozen_repos) + "]")
     path = config_path()

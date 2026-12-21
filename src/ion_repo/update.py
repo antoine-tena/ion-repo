@@ -25,6 +25,7 @@ from ion_repo.contract import generate_api_contract
 from ion_repo.craft_plugins import add_craft_plugins
 from ion_repo.deps import lock_dependencies, sync_dependencies, update_dependencies
 from ion_repo.frozen import deleted_skips, frozen_files, report_frozen_drift, unread_samples
+from ion_repo.instructions import follow_agents
 from ion_repo.ion_names import convert_ion_names
 from ion_repo.moved_dirs import Renaming, move_renamed_dirs, renaming_of
 from ion_repo.pieces import apply_pieces
@@ -208,6 +209,9 @@ def apply_template(root: Path, answers: Mapping[str, object] | None = None) -> N
     source = _template_source(root)
     for converted in migrations.convert(root, previous_answers, source, template_revision(source)):
         ui.note(f"kiln 0.4: {converted}.")
+    kept = [*frozen_files(root), *kept_of(root)]
+    for moved in follow_agents(root, previous_answers, migrations.raw_answers(root), kept):
+        ui.note(f"agents: {moved}.")
     for converted in convert_ion_names(root):
         ui.note(f"ion-repo: {converted}.")
     if renaming := renaming_of(previous_answers, migrations.raw_answers(root)):

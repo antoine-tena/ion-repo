@@ -13,7 +13,8 @@ from pathlib import Path
 import yaml  # fourni par copier
 from ion_score import ui
 
-from ion_repo import pieces, renames
+from ion_repo import migrations, pieces, renames
+from ion_repo.agents import parse_agents
 from ion_repo.check import check_project
 from ion_repo.deps import lock_dependencies, sync_dependencies
 from ion_repo.frozen import frozen_files
@@ -67,6 +68,7 @@ SETTABLE_KEYS = (
     "java_package",
     "timezone",
     "worker",
+    "agents",
     "serena",
     "compact_window",
     "deploy",
@@ -89,7 +91,7 @@ SETTABLE_KEYS = (
     "protected_branches",
 )
 FLEET_FIXED_KEYS = frozenset({"backend", "frontend", "frontend_dir", "deploy"})
-LIST_KEYS = frozenset({"team", "large_files", "protected_branches"})
+LIST_KEYS = frozenset({"team", "agents", "large_files", "protected_branches"})
 # The demo of a new project's front (a backend health badge, its typed client): it leans on the
 # template's constants and generated API types, which a front already built has replaced.
 STARTER_FILES = (
@@ -149,6 +151,11 @@ def parse_assignments(assignments: list[str]) -> dict[str, object]:
             parsed[key] = [entry.strip() for entry in raw_value.split(",") if entry.strip()]
         else:
             parsed[key] = _scalar(raw_value)
+        if key == "agents":
+            listed = parsed[key]
+            parsed[key] = list(
+                parse_agents([str(name) for name in listed] if isinstance(listed, list) else [])
+            )
         if key in PER_USE_LANGUAGES:
             parsed["language_custom"] = True
     return renames.answers(parsed)
@@ -174,6 +181,8 @@ def apply_settings(root: Path, assignments: list[str]) -> None:
         if previous_stack.is_fleet and (fixed := sorted(FLEET_FIXED_KEYS & changes.keys())):
             raise KilnError(f"a fleet's stack does not change: {', '.join(fixed)}")
         require_plugin_moved(root, changes)
+        if "agents" in changes and migrations.is_legacy(migrations.raw_answers(root)):
+            raise KilnError("a repo of kiln 0.3: ion repo update first, then its agents")
         previous_name = str(read_answers(root).get("name", ""))
         apply_template(root, follow_plugin_name(read_answers(root), changes))
         new_name = changes.get("name")
