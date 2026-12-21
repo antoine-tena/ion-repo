@@ -12,7 +12,7 @@ ion-repo donne à Claude Code de quoi construire des repos de qualité productio
 
 [![CI](https://github.com/antoine-tena/ion-repo/actions/workflows/kiln.yml/badge.svg?branch=develop)](https://github.com/antoine-tena/ion-repo/actions/workflows/kiln.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/antoine-tena/ion-repo/badge)](https://scorecard.dev/viewer/?uri=github.com/antoine-tena/ion-repo)
-[![Licence : MIT](https://img.shields.io/badge/licence-MIT-4c4c4c.svg)](LICENSE)
+[![Licence : MIT OR Apache-2.0](https://img.shields.io/badge/licence-MIT%20OR%20Apache--2.0-4c4c4c.svg)](#licence)
 
 [**Référence**](docs/reference.fr.md) · [Journal des versions](CHANGELOG.md) · [Contribuer](CONTRIBUTING.md) · [English](README.md)
 
@@ -229,4 +229,7 @@ une étoile aide d'autres à le trouver.
 
 ## Licence
 
-[MIT](LICENSE)
+ion-repo est sous double licence [MIT](LICENSE-MIT) et [Apache-2.0](LICENSE-APACHE).
+Les fichiers générés par `ion repo new` et `ion repo adopt` (le modèle sous `template/`) sont
+placés sous [MIT-0](https://spdx.org/licenses/MIT-0.html) : ils vous appartiennent, sans
+mention ni licence d'ion-repo à conserver.
