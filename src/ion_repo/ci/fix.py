@@ -43,7 +43,8 @@ REASON_CHARS = 300
 REASON_PREFIX = "TEST-CHANGE:"
 # What the replay reads to judge: changed by Claude, its green would prove nothing.
 FORBIDDEN = re.compile(
-    r"^(\.github/|\.claude/|\.pre-commit-config\.yaml$|(.*/)?(charter|waivers)\.toml$)"
+    r"^(\.github/|\.claude/|\.pre-commit-config\.yaml$|oasdiff-[^/]*$"
+    r"|(.*/)?(charter|charte|waivers|kiln-waivers)\.toml$|(.*/)?(\.gitleaks[^/]*|\.gitattributes)$)"
 )
 TEST_FILE = re.compile(
     r"(^|/)(tests?|__tests__|__snapshots__|e2e|spec|testdata|fixtures)/"
@@ -136,6 +137,7 @@ def _replay(root: Path, revision: str, bounds: Attempts, should_push: bool) -> V
         should_push=should_push,
         should_keep=False,
         is_cold=bounds.is_cold,
+        keeps_verdicts=False,
     )
     print("\n" + verdict.render(), end="")
     return verdict

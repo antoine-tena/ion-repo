@@ -261,7 +261,17 @@ def test_a_deleted_test_and_a_lowered_setting_are_said() -> None:
 
 
 @pytest.mark.parametrize(
-    "path", [".github/workflows/ci.yml", "charter.toml", "waivers.toml", ".pre-commit-config.yaml"]
+    "path",
+    [
+        ".github/workflows/ci.yml",
+        ".claude/settings.json",
+        "charter.toml",
+        "waivers.toml",
+        ".pre-commit-config.yaml",
+        ".gitleaksignore",
+        "oasdiff-ignore.txt",
+        "backend/.gitattributes",
+    ],
 )
 def test_a_change_to_the_ci_itself_is_left_uncommitted(bench: Bench, path: str) -> None:
     bench.plan({"write": {path: "jobs: {}\n"}, "cost": 0.1})
@@ -298,3 +308,21 @@ def test_bounds_go_with_fix_only(bench: Bench, monkeypatch: pytest.MonkeyPatch) 
 
     assert stopped.value.code != 0
     assert bench.calls == []
+
+
+def test_a_kept_verdict_never_makes_a_red_or_an_attempt_green(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ion-repo#T-448 keeps the green verdict of an unchanged job: here each replay is a real one,
+    even with a store that would call every job green."""
+    monkeypatch.setattr(
+        runner,
+        "kept_verdicts",
+        lambda _store, plans, _hashes: {p.job.name: "0" * 40 for p in plans},
+    )
+    bench.plan({"write": {"value.txt": "still bad\n"}, "cost": 0.2})
+
+    assert bench.run(max_attempts=1) is False
+
+    note = _git(bench.repo, "notes", "--ref=refs/notes/ci", "show", _fix_branch(bench))
+    assert not note.startswith(SUCCESS_LINE)
