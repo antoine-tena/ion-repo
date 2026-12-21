@@ -4,6 +4,7 @@ import subprocess
 from importlib import resources
 from pathlib import Path
 
+from ion_repo import pause
 from ion_repo.fleet import WORKTREES_DIR, _has_ref, integration_branch
 from ion_repo.shell import KilnError, run
 
@@ -37,6 +38,9 @@ def create_worktree(cwd: Path, branch: str) -> Path:
         setup_script = main_tree / ".claude" / "worktree-setup.sh"
     if setup_script.is_file():
         run(["bash", str(setup_script), str(worktree)], worktree)
+
+    if name := pause.branch_session_name(branch):
+        pause.auto_name(worktree, name, branch=branch)
 
     print(worktree)
     return worktree

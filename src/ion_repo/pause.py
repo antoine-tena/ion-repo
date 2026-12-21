@@ -20,12 +20,96 @@ from ion_repo import config, tracker
 from ion_repo.shell import KilnError
 
 SESSIONS_DIR = Path("sessions")  # in `config.state_dir()`
+CLAUDE_DIR = Path.home() / ".claude"
 # What Claude Code gives the commands a session runs: the id `claude --resume` takes.
 SESSION_VARIABLE = "CLAUDE_CODE_SESSION_ID"
 
 
 # Branches whose name says nothing of the work.
 SHARED_BRANCHES = {"main", "master", "develop", "trunk"}
+
+
+def _session_record(
+    cwd: Path, session: str, name: str, *, manual: bool, branch: str = ""
+) -> dict[str, object]:
+    root = Path(_git(cwd, "rev-parse", "--show-toplevel") or cwd)
+    # The project's name, not a worktree's folder: the parent of the shared git folder.
+    common = _git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    return {
+        "id": session,
+        "name": name,
+        "manual": manual,
+        "project": Path(common).parent.name if common else root.name,
+        "repo": str(root),
+        "branch": branch or _git(cwd, "branch", "--show-current"),
+    }
+
+
+def _read_session(path: Path) -> dict[str, object]:
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except OSError, ValueError:
+        return {}
+
+
+def transcript_custom_title(session_id: str, claude_dir: Path | None = None) -> str:
+    """The last `/rename` title (`custom-title`) in the session's transcript, or `""`."""
+    if not session_id or "/" in session_id:
+        return ""
+    projects = (claude_dir or CLAUDE_DIR) / "projects"
+    if not projects.is_dir():
+        return ""
+    title = ""
+    for transcript in projects.glob(f"*/{session_id}.jsonl"):
+        try:
+            for line in transcript.read_text(encoding="utf-8", errors="replace").splitlines():
+                if '"custom-title"' not in line:
+                    continue
+                entry = json.loads(line)
+                if isinstance(entry, dict) and entry.get("type") == "custom-title":
+                    custom = entry.get("customTitle")
+                    if isinstance(custom, str) and custom.strip():
+                        title = custom.strip()
+        except OSError, ValueError:
+            continue
+    return title
+
+
+def branch_session_name(branch: str) -> str:
+    """A branch name made readable for a session title; empty on shared branches."""
+    if not branch or branch in SHARED_BRANCHES:
+        return ""
+    return re.sub(r"[-_/]+", " ", branch.split("/", 1)[-1]).strip()
+
+
+def auto_name(
+    cwd: Path, name: str, *, branch: str = "", claude_dir: Path | None = None
+) -> Path | None:
+    """Name the current Claude Code session automatically unless on a shared branch or
+    already named by the user (`/rename` or `ion repo pause "<name>"`)."""
+    session = os.environ.get(SESSION_VARIABLE, "")
+    if not session or "/" in session or not name:
+        return None
+    current_branch = branch or _git(cwd, "branch", "--show-current")
+    if not current_branch or current_branch in SHARED_BRANCHES:
+        return None
+    sessions = config.state_dir() / SESSIONS_DIR
+    path = sessions / f"{session}.json"
+    existing = _read_session(path)
+    if existing.get("manual"):
+        return None
+    if transcript_custom_title(session, claude_dir):
+        return None
+    record = _session_record(cwd, session, name, manual=False, branch=current_branch)
+    for key in ("next", "paused"):
+        if key in existing:
+            record[key] = existing[key]
+    sessions.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return path
 
 
 def pause(cwd: Path, name: str, next_step: str) -> Path | None:
@@ -38,18 +122,9 @@ def pause(cwd: Path, name: str, next_step: str) -> Path | None:
             'no Claude Code session here: /repo:pause, or `! ion repo pause "<name>"`, from inside '
             "one"
         )
-    root = Path(_git(cwd, "rev-parse", "--show-toplevel") or cwd)
-    # The project's name, not a worktree's folder: the parent of the shared git folder.
-    common = _git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir")
-    record = {
-        "id": session,
-        "name": name,
-        "project": Path(common).parent.name if common else root.name,
-        "repo": str(root),
-        "branch": _git(cwd, "branch", "--show-current"),
-        "next": next_step,
-        "paused": datetime.datetime.now().astimezone().isoformat(timespec="minutes"),
-    }
+    record = _session_record(cwd, session, name, manual=True)
+    record["next"] = next_step
+    record["paused"] = datetime.datetime.now().astimezone().isoformat(timespec="minutes")
     sessions = config.state_dir() / SESSIONS_DIR
     sessions.mkdir(parents=True, exist_ok=True)
     path = sessions / f"{session}.json"
@@ -74,8 +149,8 @@ def suggested_names(cwd: Path) -> list[str]:
     """The current branch made readable, the backlog's tickets in progress, the last commit."""
     names: list[str] = []
     branch = _git(cwd, "branch", "--show-current")
-    if branch and branch not in SHARED_BRANCHES:
-        names.append(re.sub(r"[-_/]+", " ", branch.split("/", 1)[-1]).strip())
+    if readable := branch_session_name(branch):
+        names.append(readable)
     root = Path(_git(cwd, "rev-parse", "--show-toplevel") or cwd)
     names += _tickets_in_progress(root)
     subject = _git(cwd, "log", "-1", "--no-merges", "--format=%s")
