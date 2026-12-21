@@ -3,19 +3,51 @@
 > **kiln is now ion-repo** (31 October 2026), the repo tool of the Ion family: the command is `ion-repo`, typed `ion repo …`; the uv tool `ion-repo`, installed from GitHub (on neither PyPI nor Homebrew); the Claude Code plugin `repo` (skills `/repo:merge`…) in the `ion-repo` catalogue. The `kiln` command is gone since v0.4.13; the last `kiln-cli` (v0.4.11) moves a late tester to `ion-repo` at its first run. `ion repo update` moves a project's old names: rules in `.claude/rules/ion-repo/`, skills `/repo:…`, `[REPORT-TO-ION-REPO]`, variables `ION_REPO_…` (`KILN_…` still read), plugins `repo@ion-repo`, waivers in `waivers.toml` (`git mv` of `kiln-waivers.toml`, still read while alone; both present is an error of `charter`); `ion repo install --machine` moves the machine's kiln catalogue to `ion-repo`.
 
 Everything ion-repo offers, at the release it is: every command and option, every setting, the
-reusable workflows and the Claude Code plugins. The [README](../README.md) shows what ion-repo is
-for; this page is what you look things up in. `tests/test_docs.py` fails when a command,
-option, setting, plugin, skill, hook or workflow is missing here.
+reusable workflows, the Claude Code plugins, the charter engine and how ion-repo ships releases.
+The [README](../README.md) shows what ion-repo is for; this page is what you look things up in.
+`tests/test_docs.py` fails when a command, option, setting, plugin, skill, hook or workflow is
+missing here.
 
-*English · [Français](reference.fr.md)*
-
+- [Installation](#installation)
 - [Commands](#commands)
+- [Size](#size)
+- [Recommended stack](#recommended-stack)
 - [Settings](#settings)
 - [What a generated repo holds](#what-a-generated-repo-holds)
+- [Self-hosted VPS deployment](#self-hosted-vps-deployment)
+- [Frontend on Vercel](#frontend-on-vercel)
+- [Dependency updates](#dependency-updates)
+- [Fleet of sites](#fleet-of-sites)
 - [Reusable GitHub workflows](#reusable-github-workflows)
+- [Local CI replay](#local-ci-replay)
 - [Claude Code plugins](#claude-code-plugins)
 - [Pieces of other Ion tools](#pieces-of-other-ion-tools)
+- [Evolving the template](#evolving-the-template)
+- [Charter engine](#charter-engine)
 - [Releases](#releases)
+
+## Installation
+
+Prerequisites: [uv](https://docs.astral.sh/uv/) and git; [pnpm](https://pnpm.io/) (Node 24) for a
+JavaScript frontend; a JDK 25 and `unzip` for a Java backend; [podman](https://podman.io/) for
+containers; [gh](https://cli.github.com) for the GitHub repository, which `ion repo new` creates by
+default (if `gh` is not logged in, ion-repo starts the login and prints
+https://github.com/login/device).
+
+```sh
+uv tool install ion-sh && ion add repo
+```
+
+Installs `ion`, then two commands, `ion-repo` and `charter` (`charte`, its name before 0.4.0, is
+still accepted), at the latest release, installed from GitHub (ion-repo is on neither PyPI nor
+Homebrew). To follow candidates (`internal` channel) or a specific commit:
+`uv tool install git+https://github.com/antoine-tena/ion-repo@<tag>`. macOS, Linux, and Windows
+through WSL. When a release is out, the session-start hook offers to update the tool, then each
+repo; by hand: `ion upgrade repo`, then `ion repo update` in the repo.
+Bash completion: `eval "$(ion-repo completion bash)"` in `~/.bashrc`.
+Python 3.14 is required; uv downloads it if needed. On the first `ion repo install`, ion-repo asks
+for the machine's system (Linux, WSL or macOS) and stores it in `~/.config/ion-repo/config.toml`
+(moved from `~/.config/kiln/` on first read), with default `owner` and `team` if added there.
 
 ## Commands
 
@@ -31,7 +63,7 @@ option, setting, plugin, skill, hook or workflow is missing here.
 | `ion repo new [dir]` | Questionnaire, generation, the other Ion tools' pieces its answers bring ([Pieces of other Ion tools](#pieces-of-other-ion-tools)), lockfiles, install, first commit on `main`, then `develop` where all work happens. Three questions (what you build, size, language), then at a terminal each brought piece's own questions, the rest by option: `--name`, `--title`, `--description`, `--type`, `--size`, `--backend`, `--frontend`, `--language`, `--owner`, `--team`, `--podman`, `--vps`, `--goal`, `--prod-url`; `--no-github` (local only), `--no-install`, `--template` (another source), `--all-questions` (the whole questionnaire), `--defaults` (defaults for every unanswered question, pieces included), `--data <tool>.<question>=…` (answer without asking). `--fleet` makes one repo for many Astro sites ([Fleet of sites](#fleet-of-sites)). |
 | `ion repo adopt` | Bring an existing repo that ion-repo did not generate to the level of `ion repo new` (`--template` for another source), on a work branch (`chore/ion-repo-adopt`, opened by ion-repo when run on `main`, `master` or `develop`): the template rendered with what ion-repo finds in the repo (the stack, from the marker files of `backend/` and `frontend/`, or of the root when the code lives there: a Vite app or a `manage.py` at the root, recorded as `frontend_dir = "."` or `backend_dir = "."` in the answers, which CI, hooks, rules, charter, Dependabot, `ion repo check` and `ion repo dev` follow; the size via `--size`; the owner, from the `origin` remote) and every file the repo lacks laid: `CLAUDE.md`, `.claude/rules/ion-repo/`, the size's `charter.toml`, pre-commit hooks, the CI calling ion-repo's workflows, `docs/backlog/`. Never overwrites a file: those the repo has, and its code folders, are recorded under `kept` in `.copier-answers.yml`, which `ion repo update` never writes either; the `.gitignore` gets the template's missing lines. Then the existing debt the charter finds. From then on `ion repo update` replays the template like in a generated repo; a repo adopted before 0.4.6 is completed by `ion repo adopt` again. |
 | `ion repo publish` | Create the private GitHub repo and protect its branches, for a project generated without `gh`. On a repo already on GitHub (an adopted one), make `develop` from `main` where it is missing, make it the default branch, add the `main` and `develop` rulesets it lacks (and bring one that is not enforced, or whose bypass does not match `production`, back to what it should be) and turn on Dependabot's security fixes. |
-| `ion repo install` | Set up a machine after a clone: tools, dependencies (`cargo fetch` for a Tauri app, which names WebKitGTK's packages on Linux and WSL when they are missing), `.env`, migrations, git hooks (run by prek, installed as a uv tool; pre-commit where prek cannot be installed). Outside a repo, or with `--machine`, ion-repo for the whole machine: the `ion-repo` command as a uv tool, the plugin catalogue and the `ion-repo` plugin at user scope (every Claude session), the machine's settings. Re-runnable: only what is missing is done. |
+| `ion repo install` | Set up a machine after a clone: tools (prek, or pre-commit with pre-commit-uv where prek cannot be installed; podman-compose), dependencies (`cargo fetch` for a Tauri app, which names WebKitGTK's packages on Linux and WSL when they are missing), `.env`, migrations, git hooks. Outside a repo, or with `--machine`, ion-repo for the whole machine: the `ion-repo` command as a uv tool, the plugin catalogue and the `ion-repo` plugin at user scope (every Claude session), the machine's settings. Re-runnable: only what is missing is done. |
 | `ion repo dev` | Run the project on the machine, in the background. The code you edit runs there, reloaded at each change: the stack's servers and the processes a folder's `Procfile.dev` lists (`worker: uv run celery -A core worker`, in foreman's format). A folder the stack does not serve, such as an adopted repo with Vite and Express at its root, runs the `dev`, `dev:*`, `server`, `serve` and `watch` scripts of its `package.json` (`start` when there is none of them), with the package manager its lock names, its dependencies installed first when `node_modules/` is missing or older than the lock. The stack's front goes through its lock's manager too: an adopted Nuxt app kept on npm runs `npm run dev`, not `pnpm dev`. What you never edit runs in podman: the `db`, `postgres` and `redis` services of the compose file, restarted with their data and waited for (health check) when a process outside the front needs them. A server whose port another process already holds (another project's `ion repo dev`) runs on the next free one, told by its command or its environment (`runserver 8001`, `--port`, `NUXT_PORT`), and named with its real URL; Django's `runserver` runs with `DATABASE_CONN_MAX_AGE=0` so its per-request threads do not fill PostgreSQL; the other processes follow it: a value of their environment naming the old port names the new one, and the front gets the backend's real address (`NUXT_BACKEND_URL`, `BACKEND_URL`, `API_URL`, and a variable its config reads with a default on the old port, such as `NUXT_PUBLIC_API_BASE`). A server is taken as ready once its own process listens on its port, never another one answering there. A server that cannot be told its port (a `Procfile.dev` line) is not started: ion-repo names the process holding it, or the worktree whose `ion repo dev` holds it. A small project runs everything at once; from three processes on, ion-repo asks what to run (everything, as last time, the front alone, or one by one; the front alone reads its folder's `.env` and not its `.env.dev`, the full local stack's overrides, so it can run on a remote API), and `--only django,nuxt` answers without asking. Once each server answers, ion-repo shows where to open it and offers to follow the logs (Ctrl+C leaves them, the servers keep running). Then `ion repo dev status`, `ion repo dev logs [service]` (`-f`, `--follow`, to keep reading) and `ion repo dev stop`, databases included unless another worktree of the repo still runs on them; `ion repo dev` again shows what runs. `--foreground` keeps it in the terminal, output interleaved and prefixed by process in colour (`django │ …`), until Ctrl+C. `--containers` runs the whole stack in podman instead, as in production. In a repo ion-repo's stack does not serve, whose compose file runs the project's own services while ion-repo would run its `package.json` scripts, the terminal offers the compose services in podman or the scripts on the machine, the last answer kept as the default; outside a terminal the scripts run and the compose file is pointed to. Outside a terminal (a script, a Claude session), nothing is asked. |
 | `ion repo check` | Ruff and mypy for each Python project, ESLint and type checks for the front, rustfmt and Clippy for a Tauri app's Rust core, then `charter`; the test suites (pytest, Maven tests, `cargo test`) only with `--tests`, the release runs them all (`ion repo ci`), and without it a green run ends on "All checks pass (tests not run: --tests).". Only what the branch changed, unless `--all` or on a `release/` or `hotfix/` branch, which starts level with the integration branch. With `--tests`, pytest runs only the tests that change reaches, one line telling which and why: the tests of each Python package (the top-level folder, under `src/` in a src layout) holding a changed file, a changed test file by itself, and the packages whose test files import a changed module directly (the imports are read, not followed); a changed `conftest.py`, `pytest.ini`, `pyproject.toml`, lockfile or Python file at the root of the project, the settings, or a shared `core/`, `common/` or `shared/` package runs the whole suite, as `--all` does, and none is run when only files outside any tested package changed. The suites of the front, Maven and `cargo test` are not narrowed. The databases of the compose file are no longer started when `ci.yml` has a Django job: each run uses its own throwaway PostgreSQL and Redis, so two worktrees checking at once never share a database. mypy checks what its config names (`files`, `packages` or `modules`), the folder when it names nothing. Typing goes through `charter types` when the charter declares `[types]`; a Django backend's tests run on the throwaway PostgreSQL and Redis of the Django job of `ci.yml`, with its variables, as `ion repo ci` replays them. A missing `backend/.env` is written from `.env.example`; when this run does not start the compose file's databases, a line says how to. Missing or outdated `node_modules` are installed from the lockfile first, a venv moved with its repo reinstalled. A front's scripts run through the package manager that wrote its lock (`npm run lint` in an adopted npm repo, which pnpm would install over); a check the repo has no means for (a `lint` or `typecheck` script its `package.json` lacks, mypy neither its venv nor its `pyproject.toml` has) is named and skipped, not failed. Each check prints its time and a total. With `--all` (or on a `release/` branch), a note names a missing GitHub ruleset, as `ion repo doctor` does, without failing the run. A full run with `--tests` (`--all`, or a `release/` branch) appends to the repo's test ledger, if the repo has `docs/exploitation/test-ledger.md`, the duration of each check, the 30 slowest tests (pytest `--durations`) and the tests that failed then passed on retry. A test marked `@pytest.mark.quarantine(until="YYYY-MM-DD")` is a known flaky one: the check fails once that date is past, or when it is more than 14 days away, so a quarantine never becomes permanent. In a fleet, the sites the branch changed are each checked ([Fleet of sites](#fleet-of-sites)); `--site <slug>` checks one alone, `--site <slug> --json` printing its report and nothing else. |
 | `ion repo preview --site <slug>` | In a fleet repo (or one of its worktrees): builds the site as `pnpm build <slug>` does, then uploads it as a preview version of its Worker, never to production ([Fleet of sites](#fleet-of-sites)); `--json` prints `{"slug": …, "address": …}` alone. |
@@ -72,6 +104,51 @@ Release channel of the machine (`ion repo set channel=…`): `public` (promoted 
   <img src="assets/kiln-grid.svg" alt="ion repo grid: the rules ion-repo stands behind, by theme, each with its level" width="680">
 </p>
 <p align="center"><i><code>ion repo grid</code>: the rules ion-repo stands behind today; <code>ion repo grid &lt;ID&gt;</code> shows one in full, as in the README.</i></p>
+
+## Size
+
+Second question of `ion repo new`, after what you are building: "How big are the stakes?". Four
+levels, from smallest to largest (before kiln 0.4.10, `spark`, `ember`, `flame` and `blaze`, still
+read and converted by `ion repo update`):
+
+| Level | Project |
+|---|---|
+| `tiny` | a script, a personal tool, a one-off analysis |
+| `small` | a small app or site, one or two people, low stakes (default) |
+| `medium` | a production app, real users, several contributors |
+| `large` | several teams or services, high stakes |
+
+The size is written in `.claude/rules/ion-repo/project.md` and sets defaults for the following
+questions: from `medium` up, podman containers are pre-selected. It is changed with
+`ion repo set size=…` and shown by `ion repo status`.
+
+## Recommended stack
+
+The project type picks a stack, which you can change with `--backend` and `--frontend` (or
+`--all-questions`), or later with `ion repo set backend=… frontend=…`.
+
+| Project type | Recommended backend | Recommended frontend |
+|---|---|---|
+| Full app (`app`) | Django + Django Ninja | Nuxt + Vue |
+| API only (`api`) | FastAPI | none |
+| Content site (`site`) | none | Astro |
+| Data dashboard (`dashboard`) | Python data (polars, marimo, Plotly) | Streamlit |
+| Data analysis (`analysis`) | Python data | none |
+| CLI tool (`cli`) | Python tool (`cli`: argparse, installable command) | none |
+| Desktop app (`desktop`) | none: its core is in Rust | Tauri 2 + React (`tauri`: `frontend/src-tauri/`, Windows and macOS installers) |
+
+Backends: `django`, `fastapi`, `data`, `cli`, `java`, `none`. Frontends: `nuxt`, `next`, `astro`,
+`vite-react`, `tauri`, `streamlit`, `dash`, `none`. Every combination is generated and verified by
+tests.
+
+**Django and Nuxt: full. The others: frozen, maintained.** All stacks stay generated and tested,
+but new grid rules go to Django and Nuxt first until they reach the top of the grid; universal
+rules (CI, containers, supply chain, secrets) score them all.
+
+`java` is not recommended for any type: Java 25 with no framework, built by Maven through its
+`./mvnw` wrapper (pinned version and SHA-256 checksum), JUnit 6 tests, JaCoCo coverage, enforcer
+rejecting dynamic versions. `ion repo update` does not bump its dependencies: versions in `pom.xml`
+are changed by hand.
 
 ## Settings
 
@@ -140,6 +217,51 @@ is re-rendered, on a work branch: `chore/ion-repo-set`, opened by ion-repo on `m
   TLS, read-only containers, one image per commit, automatic rollback, daily backups with
   restore tests, the project's S3 buckets copied off the server too) and Vercel deployment for Nuxt fronts.
 - **A backlog** (`docs/backlog/`: a file per typed `<repo>#T-NN` ticket in `tickets/`, its priority a field; a file per planned release in `releases/`, each ticket line ending with the command that opens its session; `README.md` the index, with the next free ID; `how-to.md` the format) that Claude Code's status line counts. `ion repo update` splits a former single `backlog.md` into it, no line lost.
+
+The template lives in [`template/`](../template/), rendered by
+[Copier](https://copier.readthedocs.io): each project keeps its answers and the template version
+it started from in `.copier-answers.yml`, so updates can be merged without overwriting local
+changes.
+
+## Self-hosted VPS deployment
+
+`deploy=vps` (`ion repo new --vps root@<address>`, or `ion repo set deploy=vps` later), for a
+Django backend with podman, adds a proven production setup:
+
+- `config/vps/`: production stack (PostgreSQL and gunicorn, read-only filesystem), Caddyfile
+  (automatic TLS), switch script run as root on the server (one image per commit, migrations,
+  automatic rollback if the new version fails to answer), `deploy` user restricted to that command,
+  daily and pre-switch backups (optional off-server restic copy, with the S3 or R2 buckets listed
+  in `/opt/<name>/backup.env`, read with a read-only key), weekly restore test, restart of
+  unhealthy containers (systemd units);
+- `scripts/ops/`: `deploy-backend.sh` (`--dry-run`, `--rollback`) and `smoke-test.sh`, run from
+  the workstation; the server receives the code as a git bundle, with no access to the repo;
+- `docs/operations/production.md`: server setup, deployment, rollback, backups.
+
+A Streamlit or Dash frontend with no API (`data` or `none` backend) gets its own version: its
+single image behind Caddy (websockets included), `/_stcore/health` probe for Streamlit, switch and
+rollback via `scripts/ops/deploy-frontend.sh`, with no database or backup. Vercel remains for Nuxt.
+
+Settings: `vps_host`, `api_domain`, `vps_port`, `vps_db_port`, `site_url`, `deploy_branch` (via
+`ion repo set`). Regardless of deployment, the Django backend image serves gunicorn and its static
+files (WhiteNoise) without migrating at startup, and `/api/health` returns the running version.
+
+## Frontend on Vercel
+
+`frontend_deploy=vercel` (Nuxt frontend, `ion repo set frontend_deploy=vercel`) adds
+`scripts/ops/deploy-frontend.sh`: `vercel --prod` uploads files from the workstation; the script
+only allows it from `develop` up to date with `origin`, a clean frontend with no local changes,
+and green CI (`SKIP_CI=1` in an emergency). The Vercel project is linked once with `vercel link`.
+
+## Dependency updates
+
+`ion repo update` runs compatible updates: uv stays within `pyproject.toml` bounds (same major
+version), pnpm only bumps dependencies that keep their major version and prints the rest.
+`ion repo update --major` raises bounds to the latest version, takes the latest pnpm versions, and
+updates pre-commit hooks. Checks always follow: an upgrade that breaks something is reported before
+committing. Between updates, Dependabot proposes new versions weekly after a 7-day cooldown;
+ion-repo's workflows only move forward through `ion repo update`, which converts what changes with
+them.
 
 ## Fleet of sites
 
@@ -218,6 +340,9 @@ actionlint, shellcheck), `sbom.yml` (CycloneDX), `mutation.yml` (mutmut), `verce
 `securite.yml` and `contrat-api.yml` are their former names, kept as relays. Databases for tests run in
 podman. See [`.github/workflows/`](../.github/workflows/).
 
+Actions: `actions/charter` (installs ion-repo and `charter`; `actions/charte` forwards to it),
+`actions/services` (PostgreSQL and Redis via podman, sets `DATABASE_URL` and `REDIS_URL`).
+
 ### kiln-bot
 
 The grid's fixes as one pull request, on a schedule ("Dependabot for your methods"). Paste this
@@ -255,6 +380,36 @@ GitHub Actions to create and approve pull requests". `score.yml`, called `on: pu
 on each pull request what it changes in the score (the rules it closes and opens); a fork's pull
 request gets it in the run's summary only. In a generated repo: `ion repo set update_bot=weekly` (or
 `monthly`).
+
+## Local CI replay
+
+For a repository whose GitHub CI does not run (quota exhausted, Actions disabled),
+`ion repo ci <commit>` replays it on the workstation, from the same `ci.yml`:
+
+- the commit is checked out into a detached worktree outside the repo (`~/.cache/ion-repo/ci/`),
+  dependencies installed from lockfiles (`uv sync --locked`, `pnpm install --frozen-lockfile`);
+- each job that calls an ion-repo workflow (`django`, `api-contract`, `charter`, `pnpm`,
+  `security`) is replayed with its `with:` inputs against throwaway PostgreSQL and Redis
+  (podman, free ports); a job written in the project is replayed if it only uses `run:` steps;
+- the backend (pytest) runs alongside the rest; one log per job in `~/.cache/ion-repo/ci/logs/`,
+  and each job's duration kept per repo in `~/.cache/ion-repo/ci/durations/`;
+- the verdict is pushed as a git note (`refs/notes/ci`) to origin. Its first line,
+  `kiln ci: success`, is what `scripts/ops/lib/green-ci.sh` accepts before a deployment; the note
+  also lists **not replayed** jobs (job-specific services, `sbom`…). An un-replayed ion-repo
+  workflow makes the verdict `failure`, except `sbom`, which cannot fail.
+
+`--skip <job>` skips a job (noted in the verdict), `--no-push` keeps the note local, `--keep`
+leaves the worktree for investigation. With `git config statusline.ci local`, the status line shows
+this verdict for the integration branch. While `ion repo ci` runs in the repo, it prints its
+progress after each step and at least once a minute (`NN % · ~MM min left` from previous
+durations, parallel lanes counted by their longest, or steps done out of total on a first run),
+`ion repo ci status` prints that same line for the running job (`.pid` file), and the status line
+shows `CI 42%`, read from `~/.cache/ion-repo/ci/<repo>-<commit>.progress`, which it rewrites after
+each step and removes at the end.
+`ion repo ci` no longer runs on every merge into `develop`: only on a release's `release/vX.Y.Z`
+branch (`/repo:release` skill), whose verdict covers the merge commit into `main` (same files).
+Between releases, only fast linters run on changed files; GitHub CI (`ci.yml`) only triggers on
+`release/**` branches.
 
 ## Claude Code plugins
 
@@ -347,6 +502,70 @@ generated before the move, its `heal.sh` changed by hand, came through the hando
 change and its answers file, then took ion-host's next release merged with it. Replayed with the
 code `ion repo update` runs (ion-repo#T-418, `pieces.py`, `pieces-T-418/`), plus a machine without access to ion-host's
 private repo: a note, the tree untouched.
+
+## Evolving the template
+
+Edit `template/` on a branch, then merge it into `develop`: projects receive it on the next
+release through `ion repo update` (the session-start hook offers it). To try an unpublished
+template: `ION_REPO_TEMPLATE=~/code/kiln ion repo new …`.
+
+From a project, an ion-repo defect is reported here (`[REPORT-TO-ION-REPO]` in the generated
+charter), through the `repo:report` skill:
+
+- **pull request** against `develop` when the fix is clear and local, from a fork: ion-repo
+  belongs only to antoine-tena, the only one who writes and merges there;
+- **issue** when a choice has to be made between several paths, or when you do not know how to fix
+  it. When in doubt, open an issue first: a PR on an unsettled choice risks being redone.
+
+The skill checks first that ion-repo is up to date and that nobody has reported it yet, writes in
+English with nothing private from the project, and only posts with the user's explicit consent: it
+is public, under their GitHub account.
+
+In `template/`, only `.jinja` files are rendered; a folder `{% if … %}name{% endif %}` only exists
+when the condition holds; questions live in [`copier.yml`](../copier.yml) and shared macros
+(Python strings formatted for ruff) live in [`macros.jinja`](../macros.jinja).
+
+```sh
+uv run pytest            # every stack renders to valid files
+uv run ruff check . && uv run mypy src tests
+```
+
+## Charter engine
+
+`src/ion_repo/charter/` reads `charter.toml` at the repo root. Bans (`[bans]`: `django-signals`,
+`logging`, `django-migrations`, `constant-time`, `personal-data`, `vue-style`,
+`audit-references`, `forbidden-files`, `identical-copies`, `compose-profiles`, `adblock-names`
+(`[ADBLOCK-NAMES]`: `id`, class or anchor hidden by ad blockers), `forbidden-tools`: never pip nor
+docker, nor their files, `stack-versions` `[VERSIONS]`: one version per component (Python, Node.js,
+PostgreSQL, Redis), the same across Containerfiles, compose, CI, `.nvmrc`, `.python-version`,
+`engines` and the table in `docs/versions.md`, replayed before each commit by `charter versions`),
+ratchets and floors (`[ratchets]`, `[floors]`: `file-size`, `instructions-size` `[CONTEXT-SIZE]`: a
+`CLAUDE.md` of at most 10,000 bytes, `long-routes`, `django-locks`, `occurrences`, `test-density`,
+`constant-names`, `constant-units`, `constant-homonyms`), `[types]` (mypy as a ratchet) and
+`[coverage]` (pytest-cov floors); parameters live in each rule's docstring. Repo-specific rule: a
+module listed in `local_rules`, with `check(repo, params) -> list[str]`. The list of unverified
+rules (`scripts/ci/unverified-rules.txt`) is recomputed by ion-repo on every `set` and `update`.
+
+Waivers: `waivers.toml` at the repo root (never rewritten by ion-repo) waives a rule for the whole
+repo or specific paths (`[[waiver]]`: `rule`, `paths`, `reason`, `by`, `since`, `until`,
+`renewals`). At most one week the first time, then one month, three months, six months on each
+renewal; `until = "never"` for a permanent waiver, always displayed. `charter` lists active
+waivers, warns in the second half of the period, and fails on an expired or malformed waiver, one
+that no longer matches anything, or one on a non-waivable rule (`PERSONAL-DATA`, `SECRETS`,
+`NO-COMMIT-ON-MAIN`, `LOCKED-DEPENDENCIES`). A waiver with `file = "…"` (instead of `rule`) freezes
+a generated file: `ion repo update` and `ion repo set` leave it alone, and `ion repo update` shows
+what ion-repo changed there between the two versions, to apply by hand or pick up by removing the
+waiver.
+
+```toml
+[[waiver]]
+rule = "FILE-SIZE"
+paths = ["backend/app/import_x/*.py"]
+reason = "module copied as-is from project X, split planned in acme-shop#T-31"
+by = "antoine"
+since = 2026-10-16
+until = 2026-10-23
+```
 
 ## Releases
 
