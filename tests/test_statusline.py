@@ -949,3 +949,28 @@ def test_apply_statusline_settings_writes_local_for_local_ci(tmp_path: Path) -> 
         check=True,
     ).stdout.strip()
     assert value == "false"
+
+
+def test_statusline_shows_cached_score_with_level(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import hashlib
+    import os
+
+    script = load_script()
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setattr(script.score_cache, "refresh_async", lambda *a, **kw: None)
+    repo = tmp_path / "app"
+    repo.mkdir()
+    subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True)
+    key = hashlib.sha1(os.path.realpath(repo).encode()).hexdigest()[:12]
+    cache_file = tmp_path / "cache" / "ion-repo" / "score" / key
+    cache_file.parent.mkdir(parents=True, exist_ok=True)
+    cache_file.write_text("78\n")
+
+    status = script.Status()
+    script.collect_repo(status, str(repo), str(repo))
+    score_items = [item for group in status.env for item in group if item.text.startswith("score ")]
+    assert len(score_items) == 1
+    assert score_items[0].text == "score 78"
+    assert score_items[0].level == 1

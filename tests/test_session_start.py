@@ -840,6 +840,28 @@ def test_on_the_beta_channel_a_tag_outside_develop_never_makes_the_repo_late(
     assert hook.is_repo_late("v0.4.15-106-gfb15db0", "v0.4.16-rc.1")
 
 
+def test_score_notice_shows_cached_score_in_one_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import score_cache
+
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    repo = tmp_path / "app"
+    repo.mkdir()
+    subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True)
+    hook = load_hook()
+    monkeypatch.setattr(score_cache, "refresh_async", lambda *a, **kw: None)
+
+    assert hook.score_notice({"source": "startup", "cwd": str(repo)}) == ""
+
+    cache_file = Path(score_cache.cache_path(str(repo)))
+    cache_file.parent.mkdir(parents=True, exist_ok=True)
+    cache_file.write_text("87\n")
+
+    assert hook.score_notice({"source": "startup", "cwd": str(repo)}) == "ion-repo score: 87/100"
+    assert hook.score_notice({"source": "resume", "cwd": str(repo)}) == ""
+
+
 def test_rule_changes_are_told_once_after_an_update_in_at_most_three_lines(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
