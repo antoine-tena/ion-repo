@@ -1,7 +1,11 @@
 """The lint after each edit: a change made in two edits (an import added, its use next) must
 not be reported as an error in between (ion-repo#T-446)."""
 
+import hashlib
+import os
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -80,3 +84,46 @@ def test_a_broken_linter_is_still_reported(tmp_path: Path) -> None:
     result = run_hook("check_file.py", write_call("claude", ["a.ts"], tmp_path))
     assert result.returncode == 2
     assert "bad config" in result.stderr
+
+
+def edit_in_scored_repo(tmp_path: Path, answers: bool) -> tuple[Path, Path]:
+    """Runs the edit hook in a repo with a fake `ion`: the file counting its calls, the cache."""
+    repo = tmp_path / "repo"
+    repo.mkdir(exist_ok=True)
+    subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True)
+    (repo / "a.py").write_text("x = 1\n")
+    if answers:
+        (repo / ".copier-answers.yml").write_text("")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    calls = tmp_path / "ion_calls"
+    ion = bin_dir / "ion"
+    ion.write_text(f"#!/bin/sh\necho called >> '{calls}'\necho '{{\"score\": 94}}'\n")
+    ion.chmod(0o755)
+    result = run_hook(
+        "check_file.py",
+        write_call("claude", ["a.py"], repo),
+        PATH=f"{bin_dir}:{os.environ['PATH']}",
+        XDG_CACHE_HOME=str(tmp_path / "cache"),
+    )
+    assert result.returncode == 0
+    key = hashlib.sha1(os.path.realpath(repo).encode()).hexdigest()[:12]
+    return calls, tmp_path / "cache" / "ion-repo" / "score" / key
+
+
+def test_an_edit_refreshes_the_score_once_a_minute(tmp_path: Path) -> None:
+    calls, cache = edit_in_scored_repo(tmp_path, answers=True)
+    deadline = time.monotonic() + 10  # the refresh is detached
+    while not cache.exists() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert cache.read_text().strip() == "94"
+
+    edit_in_scored_repo(tmp_path, answers=True)
+    time.sleep(0.5)
+    assert calls.read_text().splitlines() == ["called"]
+
+
+def test_a_repo_ion_repo_does_not_follow_is_never_scored(tmp_path: Path) -> None:
+    calls, cache = edit_in_scored_repo(tmp_path, answers=False)
+    time.sleep(0.5)
+    assert not calls.exists() and not cache.parent.exists()

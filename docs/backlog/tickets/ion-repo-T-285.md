@@ -8,7 +8,7 @@
   and sandboxed, Trust, privacy and safety, Developer experience), made a ticket on 25 October 2026
   at antoine's request
 
-Planned in v0.6.51, "`--deep`: the repo's own checks, in a sandbox": Opt-in, in a throwaway copy
+Planned in v0.8.5, "`--deep`: the repo's own checks, in a sandbox": Opt-in, in a throwaway copy
 with the network off: the install from the lock, the tests (flaky, order, network, clock), Django's
 deploy check, type checkers at their strictest, a clean clone.
 

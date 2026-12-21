@@ -33,7 +33,8 @@ Report first, short list: fine, wrong, proposed fix.
 Rewrite only this branch, never integration, `main` or a tag, and only if nobody builds on it: not on `origin` (`git ls-remote --heads origin <branch>` empty), or the user's own with no open PR from someone else. Pushed branch: only with the user's yes, then `git push --force-with-lease origin <branch>`. Otherwise report without rewriting.
 
 Note the tip (`git rev-parse <branch>`), then from the branch's worktree, never interactive (`GIT_EDITOR=true` before each rebase):
-- fold: `git commit --fixup=<sha>` (or existing `fixup!`), then `git rebase --autosquash origin/<integration>` (and squash any `checkpoint:` commits into clean atomic commits via `git rebase -i` or `git reset --soft`);
+- fold: `git commit --fixup=<sha>` (or existing `fixup!`), then `git rebase --autosquash origin/<integration>`;
+- `checkpoint:` commits: when the branch holds only them, `git reset --soft $(git merge-base HEAD origin/<integration>)` then atomic commits by subject; mixed with real ones, `GIT_SEQUENCE_EDITOR="sed -i '/ checkpoint:/s/^pick/fixup/'" git rebase -i origin/<integration>` folds each into the commit before it;
 - reword: `git commit --allow-empty -m "amend! <current subject>" -m "<new message>"`, same rebase (`--fixup=reword:` refuses `-m`, opens an editor);
 - stray file: `git rm --cached <file>` in a fixup of the commit adding it, pattern in `.gitignore` if it can return;
 - secret already pushed: stop, user revokes first; rewriting does not unpublish it.

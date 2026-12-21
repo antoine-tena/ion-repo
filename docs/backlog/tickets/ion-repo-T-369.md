@@ -7,7 +7,7 @@
 - **Origin**: review of similar public projects, 26 October 2026
   (`tfriedel/claude-worktree-hooks`)
 
-Planned in v0.5.17, "Strangers' repos run as they are". Only `/repo:worktree` runs
+Planned in v0.6.6, "Strangers' repos run as they are". Only `/repo:worktree` runs
 `prepare-worktree.sh`; a worktree made by `claude --worktree` starts empty, and two `ion repo dev` in
 two worktrees ask for the same ports.
 - [ ] A `WorktreeCreate` hook creates the worktree the way `/repo:worktree` does and prepares it
