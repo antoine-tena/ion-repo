@@ -364,6 +364,10 @@ def _dispatch_score(arguments: argparse.Namespace) -> None:
 
     # Only a person at a terminal says yes: a script or a Claude session is never asked.
     score_cli.run_score(arguments, input if is_interactive() else None, sys.stdout)
+    if not (arguments.json or arguments.badge or arguments.roadmap or arguments.rule):
+        from ion_repo import quality_sheet
+
+        print(ui.paint(quality_sheet.grid_date_line(), ui.STONE))
 
 
 def _add_grid_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
