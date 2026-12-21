@@ -46,10 +46,10 @@ print((runs[0]["conclusion"] or runs[0]["status"]) if runs else "no run")
   return 1
 }
 
-# First line of a successful ion repo ci note (its French wording before kiln 0.4.0 included).
+# First line of a successful ion repo ci note (earlier `kiln ci` and French wording included).
 is_success() {
   local first="${1%%$'\n'*}"
-  [ "$first" = "kiln ci: success" ] || [ "$first" = "kiln ci : succès" ]
+  [ "$first" = "ion-repo ci: success" ] || [ "$first" = "kiln ci: success" ] || [ "$first" = "kiln ci : succès" ]
 }
 
 # ion repo ci's note on the commit: origin's when it says success, else the local one, else

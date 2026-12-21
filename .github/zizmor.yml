@@ -1,4 +1,4 @@
-# zizmor (kiln.yml): what ion-repo's design makes a false positive, each with why.
+# zizmor (ion-repo.yml): what ion-repo's design makes a false positive, each with why.
 rules:
   # A reusable workflow called from another repo must name ion-repo's actions in full: `./` would
   # point into the caller's checkout.

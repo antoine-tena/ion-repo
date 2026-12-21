@@ -24,7 +24,7 @@ if:
   hook or a reusable workflow;
 - the README cites a command that doesn't exist or doesn't link to its reference;
 - an image of `docs/assets/` differs from what `scripts/screenshots.py` draws from ion-repo's real
-  outputs (the welcome screen, `ion repo grid`, a rule, `ion repo update`'s note, a release's diagram in
+  outputs (the welcome screen, `ion repo standard`, a rule, `ion repo update`'s note, a release's diagram in
   light and dark);
 - the docs cite ion-repo at another version than `pyproject.toml`'s;
 - a recorded demo types a command or an option that no longer exists, or weighs 5 MB or more;
