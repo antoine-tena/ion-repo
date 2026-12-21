@@ -10,7 +10,14 @@ from pathlib import Path
 
 from ion_repo.dev.background import state_dir
 from ion_repo.dev.backing import compose_file
-from ion_repo.shell import KilnError, require_tools, run, step
+from ion_repo.shell import (
+    KilnError,
+    compose_command,
+    require_container_engine,
+    require_tools,
+    run,
+    step,
+)
 
 DETACHED_MARKER = "containers"
 
@@ -20,9 +27,9 @@ def is_detached(root: Path) -> bool:
 
 
 def up(root: Path, *, detached: bool) -> None:
-    compose = _compose(root)
-    step(f"podman stack ({compose.relative_to(root)})")
-    command = _compose_command(compose, "up", "--build")
+    engine, compose = _compose(root)
+    step(f"{engine} stack ({compose.relative_to(root)})")
+    command = compose_command(engine, compose, "up", "--build")
     if detached:
         run([*command, "-d"], root, live=True)
         state_dir(root).mkdir(parents=True, exist_ok=True)
@@ -31,32 +38,33 @@ def up(root: Path, *, detached: bool) -> None:
     try:
         run(command, root, live=True)
     except KeyboardInterrupt:
-        run(_compose_command(compose, "down"), root, live=True)
+        run(compose_command(engine, compose, "down"), root, live=True)
 
 
 def show_status(root: Path) -> None:
-    run(_compose_command(_compose(root), "ps"), root, live=True)
+    engine, compose = _compose(root)
+    run(compose_command(engine, compose, "ps"), root, live=True)
 
 
 def show_logs(root: Path, service: str | None, *, follow: bool) -> None:
+    engine, compose = _compose(root)
     options = ["--tail", "40", *(["-f"] if follow else [])]
-    command = _compose_command(_compose(root), "logs", *options, *([service] if service else []))
+    command = compose_command(engine, compose, "logs", *options, *([service] if service else []))
     with contextlib.suppress(KeyboardInterrupt):
         run(command, root, live=True)
 
 
 def stop(root: Path) -> None:
-    run(_compose_command(_compose(root), "down"), root, live=True)
+    engine, compose = _compose(root)
+    run(compose_command(engine, compose, "down"), root, live=True)
     (state_dir(root) / DETACHED_MARKER).unlink(missing_ok=True)
 
 
-def _compose(root: Path) -> Path:
+def _compose(root: Path) -> tuple[str, Path]:
     compose = compose_file(root)
     if compose is None:
         raise KilnError("no podman in this project: ion repo set podman=true, on a branch")
-    require_tools("podman", "podman-compose")
-    return compose
-
-
-def _compose_command(compose: Path, *arguments: str) -> list[str]:
-    return ["podman-compose", "-f", str(compose), *arguments]
+    engine = require_container_engine()
+    if engine == "podman":
+        require_tools("podman-compose")
+    return engine, compose

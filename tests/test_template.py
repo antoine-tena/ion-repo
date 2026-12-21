@@ -1063,21 +1063,23 @@ def test_protected_branches_replace_develop_beside_main_in_pre_commit(tmp_path: 
 
 
 @pytest.mark.parametrize(("bot", "cron"), [("weekly", "0 6 * * 1"), ("monthly", "0 6 1 * *")])
-def test_kiln_bot_runs_on_its_schedule_and_is_off_by_default(
+def test_ion_repo_bot_runs_on_its_schedule_and_is_off_by_default(
     tmp_path: Path, bot: str, cron: str
 ) -> None:
     """ion-repo#T-59: off by default (a private repo pays its minutes), the answer kept only when
     set."""
     default = generate(tmp_path / "default")
-    assert not (default / ".github/workflows/kiln-bot.yml").exists()
+    assert not (default / ".github/workflows/ion-repo-bot.yml").exists()
     assert "update_bot" not in (default / ".copier-answers.yml").read_text()
 
     project = generate(tmp_path / bot, update_bot=bot)
-    workflow = yaml.safe_load((project / ".github/workflows/kiln-bot.yml").read_text())
+    workflow = yaml.safe_load((project / ".github/workflows/ion-repo-bot.yml").read_text())
     assert workflow[True]["schedule"] == [{"cron": cron}]
     job = workflow["jobs"]["bot"]
     assert job["uses"].startswith("antoine-tena/ion-repo/.github/workflows/bot.yml@")
-    assert job["secrets"] == {"token": "${{ secrets.KILN_BOT_TOKEN }}"}
+    assert job["secrets"] == {
+        "token": "${{ secrets.ION_REPO_BOT_TOKEN || secrets.KILN_BOT_TOKEN }}"
+    }
     assert f"update_bot: {bot}" in (project / ".copier-answers.yml").read_text()
 
 

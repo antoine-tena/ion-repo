@@ -1,14 +1,15 @@
-{#- The ion-repo release the project comes from, as in ci.yml: kiln-bot runs at that release, and
+{#- The ion-repo release the project comes from, as in ci.yml: ion-repo-bot runs at that release, and
     `ion repo update` moves it forward. -#}
 {%- set kiln_commit = _copier_answers._commit | default('') | string %}
 {%- set kiln_ref = kiln_commit if (kiln_commit.startswith('v') and '-g' not in kiln_commit) else 'develop' -%}
 {%- set kiln_pin = (_copier_conf.vcs_ref_hash ~ ' # ' ~ kiln_ref) if kiln_ref != 'develop' else 'develop' -%}
-name: kiln-bot
+name: ion-repo-bot
 
-# kiln-bot ({{ update_bot }}): `ion repo update` then `ion repo fix` on the branch kiln/bot, one pull
+# ion-repo-bot ({{ update_bot }}): `ion repo update` then `ion repo fix` on the branch ion-repo/bot, one pull
 # request kept up to date with the score before and after. A pull request opened with
 # GITHUB_TOKEN does not start the CI nor push workflows: a fine-grained token (contents, pull
-# requests and workflows: write) in the secret KILN_BOT_TOKEN fixes that. Off with `ion repo set update_bot=off`.
+# requests and workflows: write) in the secret ION_REPO_BOT_TOKEN (or KILN_BOT_TOKEN) fixes that.
+# Off with `ion repo set update_bot=off`.
 on:
   schedule:
 {%- if update_bot == 'monthly' %}
@@ -28,4 +29,4 @@ jobs:
       pull-requests: write
     uses: antoine-tena/ion-repo/.github/workflows/bot.yml@{{ kiln_pin }}
     secrets:
-      token: {{ '${{ secrets.KILN_BOT_TOKEN }}' }}
+      token: {{ '${{ secrets.ION_REPO_BOT_TOKEN || secrets.KILN_BOT_TOKEN }}' }}

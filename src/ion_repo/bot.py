@@ -1,6 +1,6 @@
-"""`ion repo bot`: kiln-bot's weekly run (ion-repo#T-59), "Dependabot for your methods".
+"""`ion repo bot`: ion-repo-bot's weekly run (ion-repo#T-59), "Dependabot for your methods".
 
-On the branch `kiln/bot`, started again from the last commit at each run: in an ion-repo repo
+On the branch `ion-repo/bot`, started again from the last commit at each run: in an ion-repo repo
 `ion repo update` first (the template, then the converters after it), then `ion repo fix`, each
 commit proven. What it brings becomes the body of one pull request kept up to date by the reusable
 workflow `bot.yml`: the score before and after, and the why of each commit. Nothing when nothing
@@ -17,8 +17,8 @@ from ion_score import fix, score, ui
 from ion_repo.shell import KilnError
 from ion_repo.stack import ANSWERS_FILE
 
-BRANCH = "kiln/bot"
-# What kiln-bot commits: a branch holding anything else is a person's work, never reset.
+BRANCH = "ion-repo/bot"
+# What ion-repo-bot commits: a branch holding anything else is a person's work, never reset.
 BOT_SUBJECT = re.compile(r"^(fix\([A-Z0-9-]+\)|chore\(ion-repo\)): ")
 GRID_URL = "https://github.com/antoine-tena/ion-repo/blob/develop/docs/reference.md"
 UPDATE_SUBJECT = "chore(ion-repo): ion-repo update to {version}"
@@ -57,20 +57,20 @@ def run(root: Path, *, update: bool = True, workflows: bool = True) -> Proposal:
     ]
     if not commits:
         fix.git(root, "branch", "-D", BRANCH)
-        ui.note("kiln-bot: nothing to propose, the repo is as ion-repo would make it.")
+        ui.note("ion-repo-bot: nothing to propose, the repo is as ion-repo would make it.")
         return Proposal(before, before, [], notes)
     return Proposal(before, _score_of(root, BRANCH), commits, notes, rebuilt=bool(left_out))
 
 
 def _start_branch(root: Path) -> None:
-    """`kiln/bot` from the last commit; refused when a person committed on it."""
+    """`ion-repo/bot` from the last commit; refused when a person committed on it."""
     if fix.git(root, "branch", "--list", BRANCH).strip():
         subjects = fix.git(root, "log", "--format=%s", f"HEAD..{BRANCH}").splitlines()
         foreign = [subject for subject in subjects if not BOT_SUBJECT.match(subject)]
         if foreign:
             raise KilnError(
-                f"{BRANCH} holds commits kiln-bot did not write ({foreign[0]}): "
-                "merge or delete the branch, kiln-bot then starts it again"
+                f"{BRANCH} holds commits ion-repo-bot did not write ({foreign[0]}): "
+                "merge or delete the branch, ion-repo-bot then starts it again"
             )
     fix.git(root, "branch", "-f", BRANCH, "HEAD")
 
@@ -105,7 +105,7 @@ def _without_workflows(root: Path) -> list[str]:
         fix.git(root, "branch", "-f", BRANCH, fix.git(copy, "rev-parse", "HEAD").strip())
     return [
         "Left out, they write GitHub workflows, which `GITHUB_TOKEN` may not push (a token with"
-        " the *Workflows* permission in `KILN_BOT_TOKEN` brings them): "
+        " the *Workflows* permission in `ION_REPO_BOT_TOKEN` brings them): "
         + "; ".join(f"`{subject}`" for subject in left_out)
     ]
 
@@ -168,7 +168,7 @@ def body(proposal: Proposal) -> str:
         lines += ["", "### Left for a person", *(f"- {note}" for note in proposal.notes)]
     lines += [
         "",
-        "Opened by kiln-bot (`ion repo bot`), started again from the default branch every run:"
+        "Opened by ion-repo-bot (`ion repo bot`), started again from the default branch every run:"
         " merge it as a whole, or close it to skip this week.",
     ]
     return "\n".join(lines) + "\n"

@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/kiln-logo.svg" alt="Le logo d'Ion : un ion en vol, en pixel art" width="270">
+<img src="docs/assets/ion-repo-logo.svg" alt="Le logo d'Ion : un ion en vol, en pixel art" width="270">
 
 # ion-repo
 
@@ -10,7 +10,7 @@
 
 ion-repo donne à Claude Code de quoi construire des repos de qualité production, remettre les vôtres à ce niveau, et les garder ainsi.
 
-[![CI](https://github.com/antoine-tena/ion-repo/actions/workflows/kiln.yml/badge.svg?branch=develop)](https://github.com/antoine-tena/ion-repo/actions/workflows/kiln.yml)
+[![CI](https://github.com/antoine-tena/ion-repo/actions/workflows/ion-repo.yml/badge.svg?branch=develop)](https://github.com/antoine-tena/ion-repo/actions/workflows/ion-repo.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/antoine-tena/ion-repo/badge)](https://scorecard.dev/viewer/?uri=github.com/antoine-tena/ion-repo)
 [![Licence : MIT](https://img.shields.io/badge/licence-MIT-4c4c4c.svg)](LICENSE)
 
@@ -56,7 +56,7 @@ aucune IA et ne demande aucune clé d'API.
   commit par règle, chacun prouvé, mis de côté si vos contrôles passent au rouge.
   `ion repo score --roadmap` confie le reste à Claude Code en une courte liste, fichier et ligne
   compris, et `/repo:modernize` la traite, chaque écart prouvé comblé par `ion repo score --rule`.
-  [kiln-bot](docs/reference.fr.md) apporte les correctifs en pull request chaque
+  [ion-repo-bot](docs/reference.fr.md) apporte les correctifs en pull request chaque
   semaine, en un copier-coller.
 - Des skills pour les worktrees, les fusions, les versions et les relectures ; des hooks qui
   tiennent Claude à l'écart de `main` et `develop` ; une status line qui montre la CI, les
@@ -91,6 +91,8 @@ uv tool install ion-sh       # la commande `ion` ; uv installe Python 3.14 s'il 
 ion add repo                 # ion-repo
 ion repo install             # hors d'un repo : le plugin Claude Code d'ion-repo dans chaque session
 ```
+
+Complétion shell : `eval "$(ion-repo completion bash)"` (`~/.bashrc`), `eval "$(ion-repo completion zsh)"` (`~/.zshrc`), ou `ion-repo completion fish | source` (`~/.config/fish/config.fish`).
 
 En venant de kiln : le dernier `kiln-cli` vous fait passer à son premier lancement
 (`uv tool install kiln-cli@latest`, puis lancez-le une fois).
@@ -146,8 +148,8 @@ seule, retour arrière automatique, sauvegardes restaurées), un front Nuxt sur 
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/kiln-flow-dark.svg">
-    <img src="docs/assets/kiln-flow-light.svg" alt="Une version, tous les repos à jour : ion-repo, puis une candidate essayée sur les repos d'ion-repo, la version sur PyPI, une répétition sur un clone de votre repo, puis ion repo update la fusionne seulement si les contrôles passent" width="820">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/ion-repo-flow-dark.svg">
+    <img src="docs/assets/ion-repo-flow-light.svg" alt="Une version, tous les repos à jour : ion-repo, puis une candidate essayée sur les repos d'ion-repo, la version sur PyPI, une répétition sur un clone de votre repo, puis ion repo update la fusionne seulement si les contrôles passent" width="820">
   </picture>
 </p>
 
@@ -163,7 +165,7 @@ et `ion repo update` montre les nouveautés de chaque version qu'il traverse. Un
 ## Le standard Ion
 
 <p align="center">
-  <img src="docs/assets/kiln-rule.svg" alt="ion repo standard pinned-actions : pourquoi la règle tient, son thème, sa portée et son niveau, sa détection et sa correction, sa source vérifiée à une date, et comment y déroger" width="820">
+  <img src="docs/assets/ion-repo-rule.svg" alt="ion repo standard pinned-actions : pourquoi la règle tient, son thème, sa portée et son niveau, sa détection et sa correction, sa source vérifiée à une date, et comment y déroger" width="820">
 </p>
 <p align="center"><i><code>ion repo standard &lt;ID&gt;</code> : une règle en entier, avec sa raison, une source vérifiée à une date, et la façon pour un repo d'y déroger.</i></p>
 
