@@ -47,6 +47,7 @@ COMMAND_GROUPS = (
             "backlog",
             "session",
             "worktree",
+            "cleanup",
             "pause",
             "token",
             "frame",
@@ -89,6 +90,7 @@ NO_RECAP_COMMANDS = frozenset(
         "pause",
         "token",
         "worktree",
+        "cleanup",
         "open",
         "frame",
         "eval-skills",
@@ -260,6 +262,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_pause_command(commands)
     _add_token_command(commands)
     _add_worktree_command(commands)
+    _add_cleanup_command(commands)
     _add_open_command(commands)
     _add_frame_command(commands)
     _add_eval_skills_command(commands)
@@ -443,6 +446,21 @@ def _add_worktree_command(commands: argparse._SubParsersAction[_KilnParser]) -> 
         "worktree", help="create a work branch in a ready-to-use git worktree"
     )
     worktree_parser.add_argument("branch", help="branch name (e.g. feat/my-feature)")
+
+
+def _add_cleanup_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
+    cleanup_parser = commands.add_parser(
+        "cleanup", help="classify worktrees and branches, remove safe ones, or undo"
+    )
+    cleanup_parser.add_argument(
+        "--dry-run", action="store_true", help="classify without removing anything"
+    )
+    cleanup_parser.add_argument(
+        "--undo",
+        action="store_true",
+        help="restore worktrees and branches removed by the last cleanup",
+    )
+    cleanup_parser.add_argument("--json", action="store_true", help="output the report as JSON")
 
 
 def _add_open_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
@@ -809,6 +827,15 @@ def dispatch(arguments: argparse.Namespace) -> list[str]:
         from ion_repo import worktree
 
         worktree.create_worktree(Path.cwd(), arguments.branch)
+    elif arguments.command == "cleanup":
+        from ion_repo import cleanup
+
+        cleanup.cleanup(
+            Path.cwd(),
+            dry_run=arguments.dry_run,
+            undo=arguments.undo,
+            as_json=arguments.json,
+        )
     elif arguments.command == "open":
         from ion_repo import desktop
 
