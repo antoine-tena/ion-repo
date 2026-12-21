@@ -13,7 +13,7 @@ import yaml
 from ion_repo import adopt, cli, interview, questions, recommend, situation
 from ion_repo.config import UserConfig, load_config, save_config, state_dir
 from ion_repo.interview import interview as run_interview
-from ion_repo.prompting import Prompter, choose
+from ion_repo.prompting import Prompter, Question, choose
 from ion_repo.shell import KilnError
 from ion_repo.situation import Plan, Situation, size_from
 
@@ -42,7 +42,7 @@ def terminal(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.parametrize("question", questions.TEMPLATE_QUESTIONS, ids=lambda q: q.key)
-def test_the_choices_are_those_of_the_template(question: questions.Question) -> None:
+def test_the_choices_are_those_of_the_template(question: Question) -> None:
     declared = COPIER[question.key]
 
     assert tuple(declared["choices"].items()) == question.choices
