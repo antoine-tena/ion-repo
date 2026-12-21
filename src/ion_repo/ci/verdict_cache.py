@@ -1,0 +1,168 @@
+"""Content-keyed job verdicts for `ion repo ci`: a job whose inputs did not change keeps its
+green verdict from an earlier commit.
+"""
+
+import hashlib
+import json
+import subprocess
+from collections.abc import Mapping
+from pathlib import Path
+
+from ion_repo.ci.jobs import DEFAULTS, LEGACY_INPUTS, RELAYS, Plan
+from ion_repo.ci.workflow import INLINE_KIND, Job
+
+LIGHTHOUSE_CONFIGS = (
+    "lighthouserc.js",
+    "lighthouserc.cjs",
+    "lighthouserc.json",
+    ".lighthouserc.js",
+    ".lighthouserc.json",
+)
+PYTHON_ROOT_CONFIGS = ("charter.toml", "pyproject.toml", ".python-version")
+
+
+def job_content_hash(root: Path, sha: str, plan: Plan) -> str:
+    """SHA-256 of the job's definition and the git tree/blob hashes of the files it reads."""
+    paths = _watched_paths(root, sha, plan)
+    payload = {
+        "job": _job_signature(plan.job),
+        "paths": {path: _git_object_hash(root, sha, path) for path in paths},
+        "extra": _extra_refs(root, plan),
+    }
+    encoded = json.dumps(payload, sort_keys=True).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def read_cached_verdict(store: Path, content_hash: str) -> str | None:
+    """Returns the commit SHA of a green cached verdict for `content_hash`, or None."""
+    path = store / f"{content_hash}.json"
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        return None
+    if not isinstance(data, dict) or data.get("is_success") is not True:
+        return None
+    sha = data.get("sha")
+    return sha if isinstance(sha, str) and sha else None
+
+
+def write_cached_verdict(store: Path, content_hash: str, sha: str, job_name: str) -> None:
+    """Records a green job verdict under `content_hash` atomically."""
+    store.mkdir(parents=True, exist_ok=True)
+    path = store / f"{content_hash}.json"
+    temporary = path.with_suffix(".json.tmp")
+    payload = {"sha": sha, "job": job_name, "is_success": True}
+    temporary.write_text(json.dumps(payload, sort_keys=True) + "\n", encoding="utf-8")
+    temporary.replace(path)
+
+
+def _job_signature(job: Job) -> Mapping[str, object]:
+    if job.kind == INLINE_KIND:
+        return {
+            "name": job.name,
+            "kind": job.kind,
+            "commands": list(job.commands),
+            "service_images": dict(job.service_images),
+            "database": job.database,
+            "env": dict(job.env),
+            "url_names": dict(job.url_names),
+        }
+    kind = RELAYS.get(job.kind, job.kind)
+    given = {LEGACY_INPUTS.get(name, name): value for name, value in job.inputs.items()}
+    return {"name": job.name, "kind": kind, "inputs": {**DEFAULTS[kind], **given}}
+
+
+def _normalized_inputs(job: Job) -> dict[str, str]:
+    kind = RELAYS.get(job.kind, job.kind)
+    given = {LEGACY_INPUTS.get(name, name): value for name, value in job.inputs.items()}
+    return {**DEFAULTS[kind], **given}
+
+
+def _watched_paths(root: Path, sha: str, plan: Plan) -> list[str]:
+    job = plan.job
+    if job.kind == INLINE_KIND:
+        return [""]
+    kind = RELAYS.get(job.kind, job.kind)
+    inputs = _normalized_inputs(job)
+    paths = _paths_for_kind(root, sha, kind, inputs)
+    # Collapse to [""] whenever the whole repo tree is already included.
+    cleaned = {p.strip("/") if p not in ("", ".") else "" for p in paths}
+    return [""] if "" in cleaned else sorted(cleaned)
+
+
+def _paths_for_kind(root: Path, sha: str, kind: str, inputs: Mapping[str, str]) -> list[str]:
+    if kind in ("django", "python"):
+        return [inputs["directory"], *PYTHON_ROOT_CONFIGS]
+    if kind == "pnpm":
+        return [inputs["directory"], *LIGHTHOUSE_CONFIGS]
+    if kind == "api-contract":
+        return [
+            inputs["backend"],
+            inputs["frontend"],
+            inputs.get("schema", "openapi.json"),
+            "oasdiff-levels.txt",
+            "oasdiff-ignore.txt",
+        ]
+    if kind == "security":
+        paths = list(inputs["uv"].split())
+        if inputs["pnpm"]:
+            paths.append(inputs["pnpm"])
+        if inputs["maven"]:
+            paths.append(inputs["maven"])
+        return [*paths, *_cargo_lockfiles(root, sha)]
+    if kind == "infra":
+        paths = [".github/workflows", *inputs["image"].split(), *inputs["shellcheck"].split()]
+        if inputs["containerfiles"]:
+            paths.append("")
+        if inputs["caddyfile"]:
+            paths.append(inputs["caddyfile"])
+        if inputs["compose"]:
+            paths.append(inputs["compose"])
+        return paths
+    # `charter` and `secrets` inspect the whole repository.
+    return [""]
+
+
+def _extra_refs(root: Path, plan: Plan) -> dict[str, str]:
+    if plan.job.kind == INLINE_KIND:
+        return {}
+    kind = RELAYS.get(plan.job.kind, plan.job.kind)
+    if kind != "api-contract":
+        return {}
+    inputs = _normalized_inputs(plan.job)
+    base = inputs.get("breaking-base", "main")
+    if not base:
+        return {}
+    schema = inputs.get("schema", "openapi.json").strip("/")
+    return {f"origin/{base}:{schema}": _git_rev_parse(root, f"origin/{base}:{schema}")}
+
+
+def _git_object_hash(root: Path, sha: str, path: str) -> str:
+    spec = f"{sha}^{{tree}}" if path in ("", ".") else f"{sha}:{path.strip('/')}"
+    return _git_rev_parse(root, spec)
+
+
+def _git_rev_parse(root: Path, spec: str) -> str:
+    completed = subprocess.run(
+        ["git", "rev-parse", "--verify", spec],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return completed.stdout.strip() if completed.returncode == 0 else "missing"
+
+
+def _cargo_lockfiles(root: Path, sha: str) -> list[str]:
+    completed = subprocess.run(
+        ["git", "ls-tree", "-r", "--name-only", sha],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if completed.returncode != 0:
+        return []
+    return [line for line in completed.stdout.splitlines() if Path(line).name == "Cargo.lock"]
