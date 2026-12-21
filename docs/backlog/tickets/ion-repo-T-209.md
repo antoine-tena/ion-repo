@@ -7,7 +7,7 @@
 - **Origin**: ion-repo score ideas of 24 October 2026 (One model of the repo, One measure drives every
   command), made a ticket on 25 October 2026 at antoine's request
 
-Planned in v0.6.6, "One answer to "what is this repo"": Score, fix, adopt, dev and check read one
+Planned in v0.7.6, "One answer to "what is this repo"": Score, fix, adopt, dev and check read one
 model: components with their roles, so a Django rule never reads `frontend/` and one helper script
 doesn't make a repo Python.
 

@@ -65,9 +65,9 @@ def transcript_custom_title(session_id: str, claude_dir: Path | None = None) -> 
     title = ""
     for transcript in projects.glob(f"*/{session_id}.jsonl"):
         try:
-            for line in transcript.read_text(encoding="utf-8", errors="replace").splitlines():
-                if '"custom-title"' not in line:
-                    continue
+            with transcript.open("rb") as lines:  # many megabytes: never held whole
+                titles = [line for line in lines if b'"custom-title"' in line]
+            for line in titles:
                 entry = json.loads(line)
                 if isinstance(entry, dict) and entry.get("type") == "custom-title":
                     custom = entry.get("customTitle")
@@ -99,7 +99,8 @@ def auto_name(
     sessions = config.state_dir() / SESSIONS_DIR
     path = sessions / f"{session}.json"
     existing = _read_session(path)
-    if existing.get("manual"):
+    # A record written before `manual` existed carries the person's name too.
+    if existing.get("manual", "paused" in existing):
         return None
     if transcript_custom_title(session, claude_dir):
         return None

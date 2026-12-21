@@ -51,6 +51,9 @@ from typing import TYPE_CHECKING, TypeVar
 if TYPE_CHECKING:
     import argparse
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), "hooks"))
+import score_cache
+
 CACHE = os.path.expanduser("~/.cache/claude-statusline")
 T = TypeVar("T")
 STYLES = ("plain", "band", "classic", "classic-band")
@@ -1510,9 +1513,11 @@ def collect_repo(status: Status, cwd: str, top: str, gitdir: str = "", common_di
             status.env.append(
                 [
                     {
+                        "ion-repo ci: success": Item("CI ✓"),
+                        "ion-repo ci: failure": Item("CI ✗", 3),
+                        # Notes written before ion-repo 0.4.18 (and by kiln 0.3).
                         "kiln ci: success": Item("CI ✓"),
                         "kiln ci: failure": Item("CI ✗", 3),
-                        # Notes written by kiln 0.3.
                         "kiln ci : succès": Item("CI ✓"),
                         "kiln ci : échec": Item("CI ✗", 3),
                     }.get(note, Item("CI rerun needed", 1, "CI rerun"))
@@ -1599,6 +1604,14 @@ def collect_repo(status: Status, cwd: str, top: str, gitdir: str = "", common_di
     if mine:
         up = sum(1 for _, s in mine if s == "running")
         status.env.append([Item(f"podman {up}/{len(mine)}")])
+
+    # cached ion-repo score, kept fresh in the background and by the edit hook
+    val, age = score_cache.read(top)
+    if val is None or age > score_cache.DEFAULT_TTL:
+        score_cache.refresh_async(top)
+    if val is not None:
+        level = 0 if val >= 90 else (1 if val >= 70 else (2 if val >= 50 else 3))
+        status.env.append([Item(f"score {val}", level)])
     return main
 
 
@@ -1656,8 +1669,43 @@ def sweep_hint() -> str:
     return " · nothing to kill"
 
 
+def renamed(sid: str, transcript_path: str) -> str:
+    """The last `/rename` of the session, or "". Only what the transcript gained since the last
+    time is read: it grows to many megabytes, and this runs every few seconds."""
+    kept = os.path.join(CACHE, f"{sid}-title")
+    offset, title = 0, ""
+    with contextlib.suppress(OSError, ValueError, TypeError):
+        offset, title = json.loads(read(kept))
+    start = offset
+    try:
+        with open(transcript_path, "rb") as file:
+            if file.seek(0, os.SEEK_END) < offset:
+                offset, title = 0, ""
+            file.seek(offset)
+            for line in file:
+                if not line.endswith(b"\n"):
+                    break  # still being written: read again next time
+                offset += len(line)
+                if b'"custom-title"' not in line:
+                    continue
+                with contextlib.suppress(ValueError):
+                    entry = json.loads(line)
+                    if isinstance(entry, dict) and entry.get("type") == "custom-title":
+                        title = str(entry.get("customTitle") or "").strip()
+        if offset != start:
+            os.makedirs(CACHE, exist_ok=True)
+            partial = f"{kept}.{os.getpid()}"
+            with open(partial, "w", encoding="utf-8") as file:
+                json.dump([offset, title], file)
+            os.replace(partial, kept)
+    except OSError:
+        pass
+    return title
+
+
 def session_name(sid: str, transcript_path: str = "") -> str:
-    """The session's name from `~/.local/state/ion-repo/sessions/<id>.json` or `/rename`."""
+    """The name `ion repo pause` or `/rename` gave the session, else the one ion-repo drew from its
+    branch or ticket (`~/.local/state/ion-repo/sessions/<id>.json`)."""
     if not sid or "/" in sid:
         return ""
     state_home = os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state"))
@@ -1668,26 +1716,10 @@ def session_name(sid: str, transcript_path: str = "") -> str:
             record = data
     except (OSError, ValueError):
         pass
-    if record.get("manual") and isinstance(record.get("name"), str) and record["name"]:
-        return record["name"]
-    if transcript_path and os.path.isfile(transcript_path):
-        custom = ""
-        try:
-            with open(transcript_path, encoding="utf-8", errors="replace") as file:
-                for line in file:
-                    if '"custom-title"' not in line:
-                        continue
-                    entry = json.loads(line)
-                    if isinstance(entry, dict) and entry.get("type") == "custom-title":
-                        value = entry.get("customTitle")
-                        if isinstance(value, str) and value.strip():
-                            custom = value.strip()
-        except (OSError, ValueError):
-            pass
-        if custom:
-            return custom
-    name = record.get("name")
-    return name if isinstance(name, str) else ""
+    name = str(record.get("name") or "")
+    if name and record.get("manual"):
+        return name
+    return (renamed(sid, transcript_path) if transcript_path else "") or name
 
 
 def collect_session(status: Status, d: dict, main: str) -> None:

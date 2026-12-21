@@ -10,10 +10,12 @@ log. A server whose port is taken runs on the next free one (`ports`), kept in i
 import contextlib
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
 import time
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -23,8 +25,10 @@ from ion_repo.dev.foreground import PREFIX_COLORS, service_prefix, stop_all
 from ion_repo.dev.ports import (
     DEV_PORTS,
     PORT_TRIES,
+    PROC,
     Ports,
     declared_port,
+    group_and_session,
     listener,
     listens,
     serves,
@@ -56,23 +60,35 @@ def others_running(root: Path) -> bool:
     return any(is_alive(record["pid"]) for _, record in _others_records(root))
 
 
-def _others_records(root: Path) -> list[tuple[Path, dict[str, Any]]]:
-    """The records of the repo's other worktrees, with the git folder each one lives in."""
+def _worktree_folders(root: Path) -> list[Path]:
     common = Path(capture(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], root))
-    folders = [common / STATE_DIR, *(common / "worktrees").glob(f"*/{STATE_DIR}")]
-    own = state_dir(root).resolve()
+    return [common / STATE_DIR, *(common / "worktrees").glob(f"*/{STATE_DIR}")]
+
+
+def _all_records(root: Path) -> list[tuple[Path, str, dict[str, Any]]]:
+    """Every record of the repo's worktrees, with the git folder and label of each."""
     return [
-        (folder.parent, record)
-        for folder in folders
-        if folder.resolve() != own
-        for record in _records_in(folder).values()
+        (folder.parent, label, record)
+        for folder in _worktree_folders(root)
+        for label, record in _records_in(folder).items()
     ]
 
 
-def choose_ports(root: Path, commands: list[Command]) -> Ports:
-    """The port of each server: its stack's own, else the next free one. A server that cannot be
-    told another port is refused while its own is taken: its readiness would be answered by the
-    process holding it, and the URL shown would serve someone else's code (#60)."""
+def _others_records(root: Path) -> list[tuple[Path, dict[str, Any]]]:
+    """The records of the repo's other worktrees, with the git folder each one lives in."""
+    own = state_dir(root).parent.resolve()
+    return [
+        (git_dir, record) for git_dir, _, record in _all_records(root) if git_dir.resolve() != own
+    ]
+
+
+def choose_ports(
+    root: Path, commands: list[Command], requested: Mapping[str, int] | None = None
+) -> Ports:
+    """The port of each server: its `--port`, else its stack's own, else the next free one. A
+    server that cannot be told another port is refused while its own is taken: its readiness would
+    be answered by the process holding it, and the URL shown would serve someone else's code
+    (#60)."""
     reserved = {
         record["port"]
         for _, record in _others_records(root)
@@ -82,6 +98,17 @@ def choose_ports(root: Path, commands: list[Command]) -> Ports:
     refused = []
     for command in commands:
         own = declared_port(command) or DEV_PORTS.get(command.label)
+        req = (requested or {}).get(command.label)
+        if req is not None:
+            if own is None or (req != own and with_port(command, req) is None):
+                refused.append(f"{command.label} cannot be told port {req}")
+                continue
+            if _is_taken(req, reserved | set(chosen.values())):
+                holder = _holder(root, req)
+                refused.append(f"port {req} ({command.label}) is taken by {holder}{_hint(holder)}")
+                continue
+            chosen[command.label] = req
+            continue
         if own is None:
             continue
         if not _is_taken(own, reserved | set(chosen.values())):
@@ -176,7 +203,11 @@ def start(root: Path, commands: list[Command], ports: Ports | None = None) -> No
         with (folder / f"{command.label}.log").open("w", encoding="utf-8") as output:
             process = spawn(root, command, env, output, full_stack=full_stack, ports=ports)
         processes.append(process)
-        record = {"pid": process.pid, "port": ports.of(command.label)}
+        record = {
+            "pid": process.pid,
+            "port": ports.of(command.label),
+            "started_at": time.time(),
+        }
         (folder / f"{command.label}.json").write_text(json.dumps(record), encoding="utf-8")
     try:
         _wait_ready(root, commands, processes, ports)
@@ -209,7 +240,59 @@ def _is_ready(port: int | None, pid: int, elapsed: float) -> bool:
     return serves(port, pid)
 
 
-def show_status(root: Path) -> None:
+def _status_badge(alive: bool, port: int | None, pid: int) -> tuple[str, str]:
+    if not alive:
+        return "stopped", ui.paint("stopped", ui.EMBER, bold=True)
+    if port and not serves(port, pid):
+        return "starting", ui.paint("starting", ui.GLOW, bold=True)
+    return "running", ui.paint("running", ui.MOSS, bold=True)
+
+
+def _process_rss_kb(pid: int) -> int | None:
+    """Total resident memory (kB) of the process group led by `pid`."""
+    if not PROC.is_dir():
+        return None
+    total = 0
+    found = False
+    for process in PROC.iterdir():
+        if not process.name.isdigit():
+            continue
+        if int(process.name) != pid and pid not in group_and_session(process):
+            continue
+        with contextlib.suppress(OSError):
+            status = (process / "status").read_text(encoding="utf-8")
+            if match := re.search(r"^VmRSS:\s*(\d+)\s*kB", status, re.MULTILINE):
+                total += int(match[1])
+                found = True
+    return total if found else None
+
+
+def _format_ram(rss_kb: int | None) -> str:
+    if rss_kb is None:
+        return "—"
+    if rss_kb < 1024:
+        return f"{rss_kb} KB"
+    mb = rss_kb / 1024
+    return f"{round(mb)} MB" if mb < 1024 else f"{mb / 1024:.1f} GB"
+
+
+def _format_age(started_at: float | None) -> str:
+    if started_at is None:
+        return "—"
+    seconds = max(0, int(time.time() - started_at))
+    if seconds < 60:
+        return f"{seconds}s"
+    if seconds < 3600:
+        return f"{seconds // 60}m"
+    if seconds < 86400:
+        return f"{seconds // 3600}h"
+    return f"{seconds // 86400}d"
+
+
+def show_status(root: Path, *, all_worktrees: bool = False) -> None:
+    if all_worktrees:
+        _show_all_status(root)
+        return
     found = records(root)
     if not found:
         ui.note("nothing runs in the background: ion repo dev")
@@ -217,14 +300,50 @@ def show_status(root: Path) -> None:
     width = max(len(label) for label in found)
     for label, record in found.items():
         port = record.get("port")
-        if not is_alive(record["pid"]):
-            state = ui.paint("stopped", ui.EMBER, bold=True) + f"  ion repo dev logs {label}"
-        elif port and not serves(port, record["pid"]):
-            state = ui.paint("starting", ui.GLOW, bold=True)
+        alive = is_alive(record["pid"])
+        plain, painted = _status_badge(alive, port, record["pid"])
+        if plain == "stopped":
+            state = painted + f"  ion repo dev logs {label}"
+        elif plain == "starting":
+            state = painted
         else:
             url = f"  http://localhost:{port}" if port else ""
-            state = ui.paint("running", ui.MOSS, bold=True) + url
+            state = painted + url
         print(f"{label:<{width}}  {state}")
+
+
+def _show_all_status(root: Path) -> None:
+    entries = _all_records(root)
+    if not entries:
+        ui.note("nothing runs in the background: ion repo dev")
+        return
+    own_git_dir = state_dir(root).parent.resolve()
+    rows = []
+    for git_dir, label, record in entries:
+        alive = is_alive(record["pid"])
+        port = record.get("port")
+        plain_state, painted_state = _status_badge(alive, port, record["pid"])
+        port_text = f"http://localhost:{port}" if port else "—"
+        wt_name = Path(_worktree_of(git_dir)).name
+        wt_text = f"{wt_name} (current)" if git_dir.resolve() == own_git_dir else wt_name
+        ram_text = _format_ram(_process_rss_kb(record["pid"])) if alive else "—"
+        started_at = record.get("started_at")
+        if started_at is None:
+            with contextlib.suppress(OSError):
+                started_at = (git_dir / STATE_DIR / f"{label}.json").stat().st_mtime
+        age_text = _format_age(started_at) if alive else "—"
+        rows.append((label, plain_state, painted_state, port_text, wt_text, ram_text, age_text))
+    w_label = max(len(row[0]) for row in rows)
+    w_state = max(len(row[1]) for row in rows)
+    w_port = max(len(row[3]) for row in rows)
+    w_wt = max(len(row[4]) for row in rows)
+    w_ram = max(len(row[5]) for row in rows)
+    for label, plain_state, painted_state, port_text, wt_text, ram_text, age_text in rows:
+        pad = " " * (w_state - len(plain_state))
+        print(
+            f"{label:<{w_label}}  {painted_state}{pad}  {port_text:<{w_port}}"
+            f"  {wt_text:<{w_wt}}  {ram_text:>{w_ram}}  {age_text}"
+        )
 
 
 def show_logs(root: Path, service: str | None, *, follow: bool) -> None:
@@ -276,16 +395,35 @@ def _tail(root: Path, label: str, count: int) -> str:
 
 def stop(root: Path) -> list[str]:
     """Stops the background processes; returns those that were running."""
-    found = records(root)
-    alive = {label: record["pid"] for label, record in found.items() if is_alive(record["pid"])}
-    for pid in alive.values():
+    return _stop_records([state_dir(root)])
+
+
+def stop_others(root: Path) -> list[str]:
+    """Stops the background processes of all other worktrees; returns what was stopped."""
+    own = state_dir(root).resolve()
+    folders = [
+        folder for folder in _worktree_folders(root) if folder.resolve() != own and folder.is_dir()
+    ]
+    return _stop_records(folders, with_worktree=True)
+
+
+def _stop_records(folders: list[Path], *, with_worktree: bool = False) -> list[str]:
+    alive: list[tuple[int, str]] = []
+    for folder in folders:
+        wt_name = Path(_worktree_of(folder.parent)).name if with_worktree else ""
+        for label, record in _records_in(folder).items():
+            if is_alive(record["pid"]):
+                name = f"{label} ({wt_name})" if with_worktree else label
+                alive.append((record["pid"], name))
+    for pid, _ in alive:
         signal_group(pid)
     deadline = time.monotonic() + STOP_SECONDS
-    while any(is_alive(pid) for pid in alive.values()) and time.monotonic() < deadline:
+    while any(is_alive(pid) for pid, _ in alive) and time.monotonic() < deadline:
         time.sleep(POLL_SECONDS)
-    for pid in alive.values():
+    for pid, _ in alive:
         if is_alive(pid):
             signal_group(pid, signal.SIGKILL)
-    for label in found:
-        (state_dir(root) / f"{label}.json").unlink(missing_ok=True)
-    return list(alive)
+    for folder in folders:
+        for stale in folder.glob("*.json") if folder.is_dir() else ():
+            stale.unlink(missing_ok=True)
+    return [name for _, name in alive]

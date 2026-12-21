@@ -9,11 +9,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/branch_guard.py\""
-          },
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/rtk.py\""
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/pre_bash.py\""
           }
         ]
       },

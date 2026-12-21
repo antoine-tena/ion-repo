@@ -25,7 +25,7 @@ def create_worktree(cwd: Path, branch: str) -> Path:
     _ensure_worktrees_ignored(main_tree)
 
     if _has_ref(main_tree, f"refs/heads/{branch}"):
-        run(["git", "worktree", "add", "-q", "--no-track", str(worktree), branch], main_tree)
+        run(["git", "worktree", "add", "-q", str(worktree), branch], main_tree)
     else:
         run(
             ["git", "worktree", "add", "-q", "--no-track", str(worktree), "-b", branch, base_ref],

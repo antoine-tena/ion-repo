@@ -24,6 +24,7 @@ from pathlib import Path
 
 import agent_io
 import paused
+import score_cache
 
 TICKET_HEADING = re.compile(r"^#{1,3}\s+(\S+#T-\d+|T-\d+)\s+·\s+(.+)$")
 STATUS_IN_PROGRESS = re.compile(
@@ -75,31 +76,36 @@ def lint_command(path: Path) -> tuple[list[str], Path] | None:
     return None
 
 
-def charter_command(path: Path) -> tuple[list[str], Path] | None:
-    if path.suffix not in CHARTER_SUFFIXES:
-        return None
+def git_root(path: Path) -> Path | None:
     top = subprocess.run(
         ["git", "-C", str(path.parent), "rev-parse", "--show-toplevel"],
         capture_output=True,
         text=True,
     ).stdout.strip()
+    return Path(top) if top else None
+
+
+def charter_command(path: Path) -> tuple[list[str], Path] | None:
+    if path.suffix not in CHARTER_SUFFIXES:
+        return None
+    top = git_root(path)
     if not top:
         return None
-    if any((Path(top) / name).exists() for name in CHARTER_FILES):
+    if any((top / name).exists() for name in CHARTER_FILES):
         # `charter` comes with ion-repo (uv tool install ion-repo) and checks the edited file only;
         # `charte`, its name before 0.4.0, only knows the whole repo.
         if engine := shutil.which("charter"):
-            return ([engine, "file", str(path)], Path(top))
+            return ([engine, "file", str(path)], top)
         engine = shutil.which("charte")
-        return ([engine], Path(top)) if engine else None
+        return ([engine], top) if engine else None
     script = (
         os.environ.get("ION_REPO_CHARTER_SCRIPT")
         or os.environ.get("KILN_CHARTER_SCRIPT")
         or os.environ.get("PROJET_CHARTE")
     )
-    if not script or not (Path(top) / script).exists():
+    if not script or not (top / script).exists():
         return None
-    return ([sys.executable, str(Path(top) / script)], Path(top))
+    return ([sys.executable, str(top / script)], top)
 
 
 def final_state_report(linter: str, report: str) -> str:
@@ -209,7 +215,8 @@ def _name_from_backlog(call: agent_io.Call, file_path: str) -> None:
             continue
         if ticket_id and (status := STATUS_IN_PROGRESS.match(line.strip())):
             branch = status.group(1) or git_branch
-            if is_legacy and git_branch and branch != git_branch:
+            # Another session's ticket, edited from here: not what this session works on.
+            if git_branch and branch != git_branch:
                 continue
             if branch and branch not in paused.SHARED_BRANCHES:
                 name = f"{ticket_id}: {title.removesuffix('...')}"
@@ -217,8 +224,21 @@ def _name_from_backlog(call: agent_io.Call, file_path: str) -> None:
                 return
 
 
+def refresh_score(paths: list[str]) -> None:
+    """Keep the cached ion-repo score fresh after edits in a git repo."""
+    seen: set[Path] = set()
+    for raw in paths:
+        if "node_modules" in raw or not os.path.isfile(raw):
+            continue
+        if (root := git_root(Path(raw))) and root not in seen:
+            seen.add(root)
+            score_cache.refresh_async(str(root), force=True)
+
+
 call = agent_io.read()
 for path in call.paths:
     _name_from_backlog(call, path)
-if found := [text for path in call.paths if (text := checked(path))]:
+found = [text for path in call.paths if (text := checked(path))]
+refresh_score(call.paths)
+if found:
     agent_io.report(call, "\n\n".join(found))

@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ion_repo.ci.workflow import INLINE_KIND, Job
+from ion_repo.shell import container_engine
 
 GENERATED_DIFF = "git diff --exit-code -- ':(top,attr:linguist-generated=true)'"
 EXPORT_OPENAPI = "uv run python manage.py export_openapi --check --output ../openapi.json"
@@ -290,11 +291,12 @@ OASDIFF_CONFIG = (
 
 def _breaking(schema: str, base: str) -> str:
     """The `breaking` job of api-contract.yml: the schema against the base branch's, by oasdiff."""
+    engine = container_engine() or "podman"
     return (
         f'base="$(mktemp)"; if ! git show "origin/{base}:{schema}" > "$base" 2>/dev/null; then\n'
         f'  echo "No {schema} on {base} yet: nothing to compare."; exit 0\nfi\n'
         f"{OASDIFF_CONFIG}"
-        f'podman run --rm -v "$base:/specs/base.json:ro" -v "$PWD/{schema}:/specs/head.json:ro" '
+        f'{engine} run --rm -v "$base:/specs/base.json:ro" -v "$PWD/{schema}:/specs/head.json:ro" '
         "$mounts "
         f"{OASDIFF} breaking /specs/base.json /specs/head.json --fail-on ERR $options"
     )

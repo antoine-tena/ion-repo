@@ -42,9 +42,9 @@ def transcript_custom_title(
     title = ""
     for transcript in candidates:
         try:
-            for line in transcript.read_text(encoding="utf-8", errors="replace").splitlines():
-                if '"custom-title"' not in line:
-                    continue
+            with transcript.open("rb") as lines:  # many megabytes: never held whole
+                titles = [line for line in lines if b'"custom-title"' in line]
+            for line in titles:
                 entry = json.loads(line)
                 if isinstance(entry, dict) and entry.get("type") == "custom-title":
                     custom = entry.get("customTitle")
@@ -81,7 +81,8 @@ def auto_name(
         return None
     path = SESSIONS_DIR / f"{session_id}.json"
     existing = _read_record(path)
-    if existing.get("manual"):
+    # A record `ion repo pause` wrote before `manual` existed carries the person's name too.
+    if existing.get("manual", "paused" in existing):
         return None
     if transcript_custom_title(session_id, transcript_path, claude_dir):
         return None
@@ -109,9 +110,17 @@ def _git(cwd: Path, *arguments: str) -> str:
 
 
 def forget(session_id: str) -> None:
-    """A resumed session leaves the list."""
-    if session_id and "/" not in session_id:
-        (SESSIONS_DIR / f"{session_id}.json").unlink(missing_ok=True)
+    """A resumed session leaves the list, and keeps its name."""
+    if not session_id or "/" in session_id:
+        return
+    path = SESSIONS_DIR / f"{session_id}.json"
+    record = _read_record(path)
+    if "paused" not in record:
+        return
+    record.setdefault("manual", True)
+    del record["paused"]
+    record.pop("next", None)
+    path.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 def listing(current: str = "", now: datetime.datetime | None = None) -> str:
