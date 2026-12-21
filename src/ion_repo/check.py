@@ -74,9 +74,11 @@ def run_checks(root: Path, with_tests: bool = False, changed: list[str] | None =
         if moved_from(root / directory / ".venv") is not None:
             step(f"{directory}: venv moved, packages reinstalled")
             run(sync_command(root / directory / ".venv"), root / directory)
+    commands = _check_commands(root, stack, with_tests, changed)
+    if commands:
+        step("Checks")
     run_log = Run()
-    for command in _check_commands(root, stack, with_tests, changed):
-        step(f"Check: {command.label}")
+    for command in commands:
         started = time.monotonic()
         outputs: list[str] = []
         if _run_check(root, command, outputs if with_tests else None) != 0:
