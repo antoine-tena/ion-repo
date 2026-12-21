@@ -879,9 +879,37 @@ def test_a_released_project_scores_100_on_kiln_grid(
 
     # The lockfiles are written by `ion repo new` right after the template (`lock_dependencies`).
     expected = {"LOCKED-DEPENDENCIES"}
-    if backend == "none" and frontend in ("nuxt", "next", "astro"):
+    if backend == "none" and frontend in ("next", "astro"):
         expected.add("TESTS-PRESENT")  # a front alone has no test yet (ion-repo#T-160)
     assert {gap.rule for gap in report.gaps} <= expected
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [
+        {"size": "tiny"},
+        {"size": "small"},
+        {"size": "medium"},
+        {"size": "large"},
+        {"size": "medium", "deploy": "vps"},
+        {"size": "medium", "frontend_deploy": "vercel"},
+        {"size": "medium", "worker": "celery"},
+        {"size": "medium", "ci_runner": "github"},
+        {"size": "medium", "license": "MIT", "language": "fr"},
+        {"size": "small", "production": False},
+        {"size": "medium", "serena": True},
+    ],
+)
+def test_a_released_django_nuxt_project_scores_100_for_every_size_and_option(
+    tmp_path: Path, released: tuple[Path, str], answers: dict[str, object]
+) -> None:
+    project_dir = generate_released(
+        released, tmp_path / "demo", backend="django", frontend="nuxt", **answers
+    )
+
+    report = score.score_repo(project_dir)
+
+    assert {gap.rule for gap in report.gaps} <= {"LOCKED-DEPENDENCIES"}
 
 
 def test_a_released_tool_published_on_pypi_scores_100_on_kiln_grid(

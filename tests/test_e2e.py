@@ -19,6 +19,7 @@ from pathlib import Path
 
 import copier
 import pytest
+from ion_score import score
 
 from ion_repo import renames
 from ion_repo.versions import release_version
@@ -112,6 +113,12 @@ def test_a_new_project_passes_its_own_checks(
     )  # fmt: skip
     assert_succeeded(created)
     assert_succeeded(run_kiln("check", cwd=tmp_path / "demo", env=kiln_env))
+    report = score.score_repo(tmp_path / "demo")
+    if backend == "none" and frontend == "astro":
+        assert {gap.rule for gap in report.gaps} <= {"TESTS-PRESENT"}
+    else:
+        assert report.gaps == ()
+        assert report.score == 100
 
 
 def git_tags(*options: str) -> list[str]:
@@ -224,6 +231,9 @@ def test_a_project_of_an_earlier_release_updates_cleanly(
 
     assert_succeeded(updated)
     assert_updated_cleanly(project, tag)
+    report = score.score_repo(project)
+    assert report.gaps == ()
+    assert report.score == 100
 
 
 @pytest.fixture(scope="session")
