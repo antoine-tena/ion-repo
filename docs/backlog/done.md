@@ -7,6 +7,7 @@ The closed tickets of kiln, most recent first, one line each:
 Earlier months: [done/](done/).
 
 - **2026-12-22** · ion-repo#T-360 · The plan renumbered: a minor every ten releases or so — releases regrouped into themed minors (v0.5.x to v0.9.x), roadmap, release rule, vision and tickets renumbered (docs/t360-renumber-plan) · opened 2026-10-26
+- **2026-12-22** · ion-repo#T-10 · Interface polish — every check runs under one `Checks` step, each `✓` line said once (feat/t10-check-single-step) · opened 2026-10-15
 - **2026-12-16** · ion-repo#T-178 · A lighter install: measured, nothing to trim on ion-repo's side — only copier's pygments (5 of 27 MB), install time unchanged (chore/t178-lighter-install)
 - **2026-12-16** · ion-repo#T-446 · The lint hook reports only the final state of a change — unused and undefined names left to the commit (fix/t446-lint-hook-final-state)
 - **2026-12-16** · ion-repo#T-99 · `ion repo doctor --fix`: the fixes applied, not just printed — one confirmation, then hook, plugin and upgrade (feat/t99-doctor-fix)
