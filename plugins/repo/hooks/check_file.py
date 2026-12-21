@@ -6,13 +6,16 @@ ruff for a .py (the nearest `.venv/bin/ruff` going up), ESLint with cache for a 
 the edited file alone (ratchets and floors run at commit and in CI), if it has a `charter.toml`
 (`charte.toml` before kiln 0.4), otherwise the script named by
 `ION_REPO_CHARTER_SCRIPT` (`PROJET_CHARTE` before 0.4; path relative to the root of the repo) in its
-`.claude/settings.json`. A charter violation is reported once, then again when it changes:
+`.claude/settings.json`. Unused and undefined names are left out of ruff and ESLint: between two
+edits of one change (an import added, its use next) they are false, and the commit and the checks
+still report them. A charter violation is reported once, then again when it changes:
 ongoing debt does not repeat its report at every edit. Works in a worktree too. Exit 2 = the
 report is sent back to the agent; without the tool installed, stay quiet.
 """
 
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -27,6 +30,18 @@ CHARTER_SUFFIXES = (".py", ".ts", ".vue", ".js", ".mjs", ".css")
 # before kiln 0.4.0 listed them all; today's counts them in one line).
 LEGACY_REPORT_END = "\nRègles de CLAUDE.md non vérifiées"
 CHARTER_FILES = ("charter.toml", "charte.toml")
+# What the other half of a change settles: a name not used yet, or not defined yet.
+RUFF_HALF_DONE = re.compile(r":\d+:\d+: F(?:401|821) ")
+RUFF_FINDING = re.compile(r":\d+:\d+: ")
+ESLINT_HALF_DONE = {
+    "no-undef",
+    "no-unused-vars",
+    "@typescript-eslint/no-unused-vars",
+    "unused-imports/no-unused-imports",
+    "unused-imports/no-unused-vars",
+    "vue/no-undef-components",
+    "vue/no-unused-components",
+}
 
 
 def find_upward(start: Path, relative: str) -> Path | None:
@@ -49,7 +64,8 @@ def lint_command(path: Path) -> tuple[list[str], Path] | None:
         if eslint:
             project = eslint.parents[2]
             cache = str(project / "node_modules/.cache/eslint-hook")
-            return ([str(eslint), "--cache", "--cache-location", cache, str(path)], project)
+            options = ["--no-color", "--cache", "--cache-location", cache]
+            return ([str(eslint), *options, str(path)], project)
     return None
 
 
@@ -80,6 +96,31 @@ def charter_command(path: Path) -> tuple[list[str], Path] | None:
     return ([sys.executable, str(Path(top) / script)], Path(top))
 
 
+def final_state_report(linter: str, report: str) -> str:
+    """The linter's report without the findings of a half-done change, "" when no error is left.
+
+    Read from the printed text: an `--ignore` of ruff would make `RUF100` report each `noqa`.
+    """
+    if linter == "ruff":
+        lines = report.splitlines()
+        kept = [line for line in lines if not RUFF_HALF_DONE.search(line)]
+        if len(kept) == len(lines):
+            return report
+        return "\n".join(kept) if any(map(RUFF_FINDING.search, kept)) else ""
+    if linter != "eslint":
+        return report
+    lines = report.splitlines()
+    kept = [line for line in lines if not (set(line.split()[-1:]) & ESLINT_HALF_DONE)]
+    if len(kept) == len(lines):
+        return report
+    if not any(line.split()[1:2] == ["error"] for line in kept):
+        return ""
+    # The totals count what was left out.
+    return "\n".join(
+        line for line in kept if not line.startswith("✖ ") and "potentially fixable" not in line
+    )
+
+
 def failure_report(command: tuple[list[str], Path] | None) -> str:
     if not command:
         return ""
@@ -93,7 +134,7 @@ def failure_report(command: tuple[list[str], Path] | None) -> str:
         return failure_report((argv[:1], cwd))
     if LEGACY_REPORT_END in report:
         report = report.split(LEGACY_REPORT_END)[0]
-    return report.strip()
+    return final_state_report(Path(argv[0]).name, report.strip()).strip()
 
 
 def is_new_charter_report(report: str, edited: Path) -> bool:

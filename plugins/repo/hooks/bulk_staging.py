@@ -1,5 +1,5 @@
 """Whether a `git add` or `git commit` stages files nobody named: `git add -A`, `--all`, `.`,
-`git commit -a`, `--all`. "Commit only the task's files", made mechanical by branch_guard.py.
+`git commit -a`, `--all`. "Commit only the task's files", made mechanical by pre_bash.py.
 """
 
 import re

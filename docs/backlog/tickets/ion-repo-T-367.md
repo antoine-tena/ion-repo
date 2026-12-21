@@ -7,7 +7,7 @@
 - **Origin**: review of similar public projects, 26 October 2026
   (`tillmeier/claude-code-guardrails`'s staging guard)
 
-Planned in v0.5.14, "Repos safe to hand to an agent". "Commit only the task's files" is an
+Planned in v0.6.3, "Repos safe to hand to an agent". "Commit only the task's files" is an
 instruction today; the branch guard can make it mechanical.
 - [x] `branch_guard.py` refuses `git add -A`, `git add --all`, `git add .`, `git commit -a` and
   `git commit --all`, and says to name the files; with ion-repo#T-167, judged in the repo the command

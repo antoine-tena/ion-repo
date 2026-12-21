@@ -7,7 +7,7 @@
 - **Origin**: ion-repo score ideas of 24 October 2026 (Rule format v2 and authoring, Nothing to do,
   Docs, teaching and reach), made a ticket on 25 October 2026 at antoine's request
 
-Planned in v0.6.5, "For more people": Tutorials that keep bringing visitors, the roadmap as a GitHub
+Planned in v0.7.5, "For more people": Tutorials that keep bringing visitors, the roadmap as a GitHub
 Project, a page per rule where searches land, the study every quarter, a folder or a zip scored as
 well as a repo.
 
