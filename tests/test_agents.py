@@ -62,7 +62,6 @@ def test_a_repo_that_never_said_keeps_claude_code_s_files(tmp_path: Path) -> Non
     assert not (silent / "AGENTS.md").exists() and not (silent / "GEMINI.md").exists()
 
 
-@pytest.mark.parametrize("chosen", [["codex"], ["cursor", "copilot"], []], ids=str)
 def test_no_blank_line_trails_the_instructions(tmp_path: Path) -> None:
     alone = generate(tmp_path / "alone", **PLUGIN_REPO)
     others = generate(tmp_path / "others", agents=["codex"], **PLUGIN_REPO)
@@ -71,6 +70,7 @@ def test_no_blank_line_trails_the_instructions(tmp_path: Path) -> None:
     assert (others / "AGENTS.md").read_text().endswith("\n\n## Notes\n")
 
 
+@pytest.mark.parametrize("chosen", [["codex"], ["cursor", "copilot"], []], ids=str)
 def test_without_claude_code_the_rules_stay_as_text(tmp_path: Path, chosen: list[str]) -> None:
     project = generate(tmp_path / "demo", agents=chosen, **PLUGIN_REPO)
 
