@@ -33,17 +33,23 @@ from ion_repo.ci.progress import (
 )
 from ion_repo.ci.services import is_alive, remove_orphan_containers
 from ion_repo.ci.verdict import (
-    LEGACY_SUCCESS_LINE,
+    LEGACY_SUCCESS_LINES,
     SUCCESS_LINE,
     JobOutcome,
     Verdict,
     read_verdict,
     record_verdict,
 )
-from ion_repo.ci.verdict_cache import job_content_hash, read_cached_verdict, write_cached_verdict
+from ion_repo.ci.verdict_cache import (
+    is_cacheable,
+    job_content_hash,
+    job_folder,
+    kept_verdicts,
+    write_cached_verdict,
+)
 from ion_repo.ci.workflow import INFORMATIVE_WORKFLOWS, Job, load_jobs
 from ion_repo.dev.processes import pnpm_install_command
-from ion_repo.shell import KilnError, capture, require_tools
+from ion_repo.shell import KilnError, capture, require_container_engine, require_tools
 
 CACHE_DIR = Path.home() / ".cache" / "ion-repo" / "ci"
 LEGACY_CACHE_DIR = Path.home() / ".cache" / "kiln" / "ci"  # before ion-repo 0.4.15
@@ -59,7 +65,8 @@ def run_local_ci(
     should_keep: bool,
     is_cold: bool = False,
 ) -> Verdict:
-    require_tools("git", "uv", "podman")
+    require_tools("git", "uv")
+    require_container_engine()
     if orphan_count := remove_orphan_containers():
         say(f"{orphan_count} containers of an interrupted ion repo ci removed")
     if orphan_count := _remove_orphan_workspaces(root):
@@ -75,16 +82,13 @@ def run_local_ci(
         gaps = _own_gaps(jobs, skipped_jobs)
         skipped += [(name, "left out by --skip") for name in sorted(skipped_jobs)]
         verdict_store = CACHE_DIR / "verdicts" / _repo_name(root)
-        hashes = {plan.job.name: job_content_hash(workspace.root, sha, plan) for plan in plans}
-        cached_from = (
-            {}
-            if is_cold
-            else {
-                plan.job.name: source
-                for plan in plans
-                if (source := read_cached_verdict(verdict_store, hashes[plan.job.name]))
-            }
-        )
+        folders = {folder for plan in plans if (folder := job_folder(plan))}
+        hashes = {
+            plan.job.name: job_content_hash(workspace.root, sha, plan, folders)
+            for plan in plans
+            if is_cacheable(plan)
+        }
+        cached_from = {} if is_cold else kept_verdicts(verdict_store, plans, hashes)
         active_plans = [plan for plan in plans if plan.job.name not in cached_from]
         say(
             f"ion repo ci {sha[:SHORT_SHA]}: {len(active_plans)} jobs replayed, "
@@ -126,7 +130,12 @@ def run_local_ci(
         else:
             by_name = {outcome.name: outcome for outcome in active_outcomes}
             outcomes = [
-                by_name.get(plan.job.name) or JobOutcome(plan.job.name, is_success=True)
+                by_name.get(plan.job.name)
+                or JobOutcome(
+                    plan.job.name,
+                    is_success=True,
+                    kept_from=cached_from.get(plan.job.name, "")[:SHORT_SHA],
+                )
                 for plan in plans
             ]
     finally:
@@ -194,7 +203,7 @@ def show_verdict(root: Path, revision: str) -> bool:
         print(f"{sha[:SHORT_SHA]} was never replayed by ion repo ci (ion repo ci {revision}).")
         return False
     print(note, end="")
-    return note.startswith((SUCCESS_LINE, LEGACY_SUCCESS_LINE))
+    return note.startswith((SUCCESS_LINE, *LEGACY_SUCCESS_LINES))
 
 
 def _interrupted_run(root: Path, sha: str) -> tuple[str, float] | None:

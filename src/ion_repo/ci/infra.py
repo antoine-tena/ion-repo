@@ -8,6 +8,7 @@ from pathlib import Path
 
 from ion_repo.ci.jobs import Plan, Step
 from ion_repo.ci.workflow import Job
+from ion_repo.shell import compose_label, container_engine
 
 # Images of an `infra` job are tagged with the run's prefix (`ION_REPO_CI_PREFIX`, set by
 # execution.py: container prefix, job, PID), lowercased as podman requires, and removed after.
@@ -26,9 +27,10 @@ def _image_tag(name: str) -> str:
     return f'{IMAGE_PREFIX}-{safe}"'
 
 
-def _compose_command(inputs: Mapping[str, str]) -> str:
+def _compose_command(engine: str, inputs: Mapping[str, str]) -> str:
     setup = inputs["preparation"] or inputs["setup"]
     variables = "\n".join(line for line in inputs["env"].splitlines() if line.strip())
+    compose_cmd = f"uvx {compose_label(engine)}" if engine == "podman" else compose_label(engine)
     # A preparation with sudo is written for a disposable runner: never replayed on this machine.
     return (
         f"SETUP={shlex.quote(setup)}\n"
@@ -38,11 +40,11 @@ def _compose_command(inputs: Mapping[str, str]) -> str:
         '  *) bash -c "$SETUP" ;;\n'
         "esac\n"
         f"set -a\neval {shlex.quote(variables)}\nset +a\n"
-        f"uvx podman-compose -f {shlex.quote(inputs['compose'])} config > /dev/null"
+        f"{compose_cmd} -f {shlex.quote(inputs['compose'])} config > /dev/null"
     )
 
 
-def _caddy_command(mount: str) -> str:
+def _caddy_command(engine: str, mount: str) -> str:
     """Validate the Caddyfile with throwaway certificates in /etc/caddy/certs.
 
     A Caddyfile may name `tls <cert> <key>` files that only exist on the server; the GitHub
@@ -56,7 +58,7 @@ def _caddy_command(mount: str) -> str:
         'chmod 644 "$certs"/*'
     )
     run = (
-        f'podman run --rm -v {mount} -v "$certs":/etc/caddy/certs:ro,Z '
+        f'{engine} run --rm -v {mount} -v "$certs":/etc/caddy/certs:ro,Z '
         f"{CADDY_IMAGE} {CADDY_VALIDATE}"
     )
     return f'{certs} && {{ {run}; status=$?; rm -rf "$certs"; exit $status; }}'
@@ -64,16 +66,17 @@ def _caddy_command(mount: str) -> str:
 
 def plan_infra(job: Job, inputs: Mapping[str, str]) -> Plan:
     """infra.yml: each step only when its input is set; images removed whatever happens."""
+    engine = container_engine() or "podman"
     steps: list[Step] = []
     tags: list[str] = []
     for directory in inputs["image"].split():
         tags.append(_image_tag(Path(directory.rstrip("/")).name))
-        command = f"podman build --pull -t {tags[-1]} {shlex.quote(directory)}"
-        steps.append(Step(f"podman build {directory}", command))
+        command = f"{engine} build --pull -t {tags[-1]} {shlex.quote(directory)}"
+        steps.append(Step(f"{engine} build {directory}", command))
     for containerfile in inputs["containerfiles"].split():
         tags.append(_image_tag(str(Path(containerfile).parent)))
-        command = f"podman build --pull -f {shlex.quote(containerfile)} -t {tags[-1]} ."
-        steps.append(Step(f"podman build -f {containerfile} .", command))
+        command = f"{engine} build --pull -f {shlex.quote(containerfile)} -t {tags[-1]} ."
+        steps.append(Step(f"{engine} build -f {containerfile} .", command))
     steps.append(Step("actionlint (GitHub workflows)", ACTIONLINT))
     if inputs["shellcheck"]:
         steps.append(
@@ -81,10 +84,10 @@ def plan_infra(job: Job, inputs: Mapping[str, str]) -> Plan:
         )
     if inputs["caddyfile"]:
         mount = f'"$PWD/"{shlex.quote(inputs["caddyfile"])}:/etc/caddy/Caddyfile:ro,Z'
-        steps.append(Step("Caddyfile", _caddy_command(mount)))
+        steps.append(Step("Caddyfile", _caddy_command(engine, mount)))
     if inputs["compose"]:
-        steps.append(Step("compose stack", _compose_command(inputs)))
+        steps.append(Step("compose stack", _compose_command(engine, inputs)))
     if tags:
-        removal = f"podman rmi -f {' '.join(tags)} >/dev/null 2>&1 || true"
+        removal = f"{engine} rmi -f {' '.join(tags)} >/dev/null 2>&1 || true"
         steps.append(Step("remove the images built", removal, should_always_run=True))
     return Plan(job, tuple(steps))

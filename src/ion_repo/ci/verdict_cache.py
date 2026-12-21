@@ -1,31 +1,61 @@
-"""Content-keyed job verdicts for `ion repo ci`: a job whose inputs did not change keeps its
-green verdict from an earlier commit.
+"""Content-keyed job verdicts for `ion repo ci`: a job whose files did not change keeps its green
+verdict from an earlier commit, for a week.
+
+A verdict opens a deployment, so the key errs on the side of replaying. A test may read a file
+outside its folder (`../openapi.json`, a compose file): the back's and the front's jobs are keyed on
+the whole repo, minus what they cannot depend on (the other's folder, `docs/`, the root's `.md`).
+The key also holds the commands themselves and ion-repo's version. Jobs that answer for something
+else than the files are always replayed (`is_cacheable`): an audit (new advisories), the secret scan
+(the history), the charter (waivers expire).
 """
 
 import hashlib
 import json
 import subprocess
-from collections.abc import Mapping
+import time
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 
 from ion_repo.ci.jobs import DEFAULTS, LEGACY_INPUTS, RELAYS, Plan
 from ion_repo.ci.workflow import INLINE_KIND, Job
+from ion_repo.versions import installed_build, installed_version
 
-LIGHTHOUSE_CONFIGS = (
-    "lighthouserc.js",
-    "lighthouserc.cjs",
-    "lighthouserc.json",
-    ".lighthouserc.js",
-    ".lighthouserc.json",
-)
-PYTHON_ROOT_CONFIGS = ("charter.toml", "pyproject.toml", ".python-version")
+MAX_AGE_SECONDS = 7 * 24 * 3600
+ALWAYS_REPLAYED = frozenset({"security", "secrets", "charter"})
+FOLDER_KINDS = frozenset({"django", "python", "pnpm"})
+DOCS_DIRECTORY = "docs"
 
 
-def job_content_hash(root: Path, sha: str, plan: Plan) -> str:
-    """SHA-256 of the job's definition and the git tree/blob hashes of the files it reads."""
-    paths = _watched_paths(root, sha, plan)
+def is_cacheable(plan: Plan) -> bool:
+    """Whether the job's result depends on the repo's files alone."""
+    if RELAYS.get(plan.job.kind, plan.job.kind) in ALWAYS_REPLAYED:
+        return False
+    return not any("audit" in step.command for step in plan.steps)
+
+
+def kept_verdicts(store: Path, plans: Sequence[Plan], hashes: Mapping[str, str]) -> dict[str, str]:
+    """The jobs that keep their verdict, each with the commit it comes from. A job reading the
+    build of another one (an inline end-to-end job) needs the front's jobs run beside it."""
+    kept = {
+        plan.job.name: source
+        for plan in plans
+        if (source := read_cached_verdict(store, hashes.get(plan.job.name, "")))
+    }
+    if any(plan.job.kind == INLINE_KIND and plan.job.name not in kept for plan in plans):
+        for plan in plans:
+            if RELAYS.get(plan.job.kind, plan.job.kind) == "pnpm":
+                kept.pop(plan.job.name, None)
+    return kept
+
+
+def job_content_hash(root: Path, sha: str, plan: Plan, other_folders: Collection[str] = ()) -> str:
+    """SHA-256 of the job's definition and the git tree/blob hashes of the files it reads;
+    `other_folders`: those of the repo's other back and front jobs."""
+    paths = _watched_paths(root, sha, plan, other_folders)
     payload = {
+        "ion-repo": installed_build() or installed_version(),
         "job": _job_signature(plan.job),
+        "steps": [(step.directory, step.command) for step in plan.steps],
         "paths": {path: _git_object_hash(root, sha, path) for path in paths},
         "extra": _extra_refs(root, plan),
     }
@@ -39,6 +69,9 @@ def read_cached_verdict(store: Path, content_hash: str) -> str | None:
     if not path.is_file():
         return None
     try:
+        if time.time() - path.stat().st_mtime > MAX_AGE_SECONDS:
+            path.unlink()
+            return None
         data = json.loads(path.read_text(encoding="utf-8"))
     except OSError, ValueError:
         return None
@@ -80,23 +113,49 @@ def _normalized_inputs(job: Job) -> dict[str, str]:
     return {**DEFAULTS[kind], **given}
 
 
-def _watched_paths(root: Path, sha: str, plan: Plan) -> list[str]:
+def job_folder(plan: Plan) -> str | None:
+    """The folder of a back or front job, whose files the other side's job does not read."""
+    if RELAYS.get(plan.job.kind, plan.job.kind) not in FOLDER_KINDS:
+        return None
+    return _normalized_inputs(plan.job)["directory"].strip("/")
+
+
+def _watched_paths(root: Path, sha: str, plan: Plan, other_folders: Collection[str]) -> list[str]:
     job = plan.job
     if job.kind == INLINE_KIND:
         return [""]
     kind = RELAYS.get(job.kind, job.kind)
     inputs = _normalized_inputs(job)
-    paths = _paths_for_kind(root, sha, kind, inputs)
+    paths = (
+        _repo_without(root, sha, set(other_folders) - {job_folder(plan)})
+        if kind in FOLDER_KINDS
+        else _paths_for_kind(kind, inputs)
+    )
     # Collapse to [""] whenever the whole repo tree is already included.
     cleaned = {p.strip("/") if p not in ("", ".") else "" for p in paths}
     return [""] if "" in cleaned else sorted(cleaned)
 
 
-def _paths_for_kind(root: Path, sha: str, kind: str, inputs: Mapping[str, str]) -> list[str]:
-    if kind in ("django", "python"):
-        return [inputs["directory"], *PYTHON_ROOT_CONFIGS]
-    if kind == "pnpm":
-        return [inputs["directory"], *LIGHTHOUSE_CONFIGS]
+def _repo_without(root: Path, sha: str, folders: Collection[str]) -> list[str]:
+    """The repo's top-level entries, `folders`, the docs and the root's Markdown aside."""
+    listing = subprocess.run(
+        ["git", "ls-tree", "--name-only", sha],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    entries = listing.stdout.splitlines() if listing.returncode == 0 else []
+    if not entries:
+        return [""]
+    return [
+        entry
+        for entry in entries
+        if entry not in folders and entry != DOCS_DIRECTORY and not entry.endswith(".md")
+    ]
+
+
+def _paths_for_kind(kind: str, inputs: Mapping[str, str]) -> list[str]:
     if kind == "api-contract":
         return [
             inputs["backend"],
@@ -105,13 +164,6 @@ def _paths_for_kind(root: Path, sha: str, kind: str, inputs: Mapping[str, str]) 
             "oasdiff-levels.txt",
             "oasdiff-ignore.txt",
         ]
-    if kind == "security":
-        paths = list(inputs["uv"].split())
-        if inputs["pnpm"]:
-            paths.append(inputs["pnpm"])
-        if inputs["maven"]:
-            paths.append(inputs["maven"])
-        return [*paths, *_cargo_lockfiles(root, sha)]
     if kind == "infra":
         paths = [".github/workflows", *inputs["image"].split(), *inputs["shellcheck"].split()]
         if inputs["containerfiles"]:
@@ -121,7 +173,7 @@ def _paths_for_kind(root: Path, sha: str, kind: str, inputs: Mapping[str, str]) 
         if inputs["compose"]:
             paths.append(inputs["compose"])
         return paths
-    # `charter` and `secrets` inspect the whole repository.
+    # A kind this module does not know reads the whole repo.
     return [""]
 
 
@@ -153,16 +205,3 @@ def _git_rev_parse(root: Path, spec: str) -> str:
         check=False,
     )
     return completed.stdout.strip() if completed.returncode == 0 else "missing"
-
-
-def _cargo_lockfiles(root: Path, sha: str) -> list[str]:
-    completed = subprocess.run(
-        ["git", "ls-tree", "-r", "--name-only", sha],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if completed.returncode != 0:
-        return []
-    return [line for line in completed.stdout.splitlines() if Path(line).name == "Cargo.lock"]

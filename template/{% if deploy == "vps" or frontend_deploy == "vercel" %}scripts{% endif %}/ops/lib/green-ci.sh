@@ -17,7 +17,8 @@ ci_is_green() {
     return 0
   fi
   note="$(kiln_ci_verdict "$sha")"
-  if ! is_success "$note" && match="$(same_tree_verdict "$sha")"; then
+  # A commit's own red verdict stands: another commit's green one only answers for one never replayed.
+  if [ "$note" = "never replayed" ] && match="$(same_tree_verdict "$sha")"; then
     match_sha="${match%%$'\n'*}"
     note="${match#*$'\n'}"
     echo "Same tree as ${match_sha:0:8}:"
@@ -56,10 +57,10 @@ print((runs[0]["conclusion"] or runs[0]["status"]) if runs else "no run")
 ' <<< "$runs"
 }
 
-# First line of a successful ion repo ci note (its French wording before kiln 0.4.0 included).
+# First line of a successful ion repo ci note (earlier `kiln ci` and French wording included).
 is_success() {
   local first="${1%%$'\n'*}"
-  [ "$first" = "kiln ci: success" ] || [ "$first" = "kiln ci : succès" ]
+  [ "$first" = "ion-repo ci: success" ] || [ "$first" = "kiln ci: success" ] || [ "$first" = "kiln ci : succès" ]
 }
 
 # ion repo ci's note on the commit: origin's when it says success, else the local one, else

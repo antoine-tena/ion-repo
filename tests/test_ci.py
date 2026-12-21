@@ -295,11 +295,53 @@ def test_verdict_goes_to_origin_and_comes_back(tmp_path: Path) -> None:
     assert "not replayed: infra (pas rejoué)" in note
 
 
+@pytest.mark.parametrize(
+    ("gate", "reads", "first_line"),
+    [
+        ("green-ci.sh", '"kiln ci: success"', "kiln ci: success"),
+        ("ci-verte.sh", '"kiln ci: success"', "kiln ci: success"),
+        ("green-ci.sh", '"ion-repo ci: success" "kiln ci: success"', SUCCESS_LINE),
+    ],
+)
+def test_the_note_keeps_the_name_the_repo_s_deploy_gate_reads(
+    tmp_path: Path, gate: str, reads: str, first_line: str
+) -> None:
+    """A gate not yet brought up by `ion repo update` accepts `kiln ci: success` only: the new
+    name there would refuse every deployment."""
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty",
+         "-m", "init")  # fmt: skip
+    script = tmp_path / "scripts" / "ops" / "lib" / gate
+    script.parent.mkdir(parents=True)
+    script.write_text(f"accepted=({reads})\n")
+    sha = _git(tmp_path, "rev-parse", "HEAD")
+    outcomes = (JobOutcome("charter", is_success=True),)
+    verdict = Verdict(sha, outcomes, (), datetime.now().astimezone(), 1)
+    record_verdict(tmp_path, verdict, should_push=False)
+    note = read_verdict(tmp_path, sha)
+    assert note is not None
+    assert note.splitlines()[0] == first_line
+
+
 def test_a_failed_job_makes_the_verdict_fail() -> None:
     outcomes = (JobOutcome("a", is_success=True), JobOutcome("b", False, "pytest"))
     verdict = Verdict("0" * 40, outcomes, (), datetime.now().astimezone(), 1)
     assert verdict.render().splitlines()[0] == FAILURE_LINE
     assert "b FAILED (pytest)" in verdict.render()
+
+
+def test_verdict_renders_each_job_duration_when_measured(tmp_path: Path) -> None:
+    outcomes = (
+        JobOutcome("backend", is_success=True, duration_seconds=75),
+        JobOutcome("frontend", is_success=False, failed_step="lint", duration_seconds=12),
+    )
+    rendered = Verdict("0" * 40, outcomes, (), datetime.now().astimezone(), 87).render()
+    assert "jobs replayed: backend ok (1 min 15 s), frontend FAILED (lint) (12 s)" in rendered
+
+    workspace = Workspace(tmp_path, tmp_path, "ion-repo-ci-duration")
+    outcome = run_job(plan_job(Job("demo", INLINE_KIND, commands=("true",))), workspace)
+    assert outcome.duration_seconds is not None
+    assert outcome.duration_seconds >= 0
 
 
 def _ci_green(repo: Path, fake_bin: Path, sha: str) -> subprocess.CompletedProcess[str]:
@@ -373,6 +415,12 @@ def test_deploy_gate_accepts_a_green_verdict_for_the_same_tree(tmp_path: Path) -
     accepted = _ci_green(clone, fake_bin, second_sha)
     assert accepted.returncode == 0, accepted.stderr
     assert f"Same tree as {first_sha[:8]}" in accepted.stdout
+
+    # The commit's own red verdict is not hidden by the green one of its twin.
+    failed = replace(passed, sha=second_sha, outcomes=(JobOutcome("a", False, "pytest"),))
+    record_verdict(clone, failed, should_push=True)
+    refused = _ci_green(clone, fake_bin, second_sha)
+    assert refused.returncode != 0
     assert "CI replayed by ion repo ci, green" in accepted.stdout
 
 

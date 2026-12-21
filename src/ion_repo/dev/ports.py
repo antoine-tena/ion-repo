@@ -23,6 +23,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ion_repo.shell import KilnError
 from ion_repo.stack import Command
 
 # Port each stack's server listens on, to know when it is ready and where to open it.
@@ -119,6 +120,50 @@ class Ports:
         return changed
 
 
+def parse_ports(raw_ports: list[str] | None, commands: list[Command]) -> dict[str, int]:
+    """Parses `--port` values (`PORT` or `SERVICE=PORT`, repeatable or comma-separated)."""
+    if not raw_ports:
+        return {}
+    known = {command.label for command in commands}
+    with_ports = [
+        command.label
+        for command in commands
+        if declared_port(command) is not None or DEV_PORTS.get(command.label) is not None
+    ]
+    parsed: dict[str, int] = {}
+    for entry in raw_ports:
+        for item in entry.split(","):
+            item = item.strip()
+            if not item:
+                continue
+            if "=" in item:
+                label, raw_value = item.split("=", 1)
+                if label not in known:
+                    raise KilnError(f"unknown service for --port: {label}")
+                parsed[label] = _valid_port(raw_value, item)
+            else:
+                port = _valid_port(item, item)
+                if not with_ports:
+                    raise KilnError("no server with a port to assign --port to")
+                if len(with_ports) > 1:
+                    names = ", ".join(with_ports)
+                    raise KilnError(
+                        f"several servers have a port ({names}): use --port <service>=<port>"
+                    )
+                parsed[with_ports[0]] = port
+    return parsed
+
+
+def _valid_port(raw_value: str, item: str) -> int:
+    try:
+        port = int(raw_value)
+    except ValueError as error:
+        raise KilnError(f"invalid port: {item}") from error
+    if not 1 <= port <= 65535:
+        raise KilnError(f"invalid port: {item}")
+    return port
+
+
 def _moved(label: str, port: int | None) -> bool:
     return port is not None and port != DEV_PORTS.get(label)
 
@@ -194,7 +239,7 @@ def serves(port: int, leader: int) -> bool:
     if inodes is None:
         return listens(port)
     return bool(inodes) and any(
-        leader in _group_and_session(process) and _holds(process, inodes)
+        leader in group_and_session(process) and _holds(process, inodes)
         for process in PROC.iterdir()
         if process.name.isdigit()
     )
@@ -216,7 +261,7 @@ def _listening_sockets(port: int) -> set[str] | None:
     return sockets
 
 
-def _group_and_session(process: Path) -> tuple[int, ...]:
+def group_and_session(process: Path) -> tuple[int, ...]:
     """Process group and session: pnpm 10 runs a script in a group of its own, same session."""
     try:
         stat = (process / "stat").read_text(encoding="utf-8")
