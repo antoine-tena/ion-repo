@@ -131,7 +131,9 @@ def test_zsh_completion_script_lists_commands_and_options(
     assert "--size" in out
     assert "--all" in out
     assert "--containers" in out
-    assert "compdef _ion_repo_completion ion-repo kiln" in out
+    assert "\ncompdef _ion_repo_completion ion-repo kiln" in out
+    # Without compinit (a fresh macOS ~/.zshrc), the script starts it instead of doing nothing.
+    assert "autoload -Uz compinit && compinit" in out
 
 
 def test_fish_completion_script_lists_commands_and_options(

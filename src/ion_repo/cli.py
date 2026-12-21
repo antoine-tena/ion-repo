@@ -379,9 +379,11 @@ _ion_repo_completion() {{
 {"\n".join(cases)}
     esac
 }}
-if (( $+functions[compdef] )); then
-    compdef _ion_repo_completion ion-repo kiln
-fi"""
+# A fresh ~/.zshrc (macOS) has not started zsh's completion system yet.
+if (( ! $+functions[compdef] )); then
+    autoload -Uz compinit && compinit
+fi
+compdef _ion_repo_completion ion-repo kiln"""
 
 
 def _escape_fish(text: str) -> str:
