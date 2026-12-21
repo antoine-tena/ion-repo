@@ -157,6 +157,12 @@ def test_a_process_that_dies_at_start_stops_the_others_and_shows_its_log(project
         ["dev", "logs", "--containers"],
         ["dev", "status", "--only", "django"],
         ["dev", "--containers", "--only", "django"],
+        ["dev", "--all"],
+        ["dev", "stop", "--all"],
+        ["dev", "--others"],
+        ["dev", "status", "--others"],
+        ["dev", "status", "--port", "3005"],
+        ["dev", "--containers", "--port", "3005"],
     ],
 )
 def test_options_go_with_their_action(arguments: list[str]) -> None:
@@ -548,3 +554,97 @@ def test_the_front_follows_the_backend_and_the_backend_the_front(tmp_path: Path)
     }
     assert back == {"CORS_ORIGINS": "http://localhost:3001"}
     assert ports.Ports({"django": 8000}).env(nuxt, {}, tmp_path) == {}
+
+
+def _init_worktree(tmp_path: Path) -> tuple[Path, Path]:
+    main = tmp_path / "main-repo"
+    main.mkdir()
+    subprocess.run(["git", "init", "-q", str(main)], check=True)
+    subprocess.run(["git", "-C", str(main), "commit", "--allow-empty", "-qm", "init"], check=True)
+    wt = tmp_path / "feat-branch"
+    subprocess.run(["git", "-C", str(main), "worktree", "add", "-q", str(wt)], check=True)
+    for repo in (main, wt):
+        (repo / "backend").mkdir(exist_ok=True)
+    return main, wt
+
+
+def test_status_all_shows_port_worktree_ram_and_age(
+    tmp_path: Path,
+    held_port: int,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    main, wt = _init_worktree(tmp_path)
+    monkeypatch.setattr(background, "SETTLE_SECONDS", 0.5)
+    monkeypatch.setitem(ports.DEV_PORTS, "fastapi", held_port + 1)
+    try:
+        (main / "backend/Procfile.dev").write_text("worker: sleep 60\n", encoding="utf-8")
+        run_dev(main)
+        cmd = _listening_server("fastapi", held_port + 1)
+        background.start(wt, [cmd], ports.Ports({"fastapi": held_port + 1}))
+
+        capsys.readouterr()
+        run_dev(wt, "status", all_worktrees=True)
+        out = capsys.readouterr().out
+
+        assert "main-repo" in out
+        assert "feat-branch (current)" in out
+        assert f"http://localhost:{held_port + 1}" in out
+        assert "MB" in out or "KB" in out
+        assert "s" in out
+    finally:
+        background.stop(main)
+        background.stop(wt)
+
+
+def test_stop_others_stops_other_worktrees_only(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    main, wt = _init_worktree(tmp_path)
+    monkeypatch.setattr(background, "SETTLE_SECONDS", 0.5)
+    try:
+        (main / "backend/Procfile.dev").write_text("worker: sleep 60\n", encoding="utf-8")
+        (wt / "backend/Procfile.dev").write_text("worker: sleep 60\n", encoding="utf-8")
+        run_dev(main)
+        run_dev(wt)
+        main_pid = background.records(main)["worker"]["pid"]
+
+        capsys.readouterr()
+        run_dev(wt, "stop", others=True)
+        out = capsys.readouterr().out
+
+        assert "stopped in other worktrees: worker (main-repo)" in out
+        assert not _alive_after_stop(main_pid)
+        assert background.running(main) == []
+        assert background.running(wt) == ["worker"]
+    finally:
+        background.stop(main)
+        background.stop(wt)
+
+
+def test_port_option_selects_requested_port(
+    project: Path, held_port: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    nuxt = Command("nuxt", "frontend", ("pnpm", "dev"))
+    django = Command("django", "backend", ("uv", "run", "python", "manage.py", "runserver"))
+
+    assert ports.parse_ports(["3005"], [nuxt]) == {"nuxt": 3005}
+    assert ports.parse_ports(["nuxt=3005,django=8005"], [nuxt, django]) == {
+        "nuxt": 3005,
+        "django": 8005,
+    }
+    with pytest.raises(KilnError, match="several servers have a port"):
+        ports.parse_ports(["3005"], [nuxt, django])
+    with pytest.raises(KilnError, match="unknown service"):
+        ports.parse_ports(["other=3005"], [nuxt])
+    with pytest.raises(KilnError, match="invalid port"):
+        ports.parse_ports(["99999"], [nuxt])
+
+    chosen = background.choose_ports(project, [nuxt], {"nuxt": held_port + 2})
+    assert chosen.of("nuxt") == held_port + 2
+
+    monkeypatch.setitem(ports.DEV_PORTS, "nuxt", held_port)
+    with pytest.raises(KilnError, match=f"port {held_port} \\(nuxt\\) is taken"):
+        background.choose_ports(project, [nuxt], {"nuxt": held_port})
