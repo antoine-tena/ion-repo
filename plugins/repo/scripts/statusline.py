@@ -1669,6 +1669,9 @@ def collect_session(status: Status, d: dict, main: str) -> None:
     style = (d.get("output_style") or {}).get("name")
     if style and style != "default":
         head.append(Item(f"style {style}", short=""))
+    sid = str(d.get("session_id") or "")
+    if sid:  # the id `claude --resume` takes; its first eight characters when room runs out
+        head.append(Item(sid, role="muted", short=sid[:8]))
     status.session.append(head)
 
     # the context in tokens, coloured by what a message costs, its gauge full at the compaction;
@@ -1976,6 +1979,7 @@ def sample_session() -> dict:
     """A session midway, for `--preview`: each part of the session's line has something to show."""
     now = time.time()
     return {
+        "session_id": "3f2a91c4-7b1e-4d58-9a6c-0e5d2b8f41a7",
         "model": {"id": "claude-opus-5-5", "display_name": "Opus 5.5"},
         "effort": {"level": "high"},
         "cost": {"total_cost_usd": 1.84, "total_duration_ms": 47 * 60 * 1000},
