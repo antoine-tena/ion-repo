@@ -470,7 +470,7 @@ def never_started(root: Path, found: dict[str, str]) -> bool:
 
 def red_local_ci(root: Path, branch: str) -> str:
     """The CI run on the machine (`ion repo ci`): its git note on the integration branch's head says
-    `kiln ci: failure` (`échec` before kiln 0.4)."""
+    `ion-repo ci: failure` (`kiln ci: failure` before 0.4.18, `échec` before kiln 0.4)."""
     # The machine's notes first, then origin's copy (`ion repo ci` keeps it after a fetch).
     notes = (
         run("git", "-C", str(root), "notes", f"--ref={ref}", "show", f"origin/{branch}").stdout
