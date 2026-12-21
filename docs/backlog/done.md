@@ -6,6 +6,7 @@ The closed tickets of kiln, most recent first, one line each:
 
 Earlier months: [done/](done/).
 
+- **2026-12-22** · ion-repo#T-448 · A CI verdict belongs to the content, not the commit — an unchanged job keeps its green verdict for a week, audits, secrets and charter always replayed; the deployment gate accepts the green verdict of a commit with the same tree, never over the commit's own red one (feat/t448-ci-verdict-by-content) · opened 2026-11-09
 - **2026-12-22** · ion-repo#T-442 · Checkpoints during long visual work — rules [CHECKPOINTS] (a commit at each validated step, squashed by `/repo:review`) and [REFACTOR-UNMERGED], and the five refactor skills warn while a large branch stays unmerged (feat/t442-checkpoints-refactor-warning) · opened 2026-11-09
 - **2026-12-22** · ion-repo#T-449 · Warn when several sessions share one worktree — the session start names those in the same worktree and tells Claude to open its own first; the [COMMITS] rule has a long visual series commit as work in progress (feat/t449-warn-same-worktree) · opened 2026-11-09
 - **2026-12-22** · ion-repo#T-438 · `ion repo dev` sees the servers of every worktree — `dev status --all` (port, worktree, RAM, age), `stop --others`, `--port`; the preview takes this worktree's port and says when its server stopped (feat/t438-dev-worktree-servers) · opened 2026-11-09
