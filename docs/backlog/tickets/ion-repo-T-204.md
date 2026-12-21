@@ -12,7 +12,7 @@ Claude does the work in the repo), its content re-scoped to the vision: the road
 unattended within a budget, each pull request kept to its places, the cost of a judgment gap
 measured, a fix made twice turned into a converter.
 
-- [ ] **O11** A scope guard: a modernize commit that touches files beyond its places and their tests
+- [x] **O11** A scope guard: a modernize commit that touches files beyond its places and their tests
   is flagged before it merges.
-- [ ] **O12** Confirmations and dismissals of "to confirm" places fed back as labels (H), with
+- [x] **O12** Confirmations and dismissals of "to confirm" places fed back as labels (H), with
   consent.
