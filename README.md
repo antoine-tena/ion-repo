@@ -126,7 +126,9 @@ $ claude                     # Claude Code works it off, with ion-repo's rules, 
 
 Next.js, Vite + React, Dash and Java 25 + Maven are there too, and ion-repo's tests generate and check every
 combination. Django and Nuxt are complete; the other stacks are frozen but maintained: new grid
-rules go to Django and Nuxt first.
+rules go to Django and Nuxt first, and every frozen template is still scored at each release
+candidate (100/100 once `ion repo new` writes the lockfiles, except standalone Astro and Next.js
+at 96/100 until tests are added).
 
 Every repo also gets uv, pnpm and podman (never pip, npm or docker), CI that calls ion-repo's
 reusable workflows, protected `main` and `develop` branches, a `docs/backlog/` of typed tickets,
@@ -187,7 +189,9 @@ and gives up some breadth for it.
 | Claude Code skills, hooks and instructions | ❌ | ❌ | ✅ |
 
 ion-repo is opinionated on purpose. For a neutral templating engine, use Copier; for a workflow that
-stays maintained, use ion-repo, or fork it and make the opinions yours.
+stays maintained, use ion-repo, or fork it and make the opinions yours. For how `ion repo score`
+compares with OpenSSF Scorecard, SonarQube, Codacy, DeepSource, Snyk, repolinter and the CHAOSS
+metrics, see [docs/comparison.md](docs/comparison.md).
 
 ## Reference
 

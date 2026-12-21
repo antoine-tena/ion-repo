@@ -134,7 +134,9 @@ $ claude                      # Claude Code le résorbe, avec les règles, skill
 
 Next.js, Vite + React, Dash et Java 25 + Maven sont là aussi, et les tests d'ion-repo génèrent et vérifient chaque
 combinaison. Django et Nuxt sont complets ; les autres stacks sont figées mais entretenues : les
-nouvelles règles de la grille vont d'abord à Django et Nuxt.
+nouvelles règles de la grille vont d'abord à Django et Nuxt, et chaque gabarit figé reste noté sur
+la grille à chaque release candidate (100/100 une fois les verrous écrits par `ion repo new`, sauf
+Astro et Next.js seuls à 96/100 tant qu'aucun test n'est ajouté).
 
 Chaque repo reçoit aussi uv, pnpm et podman (jamais pip, npm ni docker), une CI qui appelle les
 workflows réutilisables d'ion-repo, des branches `main` et `develop` protégées, un `docs/backlog/`
@@ -198,7 +200,9 @@ après le premier jour, et y laisse un peu d'étendue.
 | Skills, hooks et consignes pour Claude Code | ❌ | ❌ | ✅ |
 
 ion-repo a des opinions, exprès. Pour un moteur de gabarits neutre, prenez Copier ; pour une façon
-de travailler qui reste entretenue, prenez ion-repo, ou forkez-le et faites vôtres ses opinions.
+de travailler qui reste entretenue, prenez ion-repo, ou forkez-le et faites vôtres ses opinions. Pour
+situer `ion repo score` face à OpenSSF Scorecard, SonarQube, Codacy, DeepSource, Snyk, repolinter et
+aux métriques CHAOSS, voir [docs/comparison.fr.md](docs/comparison.fr.md).
 
 ## Référence
 
