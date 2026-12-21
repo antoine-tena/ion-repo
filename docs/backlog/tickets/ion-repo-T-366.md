@@ -7,7 +7,7 @@
 - **Origin**: review of similar public projects, 26 October 2026 (`tillmeier/claude-code-guardrails`'s
   compaction handoff, `asiagenawi/claude-powernap`, `wrg32786/aigent-os`)
 
-Planned in v0.6.0, "Claude closes the gaps alone": an unattended run has to outlive a compaction
+Planned in v0.7.0, "Claude closes the gaps alone": an unattended run has to outlive a compaction
 and the 5-hour window. `ion repo pause` only runs when someone asks for it.
 - [ ] A `PreCompact` hook writes what `ion repo pause` keeps (branch, ticket, where it stopped, next
   step) and `SessionStart` with the `compact` matcher hands it back to Claude.

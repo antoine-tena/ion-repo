@@ -7,7 +7,7 @@
 - **Origin**: ion-repo score ideas of 24 October 2026 (One model of the repo), made a ticket on 25
   October 2026 at antoine's request
 
-Planned in v0.6.7, "Rules per component: versions, tools, evidence": Each fact says where it comes
+Planned in v0.7.7, "Rules per component: versions, tools, evidence": Each fact says where it comes
 from and how sure it is; rules can say `django >= 4.2` or "your formatter"; a component is scored
 alone.
 
