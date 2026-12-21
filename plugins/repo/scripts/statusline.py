@@ -1669,6 +1669,59 @@ def sweep_hint() -> str:
     return " · nothing to kill"
 
 
+def renamed(sid: str, transcript_path: str) -> str:
+    """The last `/rename` of the session, or "". Only what the transcript gained since the last
+    time is read: it grows to many megabytes, and this runs every few seconds."""
+    kept = os.path.join(CACHE, f"{sid}-title")
+    offset, title = 0, ""
+    with contextlib.suppress(OSError, ValueError, TypeError):
+        offset, title = json.loads(read(kept))
+    start = offset
+    try:
+        with open(transcript_path, "rb") as file:
+            if file.seek(0, os.SEEK_END) < offset:
+                offset, title = 0, ""
+            file.seek(offset)
+            for line in file:
+                if not line.endswith(b"\n"):
+                    break  # still being written: read again next time
+                offset += len(line)
+                if b'"custom-title"' not in line:
+                    continue
+                with contextlib.suppress(ValueError):
+                    entry = json.loads(line)
+                    if isinstance(entry, dict) and entry.get("type") == "custom-title":
+                        title = str(entry.get("customTitle") or "").strip()
+        if offset != start:
+            os.makedirs(CACHE, exist_ok=True)
+            partial = f"{kept}.{os.getpid()}"
+            with open(partial, "w", encoding="utf-8") as file:
+                json.dump([offset, title], file)
+            os.replace(partial, kept)
+    except OSError:
+        pass
+    return title
+
+
+def session_name(sid: str, transcript_path: str = "") -> str:
+    """The name `ion repo pause` or `/rename` gave the session, else the one ion-repo drew from its
+    branch or ticket (`~/.local/state/ion-repo/sessions/<id>.json`)."""
+    if not sid or "/" in sid:
+        return ""
+    state_home = os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state"))
+    record: dict = {}
+    try:
+        data = json.loads(read(os.path.join(state_home, "ion-repo", "sessions", f"{sid}.json")))
+        if isinstance(data, dict):
+            record = data
+    except (OSError, ValueError):
+        pass
+    name = str(record.get("name") or "")
+    if name and record.get("manual"):
+        return name
+    return (renamed(sid, transcript_path) if transcript_path else "") or name
+
+
 def collect_session(status: Status, d: dict, main: str) -> None:
     model = d.get("model", {}).get("display_name", "?")
     effort = d.get("effort") or d.get("effort_level") or (d.get("model", {}) or {}).get("effort")
@@ -1683,6 +1736,9 @@ def collect_session(status: Status, d: dict, main: str) -> None:
     if style and style != "default":
         head.append(Item(f"style {style}", short=""))
     sid = str(d.get("session_id") or "")
+    name = session_name(sid, str(d.get("transcript_path") or "")) if sid else ""
+    if name:
+        head.append(Item(name, short=""))
     if sid:  # the id `claude --resume` takes; its first eight characters when room runs out
         head.append(Item(sid, role="muted", short=sid[:8]))
     status.session.append(head)
