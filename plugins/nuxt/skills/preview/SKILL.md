@@ -10,7 +10,8 @@ present; otherwise it installs `playwright` and Chromium in `~/.cache/ion-repo/p
 run without touching the project.
 
 1. **The site must answer**: the base is `url=` of `.playwright/config` (otherwise
-   `http://localhost:3000`). If it does not answer (`curl -s -o /dev/null -w '%{http_code}'`),
+   `http://localhost:3000`), overridden by the port of this worktree's `ion repo dev` server when
+   running (`ion repo dev status`). If it does not answer (`curl -s -o /dev/null -w '%{http_code}'`),
    start it with the project's dev server skill if it has one (`dev`), otherwise `pnpm dev` in
    the background, and wait until it answers.
 2. **Capture**, from the frontend directory:
