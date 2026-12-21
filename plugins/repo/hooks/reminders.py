@@ -32,6 +32,10 @@ ANSWERS = ("yes", "no", "never")
 # Answers of kiln 0.3, still accepted.
 LEGACY_ANSWERS = {"oui": "yes", "non": "no", "jamais": "never"}
 DELAYS = (5, 10, 30, 50)
+# Least time between two asks of one update question, by the machine's `update_reminders`.
+DAY = 24 * 60 * 60
+PACES = {"each": 0, "daily": DAY, "weekly": 7 * DAY}
+DEFAULT_PACE = "weekly"
 TOOL_KEY = "tool"
 LOOK_KEY = "look"
 ION_TOOLS_KEY = "ion-tools"
@@ -104,6 +108,8 @@ def migrate(state: State) -> State:
         }
         if entry.get("never") or entry.get("jamais"):
             questions[key]["never"] = True
+        if "asked" in entry:
+            questions[key]["asked"] = int(entry["asked"])
         if "version" in entry:
             questions[key]["version"] = int(entry["version"])
     return {"questions": questions}
@@ -134,6 +140,16 @@ def is_due(state: State, key: str) -> bool:
     if key in NEWS:
         return int(entry.get("version", 0)) < NEWS[key]
     return entry["sessions"] >= entry["next"]
+
+
+def is_spaced(state: State, key: str, pace: str, now: float) -> bool:
+    """Was this question last put long enough ago? A clock set back never silences it."""
+    elapsed = now - int(question(state, key).get("asked", 0))
+    return elapsed < 0 or elapsed >= PACES.get(pace, PACES[DEFAULT_PACE])
+
+
+def mark_asked(state: State, key: str, now: float) -> None:
+    question(state, key)["asked"] = int(now)
 
 
 def delays(key: str) -> tuple[int, ...]:
