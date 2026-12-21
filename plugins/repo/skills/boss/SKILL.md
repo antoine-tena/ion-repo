@@ -1,6 +1,6 @@
 ---
 name: boss
-description: Orchestrator session that never codes and never spawns subagents: reads memory and backlogs, checks pasted reports against git and files, blocks off-plan work, spots stale or duplicate tickets, and gives the next session command. Use after /clear or to verify a report and decide what to run next.
+description: Holds the role of the session that steers the others and never codes - a pasted report checked against git, off-plan work blocked, the next session command given. Use when the user pastes a session report to verify or wants this session to orchestrate, again after /clear.
 argument-hint: "[pasted report or repo]"
 ---
 
@@ -13,7 +13,7 @@ command to paste.
    auto-memory (`~/.claude/projects/<project>/memory/MEMORY.md`, where `<project>` is the
    main repo path with every non-alphanumeric character replaced by `-`). Read the backlog
    state (`ion repo backlog` or `docs/backlog/README.md`, `releases/`, `tickets/`), and
-   `ion repo fleet` when coordinating several repos.
+   `ion repo status` (every repo of the code folder) when coordinating several repos.
 
 2. **Verify a pasted report against git and files.** Never take a report on trust: a session
    can report a merge, push, or ticket closure that did not happen or left a worktree behind.
