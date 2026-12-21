@@ -29,6 +29,7 @@ from ion_repo.dev.ports import (
     listens,
     serves,
     with_port,
+    worktree_port_offset,
 )
 from ion_repo.dev.processes import runs_beyond_front, signal_group, spawn
 from ion_repo.shell import KilnError, capture, spinner_line
@@ -78,12 +79,14 @@ def choose_ports(root: Path, commands: list[Command]) -> Ports:
         for _, record in _others_records(root)
         if record.get("port") and is_alive(record["pid"])
     }
+    offset = worktree_port_offset(root)
     chosen: dict[str, int] = {}
     refused = []
     for command in commands:
-        own = declared_port(command) or DEV_PORTS.get(command.label)
-        if own is None:
+        base = declared_port(command) or DEV_PORTS.get(command.label)
+        if base is None:
             continue
+        own = base + offset if with_port(command, base) is not None else base
         if not _is_taken(own, reserved | set(chosen.values())):
             chosen[command.label] = own
             continue

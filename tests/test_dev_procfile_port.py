@@ -82,3 +82,35 @@ def test_a_procfile_server_whose_own_port_is_taken_is_refused(repo: Path, held_p
 
     with pytest.raises(KilnError, match=f"port {held_port} \\(fastapi\\) is taken"):
         background.choose_ports(repo, [command])
+
+
+def test_a_worktree_uses_a_deterministic_port_offset_for_stack_servers(repo: Path) -> None:
+    subprocess.run(
+        ["git", "commit", "-q", "--allow-empty", "-m", "init"],
+        cwd=repo,
+        check=True,
+    )
+    wt_alpha = repo / ".claude" / "worktrees" / "alpha"
+    wt_beta = repo / ".claude" / "worktrees" / "beta"
+    subprocess.run(
+        ["git", "worktree", "add", "-q", "-b", "alpha", str(wt_alpha)],
+        cwd=repo,
+        check=True,
+    )
+    subprocess.run(
+        ["git", "worktree", "add", "-q", "-b", "beta", str(wt_beta)],
+        cwd=repo,
+        check=True,
+    )
+
+    stack_cmd = Command("fastapi", "backend", ("uv", "run", "uvicorn", "app:app", "--port", "8000"))
+    main_ports = background.choose_ports(repo, [stack_cmd])
+    alpha_ports_1 = background.choose_ports(wt_alpha, [stack_cmd])
+    alpha_ports_2 = background.choose_ports(wt_alpha, [stack_cmd])
+    beta_ports = background.choose_ports(wt_beta, [stack_cmd])
+
+    assert main_ports.of("fastapi") == 8000
+    assert alpha_ports_1.of("fastapi") == 8000 + ports.port_offset("alpha")
+    assert alpha_ports_1.of("fastapi") == alpha_ports_2.of("fastapi")
+    assert beta_ports.of("fastapi") == 8000 + ports.port_offset("beta")
+    assert alpha_ports_1.of("fastapi") != beta_ports.of("fastapi")

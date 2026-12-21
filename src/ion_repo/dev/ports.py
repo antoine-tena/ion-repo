@@ -15,6 +15,7 @@ another process answering there is not taken for it. Without `/proc` (macOS), an
 """
 
 import contextlib
+import hashlib
 import os
 import re
 import socket
@@ -41,6 +42,12 @@ DEV_PORTS = {
 }
 # Ports tried after a taken one.
 PORT_TRIES = 100
+# Deterministic port offset range for linked worktrees (so they never collide with main).
+PORT_OFFSET_MIN = 10
+PORT_OFFSET_SPAN = 990
+_ENV_PORT_LINE = re.compile(
+    r"^(\s*(?:export\s+)?(?:[A-Z0-9_]*_)?PORT\s*=\s*)(['\"]?)(\d+)(\2\s*(?:#.*)?)$"
+)
 # Servers told their port by their environment, and the variables they read it from.
 PORT_VARIABLES = {
     "nuxt": ("NUXT_PORT", "PORT"),
@@ -117,6 +124,56 @@ class Ports:
             if name not in current and (moved := moved_url(default, moves)) != default:
                 changed[name] = moved
         return changed
+
+
+def port_offset(name: str) -> int:
+    """Deterministic port offset in [10, 999] derived from a worktree's name."""
+    digest = hashlib.sha256(name.encode("utf-8")).digest()
+    return PORT_OFFSET_MIN + (int.from_bytes(digest[:2], "big") % PORT_OFFSET_SPAN)
+
+
+def worktree_port_offset(root: Path) -> int:
+    """Deterministic port offset for a linked worktree from its name; 0 in the main tree."""
+    git_dir = _git_path(root, "--git-dir")
+    common_dir = _git_path(root, "--git-common-dir")
+    if git_dir is None or common_dir is None or git_dir == common_dir:
+        return 0
+    return port_offset(root.name)
+
+
+def _git_path(root: Path, flag: str) -> Path | None:
+    completed = subprocess.run(
+        ["git", "rev-parse", "--path-format=absolute", flag],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if completed.returncode != 0 or not completed.stdout.strip():
+        return None
+    return Path(completed.stdout.strip())
+
+
+def rewrite_env_ports(text: str, offset: int) -> str:
+    """Shift `DEV_PORTS` URLs and `PORT`/`*_PORT` values in a `.env` file by `offset`."""
+    if offset <= 0:
+        return text
+    moves = {port: port + offset for port in set(DEV_PORTS.values())}
+    lines: list[str] = []
+    for line in text.splitlines(keepends=True):
+        stripped = line.lstrip()
+        if not stripped or stripped.startswith("#"):
+            lines.append(line)
+            continue
+        ending = "\n" if line.endswith("\n") else ""
+        body = line[:-1] if ending else line
+        match = _ENV_PORT_LINE.match(body)
+        if match and (port := int(match[3])) in moves:
+            body = f"{match[1]}{match[2]}{moves[port]}{match[4]}"
+        else:
+            body = moved_url(body, moves)
+        lines.append(f"{body}{ending}")
+    return "".join(lines)
 
 
 def _moved(label: str, port: int | None) -> bool:
