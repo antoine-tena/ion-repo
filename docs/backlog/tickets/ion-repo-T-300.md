@@ -8,7 +8,7 @@
   profile, Nothing to do, Application security), made a ticket on 25 October 2026 at antoine's
   request
 
-Planned in v0.6.62, "Every kind of repo": A library, an awesome list, a template, a fork or an
+Planned in v0.8.8, "Every kind of repo": A library, an awesome list, a template, a fork or an
 archive each held to what it needs; the kind and what ion-repo assumed on the report's first lines, with
 their evidence.
 
