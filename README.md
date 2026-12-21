@@ -14,7 +14,7 @@ Make Claude Code build production-grade repos, bring yours up to that grade, and
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/antoine-tena/ion-repo/badge)](https://scorecard.dev/viewer/?uri=github.com/antoine-tena/ion-repo)
 [![License: MIT](https://img.shields.io/badge/license-MIT-4c4c4c.svg)](LICENSE)
 
-[**Reference**](docs/reference.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Français](README.fr.md)
+[**Reference**](docs/reference.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
 *ion-repo is one of the tools of the Ion family: the tools that walk each project from its birth to its light.*
 

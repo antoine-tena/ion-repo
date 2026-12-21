@@ -1,7 +1,5 @@
 # Roadmap
 
-[Français](ROADMAP.fr.md)
-
 Where ion-repo is going, and in what order. This page is drawn from
 [the backlog](docs/backlog/backlog.md#-releases), where every open ticket has its release (the 1,070
 [ion repo score ideas](docs/backlog/backlog.md#-ion-repo-score-the-thesis) included, made tickets; those of the grid moved to ion-score on 13 December 2026),
