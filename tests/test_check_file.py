@@ -80,3 +80,39 @@ def test_a_broken_linter_is_still_reported(tmp_path: Path) -> None:
     result = run_hook("check_file.py", write_call("claude", ["a.ts"], tmp_path))
     assert result.returncode == 2
     assert "bad config" in result.stderr
+
+
+def test_edit_hook_refreshes_score_cache(tmp_path: Path) -> None:
+    import hashlib
+    import os
+    import subprocess
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True)
+    (repo / "a.py").write_text("x = 1\n")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    marker = tmp_path / "ion_called"
+    ion_bin = bin_dir / "ion"
+    ion_bin.write_text(f"#!/bin/sh\ntouch '{marker}'\necho '{{\"score\": 94}}'\n")
+    ion_bin.chmod(0o755)
+    cache_home = tmp_path / "cache"
+    result = run_hook(
+        "check_file.py",
+        write_call("claude", ["a.py"], repo),
+        PATH=f"{bin_dir}:{os.environ['PATH']}",
+        XDG_CACHE_HOME=str(cache_home),
+    )
+    assert result.returncode == 0
+    key = hashlib.sha1(os.path.realpath(repo).encode()).hexdigest()[:12]
+    cache_file = cache_home / "ion-repo" / "score" / key
+    # Wait briefly for the detached background refresh to finish
+    import time
+
+    for _ in range(40):
+        if cache_file.exists():
+            break
+        time.sleep(0.05)
+    assert marker.exists()
+    assert cache_file.read_text().strip() == "94"

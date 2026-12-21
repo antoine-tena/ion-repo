@@ -48,6 +48,7 @@ import others
 import paused
 import place
 import reminders
+import score_cache
 
 ANSWERS_FILE = ".copier-answers.yml"
 # The template's addresses: today's, kiln's (until 31 October 2026), init-repo's.
@@ -875,10 +876,29 @@ def main() -> None:
     )
     session_id = payload.get("session_id", "")
     waiting = paused_sessions(payload)
-    shown = "\n\n".join(part for part in (found.notice if found else "", waiting) if part)
+    score_line = score_notice(payload)
+    shown = "\n\n".join(
+        part for part in (found.notice if found else "", score_line, waiting) if part
+    )
     if shown:
         save_notice(session_id, shown)
     print(agent_io.session_context(payload, context))
+
+
+def score_notice(payload: dict[str, Any]) -> str:
+    """One-line cached ion-repo score shown at session start; refreshes in background if stale."""
+    try:
+        if payload.get("source", STARTUP_SOURCE) != STARTUP_SOURCE:
+            return ""
+        root = git_root(payload.get("cwd") or ".")
+        if root is None:
+            return ""
+        val, age = score_cache.read(str(root))
+        if val is None or age > score_cache.DEFAULT_TTL:
+            score_cache.refresh_async(str(root))
+        return f"ion-repo score: {val}/100" if val is not None else ""
+    except Exception:
+        return ""
 
 
 def paused_sessions(payload: dict[str, Any]) -> str:
