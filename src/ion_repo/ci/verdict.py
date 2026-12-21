@@ -1,10 +1,10 @@
 """Verdict of `ion repo ci`, kept as a git note on the commit (`refs/notes/ci`) and pushed to
 origin.
 
-The first line is authoritative: `kiln ci: success` or `kiln ci: failure`. It is the one
-`scripts/ops/lib/green-ci.sh` reads before allowing a deployment (the French wording of kiln 0.3,
-`kiln ci : succès`, is still read). The next lines say when, where, how long, and above all which
-jobs of `ci.yml` were not replayed.
+The first line is authoritative: `ion-repo ci: success` or `ion-repo ci: failure`. It is the one
+`scripts/ops/lib/green-ci.sh` reads before allowing a deployment (the earlier `kiln ci: success`
+and the French wording of kiln 0.3, `kiln ci : succès`, are still read). The next lines say when,
+where, how long, and above all which jobs of `ci.yml` were not replayed.
 """
 
 import socket
@@ -17,10 +17,10 @@ from ion_repo.shell import KilnError
 
 NOTES_REF = "refs/notes/ci"
 REMOTE_COPY_REF = "refs/notes/ci-origin"
-SUCCESS_LINE = "kiln ci: success"
-FAILURE_LINE = "kiln ci: failure"
-# Written by kiln 0.3, still found on older commits.
-LEGACY_SUCCESS_LINE = "kiln ci : succès"
+SUCCESS_LINE = "ion-repo ci: success"
+FAILURE_LINE = "ion-repo ci: failure"
+# Written before ion-repo 0.4.18 (and by kiln 0.3), still found on older commits.
+LEGACY_SUCCESS_LINES = ("kiln ci: success", "kiln ci : succès")
 SECONDS_PER_MINUTE = 60
 
 
