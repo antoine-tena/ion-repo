@@ -54,7 +54,7 @@ COMMAND_GROUPS = (
             "completion",
         ),
     ),
-    ("The grid", ("grid", "score", "fix", "bot")),
+    ("The grid", ("grid", "score", "fix", "modernize", "bot")),
     ("All repos", ("status", "update --all", "version")),
 )
 FLEET_UPDATE_ROLE = "update every ion-repo repo, merged straight away"
@@ -92,6 +92,7 @@ NO_RECAP_COMMANDS = frozenset(
         "open",
         "frame",
         "eval-skills",
+        "modernize",
         "bot",
         "clones",
         "preview",
@@ -256,6 +257,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_grid_command(commands)
     _add_score_command(commands)
     _add_fix_command(commands)
+    _add_modernize_command(commands)
     _add_bot_command(commands)
     _add_pause_command(commands)
     _add_token_command(commands)
@@ -385,6 +387,17 @@ def _add_fix_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
     score_cli.add_fix_arguments(
         commands.add_parser(
             "fix", help="close by script every gap a script can close, on a branch, with proof"
+        )
+    )
+
+
+def _add_modernize_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
+    from ion_repo.modernize import commands as modernize_commands
+
+    modernize_commands.add_arguments(
+        commands.add_parser(
+            "modernize",
+            help="the roadmap's gaps: worked unattended, kept in scope, their cost measured",
         )
     )
 
@@ -792,6 +805,10 @@ def dispatch(arguments: argparse.Namespace) -> list[str]:
         from ion_score import cli as score_cli
 
         score_cli.run_fix(arguments)
+    elif arguments.command == "modernize":
+        from ion_repo.modernize import commands as modernize_commands
+
+        modernize_commands.dispatch(arguments)
     elif arguments.command == "bot":
         from ion_repo import bot
 
