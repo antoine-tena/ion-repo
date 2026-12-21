@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import io
 import json
+import smtplib
 import sys
+import tomllib
 import urllib.error
 from datetime import UTC, datetime
 from pathlib import Path
@@ -13,7 +15,8 @@ from unittest.mock import patch
 
 import pytest
 
-SCRIPTS_DIR = str(Path(__file__).resolve().parent.parent / "scripts")
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS_DIR = str(ROOT / "scripts")
 if SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, SCRIPTS_DIR)
 
@@ -164,7 +167,20 @@ def test_summarize_with_github_models_success_and_fallback() -> None:
         assert daily_digest.summarize_with_github_models("body", token="tok") is None
 
 
-def test_main_empty_day_and_dry_run(capsys: pytest.CaptureFixture[str]) -> None:
+def _configure_mail(monkeypatch: pytest.MonkeyPatch) -> None:
+    for var, value in (
+        ("MAIL_HOST", "smtp.example.org"),
+        ("MAIL_USER", "bot@example.org"),
+        ("MAIL_PASSWORD", "pw"),
+        ("MAIL_TO", "antoine@example.org"),
+    ):
+        monkeypatch.setenv(var, value)
+
+
+def test_main_empty_day_and_dry_run(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _configure_mail(monkeypatch)
     with (
         patch.object(daily_digest, "fetch_open_issues_and_prs", return_value=[]),
         patch.object(daily_digest, "fetch_recent_discussions", return_value=[]),
@@ -232,3 +248,71 @@ def test_main_sends_mail_with_optional_summary(monkeypatch: pytest.MonkeyPatch) 
     assert cfg.recipient == "antoine@example.org"
     assert body.startswith("Summary: 1 gap report.\n\n")
     assert "Gap #8: Grid gap: pydantic" in body
+
+
+def test_main_without_mail_secrets_asks_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    for var in ("MAIL_HOST", "MAIL_USER", "MAIL_PASSWORD", "MAIL_TO"):
+        monkeypatch.delenv(var, raising=False)
+    with (
+        patch.object(daily_digest, "fetch_open_issues_and_prs") as fetch,
+        patch.object(daily_digest, "send_mail") as send,
+    ):
+        assert daily_digest.main([]) == 0
+    fetch.assert_not_called()
+    send.assert_not_called()
+
+
+@pytest.mark.parametrize("failure", [None, smtplib.SMTPRecipientsRefused({})])
+def test_the_public_log_names_no_mail_address(
+    failure: Exception | None,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _configure_mail(monkeypatch)
+    now_iso = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    issue = {
+        "number": 9,
+        "title": "Bug",
+        "html_url": "https://github.com/antoine-tena/ion-repo/issues/9",
+        "user": {"login": "alice"},
+        "created_at": now_iso,
+        "updated_at": now_iso,
+    }
+    with (
+        patch.object(daily_digest, "fetch_open_issues_and_prs", return_value=[issue]),
+        patch.object(daily_digest, "fetch_recent_discussions", return_value=[]),
+        patch.object(daily_digest, "send_mail", side_effect=failure),
+    ):
+        assert daily_digest.main([]) == (0 if failure is None else 1)
+    out, err = capsys.readouterr()
+    assert "@example.org" not in out + err
+
+
+def test_a_new_comment_on_an_outside_issue_waits_for_the_maintainer() -> None:
+    since = datetime(2026, 12, 20, 7, 0, tzinfo=UTC)
+    issue = {
+        "number": 12,
+        "title": "Still broken",
+        "html_url": "https://github.com/antoine-tena/ion-repo/issues/12",
+        "user": {"login": "alice"},
+        "created_at": "2026-12-10T10:00:00Z",
+        "updated_at": "2026-12-21T10:00:00Z",
+    }
+    data = daily_digest.build_digest([issue], [], since=since)
+    assert [item.number for item in data.waiting] == [12]
+
+
+def test_the_workflow_runs_the_script_with_the_project_python() -> None:
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    version = project["project"]["requires-python"].removeprefix(">=")
+    workflow = (ROOT / ".github/workflows/daily-digest.yml").read_text(encoding="utf-8")
+    assert f"uv run --no-project --python {version} scripts/daily_digest.py" in workflow
+    assert "python3 scripts/daily_digest.py" not in workflow
+
+
+def test_the_workflow_does_nothing_while_the_mail_secrets_are_absent() -> None:
+    workflow = (ROOT / ".github/workflows/daily-digest.yml").read_text(encoding="utf-8")
+    steps = workflow.split("    steps:\n")[1].split("      - ")[1:]
+    assert steps
+    for step in steps:
+        assert "if: env.HAS_MAIL == 'true' || inputs.dry_run" in step

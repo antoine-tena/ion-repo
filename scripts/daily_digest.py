@@ -1,11 +1,12 @@
 """Daily digest mail for ion-repo: issues, pull requests, discussions, gap reports.
 
-    python3 scripts/daily_digest.py --dry-run
+    uv run --no-project scripts/daily_digest.py --dry-run
 
 Fetches the last 24 hours of GitHub activity (opened issues/PRs/discussions, items waiting for
 the maintainer, and ion-repo#T-38 gap reports), formats a one-line-per-item plain-text recap
 without using any LLM tokens, optionally prepends a free-tier GitHub Models summary when
-requested, and emails it via SMTP. Nothing is sent on an empty day.
+requested, and emails it via SMTP. Nothing is sent on an empty day, and nothing is even asked
+while the MAIL_* variables are absent. The workflow's log is public: no address is printed.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from email.message import EmailMessage
 from typing import Any
 
 GITHUB_API = "https://api.github.com"
-GITHUB_MODELS_URL = "https://models.inference.ai.azure.com/chat/completions"
+GITHUB_MODELS_URL = "https://models.github.ai/inference/chat/completions"
 DEFAULT_REPO = "antoine-tena/ion-repo"
 DEFAULT_MAINTAINER = "antoine-tena"
 DEFAULT_HOURS = 24
@@ -255,7 +256,7 @@ def build_digest(
         )
         assigned_active = maintainer in assignees and updated_at >= since
 
-        if waits_for_review or (is_pr and not is_draft and active_external) or assigned_active:
+        if waits_for_review or (not is_draft and active_external) or assigned_active:
             waiting.append(
                 DigestItem(kind=kind, number=number, title=title, url=url, author=author)
             )
@@ -305,7 +306,7 @@ def summarize_with_github_models(
     body: str,
     *,
     token: str,
-    model: str = "gpt-4o-mini",
+    model: str = "openai/gpt-4o-mini",
 ) -> str | None:
     """Optionally summarize a dense digest via GitHub Models free tier; None on failure."""
     if not token:
@@ -383,6 +384,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     """Run the daily digest pipeline."""
     args = parse_args(argv)
+    config = MailConfig.from_env()
+    if config is None and not args.dry_run:
+        print("Mail credentials not configured: nothing to do.")
+        return 0
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or ""
     now = datetime.now(UTC)
     since = now - timedelta(hours=args.hours)
@@ -406,17 +411,17 @@ def main(argv: list[str] | None = None) -> int:
         if summary:
             body = f"Summary: {summary}\n\n{body}"
 
-    if args.dry_run:
+    if args.dry_run or config is None:
         print(f"Subject: {subject}\n\n{body}")
         return 0
 
-    config = MailConfig.from_env()
-    if config is None:
-        print("Mail credentials not configured; skipping send.", file=sys.stderr)
-        return 0
-
-    send_mail(config, subject, body)
-    print(f"Digest sent to {config.recipient} ({data.total_items} item(s)).")
+    try:
+        send_mail(config, subject, body)
+    except (smtplib.SMTPException, OSError) as error:
+        # The message may quote an address: only its type reaches the log.
+        print(f"Mail not sent: {type(error).__name__}.", file=sys.stderr)
+        return 1
+    print(f"Digest sent ({data.total_items} item(s)).")
     return 0
 
 
