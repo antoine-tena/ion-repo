@@ -39,6 +39,7 @@ COMMAND_GROUPS = (
             "dev",
             "open",
             "check",
+            "test",
             "preview",
             "clones",
             "ci",
@@ -95,6 +96,7 @@ NO_RECAP_COMMANDS = frozenset(
         "bot",
         "clones",
         "preview",
+        "test",
     }
 )
 HELP_FLAGS: tuple[list[str], ...] = ([], ["-h"], ["--help"])
@@ -199,6 +201,10 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("publish", help="create the private GitHub repo and protect its branches")
     _add_update_command(commands)
     _add_dev_command(commands)
+    test_parser = commands.add_parser("test", help="run the project's tests")
+    test_parser.add_argument(
+        "--changed", action="store_true", help="only the tests the edits touch"
+    )
     check_parser = commands.add_parser("check", help="run the project's checks")
     check_parser.add_argument(
         "--tests", action="store_true", help="the test suites too (the release runs them)"
@@ -916,6 +922,10 @@ def _dispatch_in_repo(arguments: argparse.Namespace, root: Path) -> None:
         )
     elif command == "check":
         _dispatch_check(root, arguments)
+    elif command == "test":
+        from ion_repo import changed_tests
+
+        changed_tests.run_tests(root, changed_only=arguments.changed)
     elif command == "preview":
         from ion_repo import sites
 
