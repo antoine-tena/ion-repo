@@ -7,7 +7,7 @@
 - **Origin**: ion-repo score ideas of 24 October 2026 (One model of the repo, Rule format v2 and
   authoring, Speed), made a ticket on 25 October 2026 at antoine's request
 
-Planned in v0.6.11, "Instant the second time": One listing from git, one matcher for every rule, a
+Planned in v0.7.9, "Instant the second time": One listing from git, one matcher for every rule, a
 cache keyed by blob SHA: a warm run recomputes nothing unchanged, in under 50 ms.
 
 - [ ] **A34** The model cached by the blob SHAs of the manifests: every ion-repo command reuses it in
