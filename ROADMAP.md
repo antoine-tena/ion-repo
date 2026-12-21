@@ -77,7 +77,7 @@ the backlog it takes (its tickets). Something missing, or wanted sooner?
 | v0.6.3 | Repos safe to hand to an agent | What Claude Code users need first (17 October): narrow permissions, pinned MCP servers, no secret an agent can read, model calls with limits; plugins and MCP servers scored as a kind of their own. | 7 tickets |
 | v0.6.4 | The roadmap Claude reads without exploring | The input of v0.7.0: each gap a context pack with its recipe and its proof, ordered by points per token, cut into batches that fit a session. | 1 ticket |
 | v0.6.5 | Tests at the lowest token cost | The other half of v0.7.0: generators that cost no tokens in the template, coverage and surviving mutants measured by script, Claude on the holes only. | 2 tickets |
-| v0.6.6 | Strangers' repos run as they are | `ion repo dev` brings up any adopted repo without a question, on podman or Docker, whichever the machine has. | 4 tickets |
+| v0.6.6 | Strangers' repos run as they are | `ion repo dev` brings up any adopted repo without a question, on podman or Docker, whichever the machine has. | 3 tickets |
 
 </details>
 
