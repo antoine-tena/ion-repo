@@ -7,6 +7,8 @@ releases a project crosses; `kiln version cut` drafts the entry of the release i
 entries before v0.4.0 quote kiln's former French names.
 
 ## Unreleased
+- A compaction no longer loses the session's place: branch, ticket, uncommitted files, open tasks, last request and last words are handed back to Claude right after it.
+- Near the end of the 5-hour usage window (90 %, or sooner at a fast pace), Claude is told to finish its step, commit and pause the session (needs ion-repo's status line).
 - Claude can no longer call a task done with findings it just added: when it stops, the charter's bans and ratchets are checked on the files the session edited, and only what was added comes back to it, once. `ion repo set stop_check=all|bans|off`.
 - CI: the coverage and reports of a project in a nested folder (`app/api`) are uploaded: the reusable `python`, `django`, `maven` and `pnpm` workflows replace the `/` an artifact name may not hold.
 - `ion repo check` without `--tests` now ends on "All checks pass (tests not run: --tests).", not as if the tests had passed.
