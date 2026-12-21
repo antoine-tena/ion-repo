@@ -6,7 +6,7 @@
 - **Effort**: M · **Owner**: — · **Due**: —
 - **Origin**: review of similar public projects, 26 October 2026 (`sauravpanda/bonsai`)
 
-Planned in v0.5.14, "Repos safe to hand to an agent". `/repo:cleanup` has Claude put together the
+Planned in v0.6.3, "Repos safe to hand to an agent". `/repo:cleanup` has Claude put together the
 `git worktree remove` and `git branch -d` commands itself; one wrong flag deletes work that exists
 nowhere else.
 - [ ] A `ion-repo cleanup` command classifies each worktree and branch: `safe` (merged, clean,
