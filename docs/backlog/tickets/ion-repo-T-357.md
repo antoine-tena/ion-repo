@@ -10,10 +10,12 @@
 
 Being tied to one agent is how ion-repo could be made useless by an agent's next release (Q190).
 AGENTS.md is read by most agents; Claude Code reads CLAUDE.md, which can import it.
-- [ ] `ion repo install` asks once which agent the person uses (Claude Code, Codex, Cursor, Gemini CLI,
+- [x] `ion repo install` asks once which agent the person uses (Claude Code, Codex, Cursor, Gemini CLI,
   Copilot, several, none); `ion repo new` and `ion repo adopt` lay `AGENTS.md` with the rules, and a short
-  `CLAUDE.md` that imports it for Claude Code users.
-- [ ] What only Claude Code has (skills, hooks, the status line) stays in its plugins; the
+  `CLAUDE.md` that imports it for Claude Code users. Decided 2026-12-22: Claude Code alone keeps
+  `CLAUDE.md` alone (Q22), so existing repos do not move; every other answer, none included, gets
+  `AGENTS.md`.
+- [x] What only Claude Code has (skills, hooks, the status line) stays in its plugins; the
   others get the same rules as text.
-- [ ] Without an agent: `ion repo score`, `ion repo fix` and the roadmap written for a person (the
+- [x] Without an agent: `ion repo score`, `ion repo fix` and the roadmap written for a person (the
   checklist of ion-repo#T-129 in plain words).
