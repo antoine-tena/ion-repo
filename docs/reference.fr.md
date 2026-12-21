@@ -203,7 +203,7 @@ Ion restent sur Copier.
 
 `new`, `install`, `update` et `status` s'ouvrent sur une bannière : un four en pixel art, la
 version d'ion-repo, la commande, le projet (envergure, stack) et son dossier. Hors terminal ou avec
-`NO_COLOR`, une seule ligne de texte à la place. `ion-repo` seul (ou `ion-repo --help`) ouvre l'écran
+`NO_COLOR` ou `--plain`, une seule ligne de texte à la place, sans couleur, roue animée, cadre ni symbole, comme hors terminal. `ion-repo` seul (ou `ion-repo --help`) ouvre l'écran
 d'accueil : commandes par section et exemples ; `ion-repo <commande> --help` (ou `-h`) montre
 les options d'une commande de la même façon (bannière, usage court
 `ion repo new [options] [directory]`, arguments, options) ; `ion-repo --version` (ou `-V`, `-v`) donne

@@ -24,7 +24,7 @@ option, setting, plugin, skill, hook or workflow is missing here.
 </p>
 <p align="center"><i><code>ion-repo</code> on its own: every command, grouped by what you are doing.</i></p>
 
-`ion-repo <command> --help` (or `-h`) draws a command's options the same way: the banner, a short usage line (`ion repo new [options] [directory]`), its arguments and options. `ion-repo --version` (or `-V`, `-v`) prints the version.
+`ion-repo <command> --help` (or `-h`) draws a command's options the same way: the banner, a short usage line (`ion repo new [options] [directory]`), its arguments and options. `ion-repo --version` (or `-V`, `-v`) prints the version. `--plain` or `NO_COLOR` disables colour, spinners, box drawing and symbols everywhere, matching the output outside a terminal.
 
 | Command | What it does |
 |---|---|

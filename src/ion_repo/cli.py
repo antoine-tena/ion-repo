@@ -3,10 +3,12 @@ date."""
 
 import argparse
 import datetime
+import os
 import re
 import sys
 import time
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn
 
@@ -183,6 +185,11 @@ def _size(value: str) -> str:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="ion repo", description=__doc__)
     parser.add_argument("-V", "-v", "--version", action=_VersionAction)
+    parser.add_argument(
+        "--plain",
+        action="store_true",
+        help="plain output: no color, no spinner, no box drawing, words instead of symbols",
+    )
     commands = parser.add_subparsers(dest="command", parser_class=_KilnParser)
     _add_new_command(commands)
     adopt_parser = commands.add_parser("adopt", help="bring an existing repo under ion-repo")
@@ -1121,32 +1128,69 @@ def show_home(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def main() -> None:
+def _strip_plain(arguments: Sequence[str]) -> tuple[list[str], bool]:
+    """Extracts `--plain` anywhere before `--` so it works before or after a subcommand."""
+    cleaned: list[str] = []
+    plain = False
+    after_separator = False
+    for arg in arguments:
+        if arg == "--":
+            after_separator = True
+        if not after_separator and arg == "--plain":
+            plain = True
+            continue
+        cleaned.append(arg)
+    return cleaned, plain
+
+
+@contextmanager
+def _plain_mode(enabled: bool) -> Iterator[None]:
+    if not enabled:
+        yield
+        return
+    had_no_color = "NO_COLOR" in os.environ
+    previous = os.environ.get("NO_COLOR")
+    os.environ["NO_COLOR"] = "1"
     try:
-        parser = build_parser()
-        if sys.argv[1:] in HELP_FLAGS:
-            show_home(parser)
-            return
-        arguments = parser.parse_args(modernize(sys.argv[1:]))
-        started = time.monotonic()
+        yield
+    finally:
+        if had_no_color and previous is not None:
+            os.environ["NO_COLOR"] = previous
+        elif not had_no_color:
+            os.environ.pop("NO_COLOR", None)
+
+
+def main() -> None:
+    raw_args, plain = _strip_plain(sys.argv[1:])
+    with _plain_mode(plain):
         try:
-            steps = dispatch(arguments)
-        except KilnError:
-            _recap(arguments, started, succeeded=False)
-            raise
-        _recap(arguments, started, succeeded=True)
-        if steps:
-            ui.panel("Next steps", steps)
-        if not _is_report(arguments):
-            tool_update.offer(arguments.command)
-    except KilnError as error:
-        ui.error(str(error))
-        sys.exit(EXIT_FAILURE)
-    except KeyboardInterrupt:
-        # Ctrl-C: the cleanups already ran on the way out (copies, containers), no traceback.
-        print()
-        ui.note("Interrupted.")
-        sys.exit(EXIT_INTERRUPTED)
+            parser = build_parser()
+            if raw_args in HELP_FLAGS:
+                show_home(parser)
+                return
+            arguments = parser.parse_args(modernize(raw_args))
+            started = time.monotonic()
+            try:
+                steps = dispatch(arguments)
+            except KilnError:
+                _recap(arguments, started, succeeded=False)
+                raise
+            _recap(arguments, started, succeeded=True)
+            if steps:
+                ui.panel("Next steps", steps)
+            if not _is_report(arguments):
+                tool_update.offer(arguments.command)
+        except KilnError as error:
+            if ui.is_styled(sys.stderr):
+                ui.error(str(error))
+            else:
+                ui.write_line(f"ion-repo: {error}", sys.stderr)
+            sys.exit(EXIT_FAILURE)
+        except KeyboardInterrupt:
+            # Ctrl-C: the cleanups already ran on the way out (copies, containers), no traceback.
+            print()
+            ui.note("Interrupted.")
+            sys.exit(EXIT_INTERRUPTED)
 
 
 def _is_report(arguments: argparse.Namespace) -> bool:
