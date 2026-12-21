@@ -6,6 +6,7 @@ The closed tickets of kiln, most recent first, one line each:
 
 Earlier months: [done/](done/).
 
+- **2026-12-22** · ion-repo#T-367 · No bulk staging: `git add -A`, `git add .` and `git commit -a` refused — the Bash hook refuses them and asks to name the files, judged in the repo the command runs in; quotes and heredocs no longer read as commands (feat/t367-no-bulk-staging) · opened 2026-10-27
 - **2026-12-22** · ion-repo#T-360 · The plan renumbered: a minor every ten releases or so — releases regrouped into themed minors (v0.5.x to v0.9.x), roadmap, release rule, vision and tickets renumbered (docs/t360-renumber-plan) · opened 2026-10-26
 - **2026-12-22** · ion-repo#T-10 · Interface polish — every check runs under one `Checks` step, each `✓` line said once (feat/t10-check-single-step) · opened 2026-10-15
 - **2026-12-22** · ion-repo#T-183 · One hook per Bash call instead of two — `pre_bash.py` runs the branch guard and the rtk rewrite in one Python process, git config read once (855 ms to 592 ms on a loaded machine); the old names stay as relays (perf/t183-one-bash-hook) · opened 2026-10-24
