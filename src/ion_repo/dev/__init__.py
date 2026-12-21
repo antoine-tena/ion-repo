@@ -24,6 +24,7 @@ from ion_repo.dev.backing import (
     stop_backing_services,
 )
 from ion_repo.dev.foreground import run_foreground, service_prefix
+from ion_repo.dev.ports import parse_ports
 from ion_repo.dev.processes import dev_processes, node_installs, read_env_file, runs_beyond_front
 from ion_repo.shell import KilnError, run, step
 from ion_repo.stack import Command, load_stack
@@ -42,6 +43,9 @@ def run_dev(
     only: list[str] | None = None,
     follow: bool = False,
     service: str | None = None,
+    all_worktrees: bool = False,
+    others: bool = False,
+    port: list[str] | None = None,
 ) -> None:
     if action is None:
         ask = input if menu.is_interactive() else None
@@ -53,16 +57,23 @@ def run_dev(
             containers.up(root, detached=not foreground)
             _offer_logs(root, None if foreground else ask)
         else:
-            _start(root, foreground=foreground, only=only, ask=ask)
+            _start(root, foreground=foreground, only=only, ask=ask, raw_ports=port)
     elif action == "status":
-        _status(root)
+        _status(root, all_worktrees=all_worktrees)
     elif action == "logs":
         _logs(root, service, follow=follow)
     elif action == "stop":
-        _stop(root)
+        _stop(root, others=others)
 
 
-def _start(root: Path, *, foreground: bool, only: list[str] | None, ask: menu.Ask | None) -> None:
+def _start(
+    root: Path,
+    *,
+    foreground: bool,
+    only: list[str] | None,
+    ask: menu.Ask | None,
+    raw_ports: list[str] | None = None,
+) -> None:
     every = dev_processes(root)
     if only is None and _compose_instead(root, every, ask):
         containers.up(root, detached=not foreground)
@@ -75,7 +86,7 @@ def _start(root: Path, *, foreground: bool, only: list[str] | None, ask: menu.As
         )
     front_dir = load_stack(root).frontend_dir
     commands = menu.select(every, background.state_dir(root), only, ask, front_dir)
-    ports = background.choose_ports(root, commands)
+    ports = background.choose_ports(root, commands, parse_ports(raw_ports, commands))
     for install in node_installs(root, commands):
         step(f"{install.directory}/: dependencies missing or older than the lock")
         run(list(install.argv), root / install.directory)
@@ -114,8 +125,10 @@ def _offer_logs(root: Path, ask: menu.Ask | None) -> None:
     ui.note("ion repo dev logs [service] [-f] · ion repo dev status · ion repo dev stop")
 
 
-def _status(root: Path) -> None:
-    if containers.is_detached(root):
+def _status(root: Path, *, all_worktrees: bool = False) -> None:
+    if all_worktrees:
+        background.show_status(root, all_worktrees=True)
+    elif containers.is_detached(root):
         containers.show_status(root)
     else:
         background.show_status(root)
@@ -128,7 +141,17 @@ def _logs(root: Path, service: str | None, *, follow: bool) -> None:
         background.show_logs(root, service, follow=follow)
 
 
-def _stop(root: Path) -> None:
+def _stop(root: Path, *, others: bool = False) -> None:
+    if others:
+        stopped = background.stop_others(root)
+        if not background.running(root):
+            stop_backing_services(root)
+        ui.success(
+            f"stopped in other worktrees: {', '.join(stopped)}"
+            if stopped
+            else "nothing was running in other worktrees"
+        )
+        return
     if containers.is_detached(root):
         containers.stop(root)
         return
