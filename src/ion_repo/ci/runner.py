@@ -42,7 +42,7 @@ from ion_repo.ci.verdict import (
 )
 from ion_repo.ci.workflow import INFORMATIVE_WORKFLOWS, Job, load_jobs
 from ion_repo.dev.processes import pnpm_install_command
-from ion_repo.shell import KilnError, capture, require_tools
+from ion_repo.shell import KilnError, capture, require_container_engine, require_tools
 
 CACHE_DIR = Path.home() / ".cache" / "ion-repo" / "ci"
 LEGACY_CACHE_DIR = Path.home() / ".cache" / "kiln" / "ci"  # before ion-repo 0.4.15
@@ -58,7 +58,8 @@ def run_local_ci(
     should_keep: bool,
     is_cold: bool = False,
 ) -> Verdict:
-    require_tools("git", "uv", "podman")
+    require_tools("git", "uv")
+    require_container_engine()
     if orphan_count := remove_orphan_containers():
         say(f"{orphan_count} containers of an interrupted ion repo ci removed")
     if orphan_count := _remove_orphan_workspaces(root):

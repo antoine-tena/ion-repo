@@ -15,7 +15,6 @@ session shares. Without such a job, they get the databases of the compose file.
 import configparser
 import datetime
 import os
-import shutil
 import subprocess
 import time
 import tomllib
@@ -96,12 +95,15 @@ def run_checks(root: Path, with_tests: bool = False, changed: list[str] | None =
 def _say_how_to_start_databases(root: Path, with_tests: bool) -> None:
     """The `.env` just written may name a database of the compose file, which only a check
     running the tests on it starts."""
+    from ion_repo.shell import compose_label, container_engine
+
     compose = compose_file(root)
     if compose is None or not (services := backing_services(compose)):
         return
-    if with_tests and shutil.which("podman") and _needs_compose_databases(root):
+    engine = container_engine()
+    if with_tests and engine is not None and _needs_compose_databases(root):
         return
-    command = f"podman-compose -f {compose.name} up -d {' '.join(services)}"
+    command = f"{compose_label(engine or 'podman')} -f {compose.name} up -d {' '.join(services)}"
     ui.note(f"its databases are not started: {command} (or ion repo dev)")
 
 

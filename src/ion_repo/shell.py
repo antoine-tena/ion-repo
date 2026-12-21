@@ -26,6 +26,7 @@ from ion_score.shell import (
 
 # Running a command and its error live in ion-score, re-exported here for ion-repo's modules.
 __all__ = [
+    "CONTAINER_ENGINES",
     "ENV_PREFIX",
     "INSTALL_HINTS",
     "LEGACY_ENV_PREFIX",
@@ -33,11 +34,15 @@ __all__ = [
     "VERBOSE_VARIABLE",
     "KilnError",
     "capture",
+    "compose_command",
+    "compose_label",
+    "container_engine",
     "environment",
     "output_to",
     "quiet_git",
     "repo_root",
     "require_clean_tree",
+    "require_container_engine",
     "require_tools",
     "run",
     "run_status",
@@ -95,6 +100,41 @@ def require_clean_tree(root: Path) -> None:
         shown.append(f"… {len(changes) - 5} more")
     listed = "\n".join(f"  {path}" for path in shown)
     raise KilnError(f"working tree not clean: commit or set aside the changes\n{listed}")
+
+
+CONTAINER_ENGINES = ("podman", "docker")
+
+
+def container_engine() -> str | None:
+    """First container engine available on PATH: podman first, then docker."""
+    return next((engine for engine in CONTAINER_ENGINES if shutil.which(engine) is not None), None)
+
+
+def require_container_engine() -> str:
+    """Returns the available container engine (podman or docker), or fails with podman's hint."""
+    engine = container_engine()
+    if engine is None:
+        require_tools("podman")
+    assert engine is not None
+    return engine
+
+
+def compose_label(engine: str) -> str:
+    return "podman-compose" if engine == "podman" else "docker compose"
+
+
+def compose_command(engine: str, compose: Path, *arguments: str) -> list[str]:
+    """Compose command for `engine`: `podman-compose`, `docker compose`, or `docker-compose`."""
+    prefix = ["podman-compose"] if engine == "podman" else _docker_compose_prefix()
+    return [*prefix, "-f", str(compose), *arguments]
+
+
+def _docker_compose_prefix() -> list[str]:
+    if shutil.which("docker-compose") is not None:
+        v2 = subprocess.run(["docker", "compose", "version"], capture_output=True, check=False)
+        if v2.returncode != 0:
+            return ["docker-compose"]
+    return ["docker", "compose"]
 
 
 def require_tools(*tool_names: str) -> None:

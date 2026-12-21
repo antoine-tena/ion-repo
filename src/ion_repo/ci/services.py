@@ -13,7 +13,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 
 from ion_repo.ci.jobs import Services
-from ion_repo.shell import KilnError
+from ion_repo.shell import KilnError, container_engine, require_container_engine
 
 READY_ATTEMPTS = 30
 READY_PAUSE_SECONDS = 2
@@ -26,24 +26,33 @@ def running_services(services: Services | None, prefix: str) -> Iterator[dict[st
     """Starts the job's databases and returns DATABASE_URL / REDIS_URL; removes them on exit."""
     containers: list[str] = []
     service_env: dict[str, str] = {}
+    needs_engine = bool(services and (services.postgres or services.redis))
+    engine = require_container_engine() if needs_engine else ""
     try:
         if services is not None and services.postgres:
-            service_env["DATABASE_URL"] = _start_postgres(services, f"{prefix}-postgres")
+            service_env["DATABASE_URL"] = _start_postgres(
+                services, f"{prefix}-postgres", engine=engine
+            )
             containers.append(f"{prefix}-postgres")
         if services is not None and services.redis:
-            service_env["REDIS_URL"] = _start_redis(services.redis, f"{prefix}-redis")
+            service_env["REDIS_URL"] = _start_redis(
+                services.redis, f"{prefix}-redis", engine=engine
+            )
             containers.append(f"{prefix}-redis")
         yield service_env
     finally:
         for container in containers:
-            subprocess.run(["podman", "rm", "-f", container], capture_output=True, check=False)
+            subprocess.run([engine, "rm", "-f", container], capture_output=True, check=False)
 
 
 def remove_orphan_containers() -> int:
     """Removes the containers whose launching `ion repo ci` or `ion repo check` is dead; returns
     their number."""
+    engine = container_engine()
+    if engine is None:
+        return 0
     listing = subprocess.run(
-        ["podman", "ps", "-a", "--filter", f"label={OWNER_LABEL}",
+        [engine, "ps", "-a", "--filter", f"label={OWNER_LABEL}",
          "--format", f'{{{{.Names}}}} {{{{index .Labels "{OWNER_LABEL}"}}}}'],
         capture_output=True, text=True, check=False,
     )  # fmt: skip
@@ -53,7 +62,7 @@ def remove_orphan_containers() -> int:
         if owner.isdigit() and not is_alive(int(owner))
     ]
     for container in orphans:
-        subprocess.run(["podman", "rm", "-f", container], capture_output=True, check=False)
+        subprocess.run([engine, "rm", "-f", container], capture_output=True, check=False)
     return len(orphans)
 
 
@@ -79,10 +88,12 @@ POSTGRES_NON_DURABLE_ARGS = [
 ]  # fmt: skip
 
 
-def _start_postgres(services: Services, container: str) -> str:
+def _start_postgres(services: Services, container: str, *, engine: str | None = None) -> str:
+    active = engine or require_container_engine()
     port = free_port()
     base = services.database
     _start(
+        active,
         container,
         port,
         5432,
@@ -98,33 +109,39 @@ def _start_postgres(services: Services, container: str) -> str:
         ],
         ["-e", f"POSTGRES_DB={base}", services.postgres, *POSTGRES_NON_DURABLE_ARGS],
     )
-    _wait_until_ready(container, ["pg_isready", "-U", base])
+    _wait_until_ready(active, container, ["pg_isready", "-U", base])
     return f"postgres://{base}:{base}_password@localhost:{port}/{base}"
 
 
-def _start_redis(image: str, container: str) -> str:
+def _start_redis(image: str, container: str, *, engine: str | None = None) -> str:
+    active = engine or require_container_engine()
     port = free_port()
-    _start(container, port, 6379, [], [image])
-    _wait_until_ready(container, ["redis-cli", "ping"])
+    _start(active, container, port, 6379, [], [image])
+    _wait_until_ready(active, container, ["redis-cli", "ping"])
     return f"redis://localhost:{port}/1"
 
 
 def _start(
-    container: str, host_port: int, container_port: int, env: list[str], tail: list[str]
+    engine: str,
+    container: str,
+    host_port: int,
+    container_port: int,
+    env: list[str],
+    tail: list[str],
 ) -> None:
-    subprocess.run(["podman", "rm", "-f", container], capture_output=True, check=False)
+    subprocess.run([engine, "rm", "-f", container], capture_output=True, check=False)
     command = [
-        "podman", "run", "-d", "--name", container, "--label", f"{OWNER_LABEL}={os.getpid()}",
+        engine, "run", "-d", "--name", container, "--label", f"{OWNER_LABEL}={os.getpid()}",
         "-p", f"{LOOPBACK}:{host_port}:{container_port}", *env, *tail,
     ]  # fmt: skip
     completed = subprocess.run(command, capture_output=True, text=True, check=False)
     if completed.returncode != 0:
-        raise KilnError(f"podman did not start {container}: {completed.stderr.strip()}")
+        raise KilnError(f"{engine} did not start {container}: {completed.stderr.strip()}")
 
 
-def _wait_until_ready(container: str, probe: list[str]) -> None:
+def _wait_until_ready(engine: str, container: str, probe: list[str]) -> None:
     for _ in range(READY_ATTEMPTS):
-        probe_run = subprocess.run(["podman", "exec", container, *probe], capture_output=True)
+        probe_run = subprocess.run([engine, "exec", container, *probe], capture_output=True)
         if probe_run.returncode == 0:
             return
         time.sleep(READY_PAUSE_SECONDS)
