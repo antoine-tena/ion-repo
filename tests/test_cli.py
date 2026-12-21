@@ -121,6 +121,38 @@ def test_bash_completion_script_lists_commands_and_options(
     assert "complete -F _kiln_completion ion-repo" in out
 
 
+def test_zsh_completion_script_lists_commands_and_options(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run_kiln(monkeypatch, "completion", "zsh") == 0
+    out = capsys.readouterr().out
+    parser = cli.build_parser()
+    subparsers = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+    for name in subparsers.choices:
+        assert f"'{name}:" in out or f"'{name}'" in out
+    assert "--size" in out
+    assert "--all" in out
+    assert "--containers" in out
+    assert "\ncompdef _ion_repo_completion ion-repo kiln" in out
+    # Without compinit (a fresh macOS ~/.zshrc), the script starts it instead of doing nothing.
+    assert "autoload -Uz compinit && compinit" in out
+
+
+def test_fish_completion_script_lists_commands_and_options(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run_kiln(monkeypatch, "completion", "fish") == 0
+    out = capsys.readouterr().out
+    parser = cli.build_parser()
+    subparsers = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+    for name in subparsers.choices:
+        assert f'-a "{name}"' in out
+    assert '-l "size"' in out
+    assert '-l "all"' in out
+    assert '-l "containers"' in out
+    assert "for cmd in ion-repo kiln" in out
+
+
 @pytest.mark.parametrize(
     ("legacy", "modern"),
     [

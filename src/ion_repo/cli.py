@@ -5,6 +5,7 @@ import argparse
 import datetime
 import os
 import re
+import shlex
 import sys
 import time
 from collections.abc import Iterator, Sequence
@@ -298,36 +299,52 @@ def build_parser() -> argparse.ArgumentParser:
     _add_session_command(commands)
     _add_waive_command(commands)
     completion_parser = commands.add_parser(
-        "completion", help="shell completion script (eval it in ~/.bashrc)"
+        "completion", help="shell completion script (bash, zsh, or fish)"
     )
     completion_parser.add_argument(
-        "shell", nargs="?", default="bash", choices=["bash"], help="target shell (default: bash)"
+        "shell",
+        nargs="?",
+        default="bash",
+        choices=["bash", "zsh", "fish"],
+        help="target shell (default: bash)",
     )
     for choice in commands._choices_actions:
         commands.choices[choice.dest].description = choice.help
     return parser
 
 
-def generate_bash_completion() -> str:
-    """Bash completion script drawn from the parser: commands, then their options and choices."""
+def _subcommand_completions() -> list[tuple[str, str, list[str], list[str]]]:
+    """Return (name, description, sorted options, sorted positional choices) per command."""
     subparsers = next(
         action
         for action in build_parser()._actions
         if isinstance(action, argparse._SubParsersAction)
     )
-    cases: list[str] = []
+    entries: list[tuple[str, str, list[str], list[str]]] = []
     for name, subparser in sorted(subparsers.choices.items()):
-        words: set[str] = set()
+        options: set[str] = set()
+        choices: set[str] = set()
         for action in subparser._actions:
-            words.update(action.option_strings)
+            options.update(action.option_strings)
             if not action.option_strings and action.choices:
-                words.update(str(choice) for choice in action.choices)
+                choices.update(str(choice) for choice in action.choices)
+        description = (subparser.description or "").replace("\n", " ").strip()
+        entries.append((name, description, sorted(options), sorted(choices)))
+    return entries
+
+
+def generate_bash_completion() -> str:
+    """Bash completion script drawn from the parser: commands, then their options and choices."""
+    entries = _subcommand_completions()
+    cases = []
+    for name, _, options, choices in entries:
+        words = " ".join(sorted([*options, *choices]))
         cases.append(
             f"        {name})\n"
-            f'            COMPREPLY=( $(compgen -W "{" ".join(sorted(words))}" -- "$cur") )\n'
+            f'            COMPREPLY=( $(compgen -W "{words}" -- "$cur") )\n'
             f"            ;;"
         )
-    commands = " ".join(sorted(subparsers.choices))
+    commands = " ".join(name for name, _, _, _ in entries)
     return f"""# ion-repo bash completion: eval "$(ion-repo completion bash)"
 _kiln_completion() {{
     local cur="${{COMP_WORDS[COMP_CWORD]}}"
@@ -341,6 +358,79 @@ _kiln_completion() {{
     esac
 }}
 complete -F _kiln_completion ion-repo kiln"""
+
+
+def generate_zsh_completion() -> str:
+    """Zsh completion script drawn from the parser: commands, then their options and choices."""
+    entries = _subcommand_completions()
+    command_lines = []
+    cases = []
+    for name, description, options, choices in entries:
+        escaped_desc = description.replace("'", "'\\''")
+        entry = f"'{name}:{escaped_desc}'" if escaped_desc else f"'{name}'"
+        command_lines.append(f"            {entry}")
+        words = " ".join(shlex.quote(word) for word in [*options, *choices])
+        cases.append(f"        {name})\n            compadd -- {words}\n            ;;")
+    return f"""#compdef ion-repo kiln
+# ion-repo zsh completion: eval "$(ion-repo completion zsh)"
+_ion_repo_completion() {{
+    local -a commands
+    if (( CURRENT == 2 )); then
+        commands=(
+{"\n".join(command_lines)}
+        )
+        _describe 'command' commands
+        return
+    fi
+    case "${{words[2]}}" in
+{"\n".join(cases)}
+    esac
+}}
+# A fresh ~/.zshrc (macOS) has not started zsh's completion system yet.
+if (( ! $+functions[compdef] )); then
+    autoload -Uz compinit && compinit
+fi
+compdef _ion_repo_completion ion-repo kiln"""
+
+
+def _escape_fish(text: str) -> str:
+    return text.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$")
+
+
+def generate_fish_completion() -> str:
+    """Fish completion script drawn from the parser: commands, then their options and choices."""
+    entries = _subcommand_completions()
+    lines = [
+        "# ion-repo fish completion: ion-repo completion fish | source",
+        "for cmd in ion-repo kiln",
+        "    complete -c $cmd -e",
+    ]
+    for name, description, _, _ in entries:
+        desc = _escape_fish(description)
+        lines.append(f'    complete -c $cmd -f -n "__fish_use_subcommand" -a "{name}" -d "{desc}"')
+    for name, _, options, choices in entries:
+        cond = f"__fish_seen_subcommand_from {name}"
+        for opt in options:
+            if opt.startswith("--"):
+                lines.append(f'    complete -c $cmd -n "{cond}" -l "{opt[2:]}"')
+            elif opt.startswith("-") and len(opt) == 2:
+                lines.append(f'    complete -c $cmd -n "{cond}" -s "{opt[1:]}"')
+            elif opt.startswith("-"):
+                lines.append(f'    complete -c $cmd -n "{cond}" -o "{opt[1:]}"')
+        if choices:
+            lines.append(f'    complete -c $cmd -n "{cond}" -a "{" ".join(choices)}"')
+    lines.append("end")
+    return "\n".join(lines)
+
+
+def generate_completion(shell: str = "bash") -> str:
+    """Shell completion script for bash, zsh, or fish."""
+    generators = {
+        "bash": generate_bash_completion,
+        "zsh": generate_zsh_completion,
+        "fish": generate_fish_completion,
+    }
+    return generators[shell]()
 
 
 def _dispatch_version(arguments: argparse.Namespace, root: Path) -> None:
@@ -777,7 +867,7 @@ def dispatch(arguments: argparse.Namespace) -> list[str]:
     `update`, costs 0.4 s on its own, which `status`, `doctor` or `--version` need not pay).
     Returns the next steps to show after the recap, if any."""
     if arguments.command == "completion":
-        print(generate_bash_completion())
+        print(generate_completion(arguments.shell))
         return []
     _show_banner(arguments)
     if arguments.command == "new":
