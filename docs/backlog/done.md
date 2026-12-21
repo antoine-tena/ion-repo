@@ -6,6 +6,7 @@ The closed tickets of kiln, most recent first, one line each:
 
 Earlier months: [done/](done/).
 
+- **2026-12-22** · ion-repo#T-177 · ion-repo's own docs in English only — README, reference and roadmap in English only, what the French reference held alone carried over (docs/t177-english-only-docs) · opened 2026-10-24
 - **2026-12-22** · ion-repo#T-448 · A CI verdict belongs to the content, not the commit — an unchanged job keeps its green verdict for a week, audits, secrets and charter always replayed; the deployment gate accepts the green verdict of a commit with the same tree, never over the commit's own red one (feat/t448-ci-verdict-by-content) · opened 2026-11-09
 - **2026-12-22** · ion-repo#T-426 · An orchestrator session: a skill that holds the role — `/repo:boss` reads the memory and the backlogs again after a `/clear`, checks a pasted report against git and gives the next session's command (feat/t426-boss-skill) · opened 2026-11-02
 - **2026-12-22** · ion-repo#T-442 · Checkpoints during long visual work — rules [CHECKPOINTS] (a commit at each validated step, squashed by `/repo:review`) and [REFACTOR-UNMERGED], and the five refactor skills warn while a large branch stays unmerged (feat/t442-checkpoints-refactor-warning) · opened 2026-11-09
