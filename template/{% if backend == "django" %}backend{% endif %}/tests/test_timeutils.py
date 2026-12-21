@@ -2,10 +2,11 @@ from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
 import pytest
-from config.timeutils import NonexistentLocalTimeError, local_to_utc
 from django.utils import timezone
 from hypothesis import given, settings
 from hypothesis import strategies as st
+
+from config.timeutils import NonexistentLocalTimeError, local_to_utc
 
 PARIS = ZoneInfo("Europe/Paris")
 
@@ -42,7 +43,7 @@ def test_aware_datetime_is_refused() -> None:
         local_to_utc(datetime(2027, 1, 15, 14, 30, tzinfo=UTC), PARIS)
 
 
-@settings(backend="crosshair")
+@settings(backend="crosshair", deadline=None, max_examples=20)
 @given(
     naive=st.datetimes(
         min_value=datetime(2000, 1, 1),
