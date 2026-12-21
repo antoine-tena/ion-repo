@@ -13,7 +13,6 @@ CITING = (
     "plugins",
     "src",
     "README.md",
-    "README.fr.md",
     "CONTRIBUTING.md",
     "CLAUDE.md",
     ".claude/rules",
@@ -91,6 +90,8 @@ LEGACY_PATHS = (
     "plugins/base/hooks/relances.py",
     "plugins/base/scripts/statusline.py",
     "plugins/base/scripts/preparer-worktree.sh",
+    "plugins/repo/hooks/branch_guard.py",
+    "plugins/repo/hooks/rtk.py",
 )
 
 

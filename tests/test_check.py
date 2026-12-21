@@ -83,3 +83,33 @@ def test_the_verdict_says_when_no_test_was_run(
     check.check_project(tmp_path, with_tests=with_tests, is_all=True)
     printed = capsys.readouterr()
     assert message in printed.out + printed.err
+
+
+def test_checks_share_one_step(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from ion_repo.stack import Command
+
+    steps: list[str] = []
+    monkeypatch.setattr(check, "load_stack", lambda _root: Stack("cli", "none", False, "."))
+    monkeypatch.setattr(check, "step", steps.append)
+    monkeypatch.setattr(check, "_run_check", lambda *_args: 0)
+    monkeypatch.setattr(
+        check,
+        "_check_commands",
+        lambda *_args: [
+            Command("root ruff check", ".", ("uv", "run", "ruff", "check", ".")),
+            Command("root mypy", ".", ("uv", "run", "mypy")),
+        ],
+    )
+
+    assert check.run_checks(tmp_path) == []
+    assert steps == ["Checks"]
+
+
+def test_no_checks_opens_no_step(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    steps: list[str] = []
+    monkeypatch.setattr(check, "load_stack", lambda _root: Stack("cli", "none", False, "."))
+    monkeypatch.setattr(check, "step", steps.append)
+    monkeypatch.setattr(check, "_check_commands", lambda *_args: [])
+
+    assert check.run_checks(tmp_path) == []
+    assert steps == []
