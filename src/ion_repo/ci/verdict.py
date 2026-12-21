@@ -32,6 +32,7 @@ class JobOutcome:
     is_success: bool
     failed_step: str = ""
     duration_seconds: float | None = field(default=None, compare=False)
+    kept_from: str = ""  # the commit whose green verdict stands, the job's files being the same
 
 
 @dataclass(frozen=True)
@@ -72,6 +73,8 @@ def _format_duration(duration_seconds: float) -> str:
 
 
 def _outcome_text(outcome: JobOutcome) -> str:
+    if outcome.kept_from:
+        return f"{outcome.name} ok (unchanged since {outcome.kept_from})"
     if outcome.is_success:
         base = f"{outcome.name} ok"
     else:
