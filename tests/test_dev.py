@@ -394,7 +394,7 @@ def adopted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         '{"scripts": {"dev": "vite", "server": "node server.js"}}', encoding="utf-8"
     )
     (tmp_path / "compose.yaml").write_text(ISSUE_59_COMPOSE, encoding="utf-8")
-    monkeypatch.setattr("ion_repo.dev.shutil.which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr("ion_repo.shell.shutil.which", lambda name: f"/usr/bin/{name}")
     return tmp_path
 
 
