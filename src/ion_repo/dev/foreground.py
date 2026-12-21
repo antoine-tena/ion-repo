@@ -94,7 +94,10 @@ def _stopped_by_signals() -> Iterator[None]:
 
 
 def service_prefix(label: str, width: int, color: ui.Color) -> str:
-    """`django   │ `: the process in color, aligned on the longest, then a bar."""
+    """`django   │ `: the process in color, aligned on the longest, then a bar; `django   : ` in
+    plain output."""
+    if not ui.is_styled():
+        return f"{label:<{width}} : "
     return f"{ui.paint(f'{label:<{width}}', color, bold=True)} {ui.paint('│', ui.STONE_DARK)} "
 
 

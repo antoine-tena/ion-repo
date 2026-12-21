@@ -71,7 +71,11 @@ def show_release_status(root: Path, *, milestone: bool = False) -> None:
     for candidate in candidates:
         found = evidence(root, candidate, tags, adopted)
         verdict, ready = promotion_verdict(candidate, found, now)
-        mark = ui.paint("✓", ui.MOSS) if ready else ui.paint("·", ui.STONE)
+        mark = (
+            (ui.paint("✓", ui.MOSS) if ready else ui.paint("·", ui.STONE))
+            if ui.is_styled()
+            else ("ready" if ready else "pending")
+        )
         age = (now - candidate.created).days
         users = found.users
         print(
@@ -95,8 +99,9 @@ def show_release_status(root: Path, *, milestone: bool = False) -> None:
     if plan:
         number, title, left = plan
         print(f"\n  {ui.paint('PLAN', ui.FIRE, bold=True)}  v{number} · {title}")
+        bullet = ui.paint("·", ui.STONE) if ui.is_styled() else "-"
         for ticket in left:
-            print(f"    {ui.paint('·', ui.STONE)} {ticket}")
+            print(f"    {bullet} {ticket}")
         if not left:
             print(f"    {ui.paint('nothing left: ion repo version cut', ui.MOSS)}")
     print()

@@ -7,7 +7,7 @@
 - **Origin**: ion-repo score ideas of 24 October 2026 (One model of the repo, The detection engine, One
   measure drives every command), made a ticket on 25 October 2026 at antoine's request
 
-Planned in v0.6.25, "One funnel for every repo, new or old": `ion repo adopt` as score, lay, fix,
+Planned in v0.8.3, "One funnel for every repo, new or old": `ion repo adopt` as score, lay, fix,
 roadmap, its result shown before it runs; baselines for the gradual path; the template a repo
 started from recognised; `ion repo new` as the same funnel run on an empty folder.
 
