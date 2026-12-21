@@ -11,15 +11,16 @@
 # Usage: . scripts/ops/lib/green-ci.sh ; ci_is_green <sha>
 # Settings: CI_WORKFLOW (default ci.yml), SKIP_CI=1
 ci_is_green() {
-  local sha="$1" note runs conclusion release
+  local sha="$1" note conclusion release match match_sha
   if [ "${SKIP_CI:-${SAUTER_CI:-0}}" = 1 ]; then
     echo "WARNING: CI check skipped (SKIP_CI=1)." >&2
     return 0
   fi
   note="$(kiln_ci_verdict "$sha")"
-  if ! is_success "$note" && release="$(same_release "$sha")"; then
-    note="$(kiln_ci_verdict "$release")"
-    is_success "$note" && echo "Release merge: same files as release ${release:0:8}."
+  if ! is_success "$note" && match="$(same_tree_verdict "$sha")"; then
+    match_sha="${match%%$'\n'*}"
+    note="${match#*$'\n'}"
+    echo "Same tree as ${match_sha:0:8}:"
   fi
   if is_success "$note"; then
     echo "CI replayed by ion repo ci, green for ${sha:0:8}:"
@@ -27,12 +28,11 @@ ci_is_green() {
     return 0
   fi
   if command -v gh > /dev/null; then
-    runs="$(gh run list --commit "$sha" --workflow "${CI_WORKFLOW:-ci.yml}" --json status,conclusion --limit 1 2> /dev/null || echo '[]')"
-    conclusion="$(python3 -c '
-import json, sys
-runs = json.load(sys.stdin)
-print((runs[0]["conclusion"] or runs[0]["status"]) if runs else "no run")
-' <<< "$runs")"
+    conclusion="$(gh_conclusion "$sha")"
+    if [ "$conclusion" != success ] && release="$(same_release "$sha")"; then
+      conclusion="$(gh_conclusion "$release")"
+      [ "$conclusion" = success ] && echo "Release merge: same files as release ${release:0:8}."
+    fi
   else
     conclusion="gh missing"
   fi
@@ -44,6 +44,16 @@ print((runs[0]["conclusion"] or runs[0]["status"]) if runs else "no run")
   [ -n "$note" ] && sed -n '2,$s/^/  /p' <<< "$note" >&2
   echo "Run \`ion repo ci ${sha:0:12}\` (the CI replayed on this machine), or SKIP_CI=1 in an emergency." >&2
   return 1
+}
+
+gh_conclusion() {
+  local sha="$1" runs
+  runs="$(gh run list --commit "$sha" --workflow "${CI_WORKFLOW:-ci.yml}" --json status,conclusion --limit 1 2> /dev/null || echo '[]')"
+  python3 -c '
+import json, sys
+runs = json.load(sys.stdin)
+print((runs[0]["conclusion"] or runs[0]["status"]) if runs else "no run")
+' <<< "$runs"
 }
 
 # First line of a successful ion repo ci note (its French wording before kiln 0.4.0 included).
@@ -66,6 +76,24 @@ kiln_ci_verdict() {
   done
   note="$(git notes --ref=ci show "$sha" 2> /dev/null || git notes --ref=ci-origin show "$sha" 2> /dev/null || echo "never replayed")"
   printf '%s\n' "$note"
+}
+
+# Any commit with the same git tree that already has a green `ion repo ci` note.
+same_tree_verdict() {
+  local sha="$1" tree ref _note_sha obj note
+  tree="$(git rev-parse -q --verify "$sha^{tree}" 2> /dev/null)" || return 1
+  for ref in ci-origin ci; do
+    while read -r _note_sha obj; do
+      [ -n "$obj" ] || continue
+      [ "$(git rev-parse -q --verify "$obj^{tree}" 2> /dev/null)" = "$tree" ] || continue
+      note="$(git notes --ref="$ref" show "$obj" 2> /dev/null || true)"
+      if is_success "$note"; then
+        printf '%s\n%s\n' "$obj" "$note"
+        return 0
+      fi
+    done < <(git notes --ref="$ref" list 2> /dev/null || true)
+  done
+  return 1
 }
 
 # Second parent of a merge commit that brings nothing but it (same tree); fails otherwise. That is
