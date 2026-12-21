@@ -24,6 +24,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ion_repo.shell import KilnError
 from ion_repo.stack import Command
 
 # Port each stack's server listens on, to know when it is ready and where to open it.
@@ -45,9 +46,8 @@ PORT_TRIES = 100
 # Deterministic port offset range for linked worktrees (so they never collide with main).
 PORT_OFFSET_MIN = 10
 PORT_OFFSET_SPAN = 990
-_ENV_PORT_LINE = re.compile(
-    r"^(\s*(?:export\s+)?(?:[A-Z0-9_]*_)?PORT\s*=\s*)(['\"]?)(\d+)(\2\s*(?:#.*)?)$"
-)
+# Never landed on: ports browsers refuse to open, and those of PostgreSQL, AMQP and VNC.
+PORTS_AVOIDED = frozenset((3659, 5060, 5061, 5432, 5433, 5672, 5900, 6000))
 # Servers told their port by their environment, and the variables they read it from.
 PORT_VARIABLES = {
     "nuxt": ("NUXT_PORT", "PORT"),
@@ -127,9 +127,14 @@ class Ports:
 
 
 def port_offset(name: str) -> int:
-    """Deterministic port offset in [10, 999] derived from a worktree's name."""
+    """Deterministic port offset in [10, 999] derived from a worktree's name; the copied `.env*`
+    get the same one (`plugins/repo/scripts/offset-env.py`, without ion-repo)."""
     digest = hashlib.sha256(name.encode("utf-8")).digest()
-    return PORT_OFFSET_MIN + (int.from_bytes(digest[:2], "big") % PORT_OFFSET_SPAN)
+    step = int.from_bytes(digest[:2], "big") % PORT_OFFSET_SPAN
+    movable = [port for label, port in DEV_PORTS.items() if label != "tauri"]
+    while any(port + PORT_OFFSET_MIN + step in PORTS_AVOIDED for port in movable):
+        step = (step + 1) % PORT_OFFSET_SPAN
+    return PORT_OFFSET_MIN + step
 
 
 def worktree_port_offset(root: Path) -> int:
@@ -154,26 +159,48 @@ def _git_path(root: Path, flag: str) -> Path | None:
     return Path(completed.stdout.strip())
 
 
-def rewrite_env_ports(text: str, offset: int) -> str:
-    """Shift `DEV_PORTS` URLs and `PORT`/`*_PORT` values in a `.env` file by `offset`."""
-    if offset <= 0:
-        return text
-    moves = {port: port + offset for port in set(DEV_PORTS.values())}
-    lines: list[str] = []
-    for line in text.splitlines(keepends=True):
-        stripped = line.lstrip()
-        if not stripped or stripped.startswith("#"):
-            lines.append(line)
-            continue
-        ending = "\n" if line.endswith("\n") else ""
-        body = line[:-1] if ending else line
-        match = _ENV_PORT_LINE.match(body)
-        if match and (port := int(match[3])) in moves:
-            body = f"{match[1]}{match[2]}{moves[port]}{match[4]}"
-        else:
-            body = moved_url(body, moves)
-        lines.append(f"{body}{ending}")
-    return "".join(lines)
+def parse_ports(raw_ports: list[str] | None, commands: list[Command]) -> dict[str, int]:
+    """Parses `--port` values (`PORT` or `SERVICE=PORT`, repeatable or comma-separated)."""
+    if not raw_ports:
+        return {}
+    known = {command.label for command in commands}
+    with_ports = [
+        command.label
+        for command in commands
+        if declared_port(command) is not None or DEV_PORTS.get(command.label) is not None
+    ]
+    parsed: dict[str, int] = {}
+    for entry in raw_ports:
+        for item in entry.split(","):
+            item = item.strip()
+            if not item:
+                continue
+            if "=" in item:
+                label, raw_value = item.split("=", 1)
+                if label not in known:
+                    raise KilnError(f"unknown service for --port: {label}")
+                parsed[label] = _valid_port(raw_value, item)
+            else:
+                port = _valid_port(item, item)
+                if not with_ports:
+                    raise KilnError("no server with a port to assign --port to")
+                if len(with_ports) > 1:
+                    names = ", ".join(with_ports)
+                    raise KilnError(
+                        f"several servers have a port ({names}): use --port <service>=<port>"
+                    )
+                parsed[with_ports[0]] = port
+    return parsed
+
+
+def _valid_port(raw_value: str, item: str) -> int:
+    try:
+        port = int(raw_value)
+    except ValueError as error:
+        raise KilnError(f"invalid port: {item}") from error
+    if not 1 <= port <= 65535:
+        raise KilnError(f"invalid port: {item}")
+    return port
 
 
 def _moved(label: str, port: int | None) -> bool:
@@ -251,7 +278,7 @@ def serves(port: int, leader: int) -> bool:
     if inodes is None:
         return listens(port)
     return bool(inodes) and any(
-        leader in _group_and_session(process) and _holds(process, inodes)
+        leader in group_and_session(process) and _holds(process, inodes)
         for process in PROC.iterdir()
         if process.name.isdigit()
     )
@@ -273,7 +300,7 @@ def _listening_sockets(port: int) -> set[str] | None:
     return sockets
 
 
-def _group_and_session(process: Path) -> tuple[int, ...]:
+def group_and_session(process: Path) -> tuple[int, ...]:
     """Process group and session: pnpm 10 runs a script in a group of its own, same session."""
     try:
         stat = (process / "stat").read_text(encoding="utf-8")

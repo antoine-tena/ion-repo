@@ -2,6 +2,7 @@
 
 import json
 import os
+import runpy
 import subprocess
 import sys
 from pathlib import Path
@@ -34,8 +35,9 @@ def _run_hook(script: str, payload: dict[str, Any]) -> subprocess.CompletedProce
 def _init_repo(path: Path) -> Path:
     path.mkdir()
     _git(path, "init", "-q", "-b", "develop")
-    (path / ".gitignore").write_text(".env\n", encoding="utf-8")
-    _git(path, "add", ".gitignore")
+    (path / ".gitignore").write_text(".env\nlocal.cfg\n", encoding="utf-8")
+    (path / "charter.toml").write_text("", encoding="utf-8")
+    _git(path, "add", ".gitignore", "charter.toml")
     _git(path, "commit", "-q", "-m", "init")
     return path
 
@@ -77,7 +79,7 @@ def test_worktree_remove_stops_dev_servers_and_removes_prepared_worktree(tmp_pat
     git_dir = Path(_git(worktree, "rev-parse", "--path-format=absolute", "--git-dir"))
 
     # Simulate a running `ion repo dev` background process in that worktree.
-    proc = subprocess.Popen(["sleep", "60"], start_new_session=True)
+    proc = subprocess.Popen(["sleep", "60"], cwd=worktree, start_new_session=True)
     try:
         state_dir = git_dir / "ion-repo-dev"
         state_dir.mkdir(parents=True)
@@ -102,3 +104,88 @@ def test_worktree_remove_stops_dev_servers_and_removes_prepared_worktree(tmp_pat
         if proc.poll() is None:
             proc.kill()
             proc.wait()
+
+
+def _create(repo: Path, name: str) -> subprocess.CompletedProcess[str]:
+    return _run_hook("worktree_create.py", {"cwd": str(repo), "name": name})
+
+
+def test_worktree_create_enters_one_that_exists_and_attaches_an_existing_branch(
+    tmp_path: Path,
+) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    _git(repo, "branch", "started")
+
+    first, again = _create(repo, "started"), _create(repo, "started")
+
+    assert first.returncode == again.returncode == 0, first.stderr + again.stderr
+    assert first.stdout == again.stdout
+    assert _git(Path(first.stdout.strip()), "branch", "--show-current") == "started"
+
+
+def test_a_failed_preparation_leaves_the_worktree(tmp_path: Path) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    setup = repo / ".claude" / "worktree-setup.sh"
+    setup.parent.mkdir()
+    setup.write_text("exit 3\n", encoding="utf-8")
+
+    result = _create(repo, "half")
+
+    assert result.returncode == 0
+    assert Path(result.stdout.strip()).is_dir()
+    assert "worktree-setup.sh failed" in result.stderr
+
+
+def test_a_repo_ion_repo_does_not_follow_gets_its_worktreeinclude_and_nothing_run(
+    tmp_path: Path,
+) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    _git(repo, "rm", "-q", "charter.toml")
+    _git(repo, "commit", "-q", "-m", "not followed")
+    (repo / ".worktreeinclude").write_text("local.cfg\nnotes.txt\n", encoding="utf-8")
+    for name in (".env", "local.cfg", "notes.txt"):  # notes.txt is not ignored: git's business
+        (repo / name).write_text("x\n", encoding="utf-8")
+    setup = repo / ".claude" / "worktree-setup.sh"
+    setup.parent.mkdir()
+    setup.write_text('touch "$1/.setup-ran"\n', encoding="utf-8")
+
+    worktree = Path(_create(repo, "plain").stdout.strip())
+
+    assert (worktree / "local.cfg").is_file()
+    assert not any((worktree / name).exists() for name in (".env", "notes.txt", ".setup-ran"))
+
+
+def test_worktree_remove_deletes_the_merged_branch_and_keeps_unmerged_commits(
+    tmp_path: Path,
+) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    for name in ("merged", "ahead"):
+        worktree = Path(_create(repo, name).stdout.strip())
+        if name == "ahead":
+            _git(worktree, "commit", "-q", "--allow-empty", "-m", "only here")
+        result = _run_hook("worktree_remove.py", {"worktree_path": str(worktree)})
+        assert result.returncode == 0, result.stderr
+        assert not worktree.exists()
+    assert _git(repo, "branch", "--format=%(refname:short)").splitlines() == ["ahead", "develop"]
+
+
+def test_worktree_remove_never_deletes_the_main_tree_nor_a_locked_one(tmp_path: Path) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    locked = Path(_create(repo, "locked").stdout.strip())
+    _git(repo, "worktree", "lock", str(locked))
+    (tmp_path / "plain").mkdir()
+
+    for path in (repo, locked, tmp_path / "plain"):
+        result = _run_hook("worktree_remove.py", {"worktree_path": str(path)})
+        assert result.returncode == 1
+        assert "worktree kept" in result.stderr
+        assert path.is_dir()
+
+
+def test_the_env_files_and_ion_repo_dev_shift_by_the_same_offset() -> None:
+    offsets = runpy.run_path(str(HOOKS.parent / "scripts/offset-env.py"))
+    assert offsets["DEV_PORTS"] == set(ports.DEV_PORTS.values()) - {ports.DEV_PORTS["tauri"]}
+    for name in map(str, range(3000)):
+        offset = ports.port_offset(name)
+        assert offset == offsets["port_offset"](name)
+        assert not {port + offset for port in offsets["DEV_PORTS"]} & ports.PORTS_AVOIDED

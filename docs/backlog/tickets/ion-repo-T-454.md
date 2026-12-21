@@ -13,5 +13,5 @@ closes the tickets it wrote. The fix lives in ion-score, in its own session.
 - [ ] ion-score writes one file per item in `docs/backlog/tickets/` and moves the index's
   `Next free` on (the format of ion-repo's `template/docs/backlog/how-to.md.jinja`), a single
   `backlog.md` still written as before.
-- [ ] ion-repo's dependency on ion-score raised to that release; `docs/reference.md` and
-  `.fr.md` say where `--write` puts the tickets.
+- [ ] ion-repo's dependency on ion-score raised to that release; `docs/reference.md`
+  says where `--write` puts the tickets.

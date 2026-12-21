@@ -9,11 +9,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/branch_guard.py\""
-          },
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/rtk.py\""
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/pre_bash.py\""
           }
         ]
       },
@@ -66,7 +62,7 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/worktree_create.py\"",
-            "timeout": 120
+            "timeout": 600
           }
         ]
       }

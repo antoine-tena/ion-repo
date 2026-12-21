@@ -6,9 +6,12 @@ import re
 import sys
 from pathlib import Path
 
-DEV_PORTS = frozenset((8000, 2718, 3000, 4321, 5173, 1420, 8501, 8050))
+# Tauri's 1420 aside: `tauri.conf.json` fixes it.
+DEV_PORTS = frozenset((8000, 2718, 3000, 4321, 5173, 8501, 8050))
 PORT_OFFSET_MIN = 10
 PORT_OFFSET_SPAN = 990
+# Same offset as `ion repo dev` (src/ion_repo/dev/ports.py; test_worktree_hooks.py compares them).
+PORTS_AVOIDED = frozenset((3659, 5060, 5061, 5432, 5433, 5672, 5900, 6000))
 _LOCAL_PORT = re.compile(r"\b(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):(\d+)\b")
 _ENV_PORT_LINE = re.compile(
     r"^(\s*(?:export\s+)?(?:[A-Z0-9_]*_)?PORT\s*=\s*)(['\"]?)(\d+)(\2\s*(?:#.*)?)$"
@@ -17,7 +20,10 @@ _ENV_PORT_LINE = re.compile(
 
 def port_offset(name: str) -> int:
     digest = hashlib.sha256(name.encode("utf-8")).digest()
-    return PORT_OFFSET_MIN + (int.from_bytes(digest[:2], "big") % PORT_OFFSET_SPAN)
+    step = int.from_bytes(digest[:2], "big") % PORT_OFFSET_SPAN
+    while any(port + PORT_OFFSET_MIN + step in PORTS_AVOIDED for port in DEV_PORTS):
+        step = (step + 1) % PORT_OFFSET_SPAN
+    return PORT_OFFSET_MIN + step
 
 
 def rewrite_env_ports(text: str, offset: int) -> str:

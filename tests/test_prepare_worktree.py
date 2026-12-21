@@ -71,3 +71,16 @@ def test_worktree_shifts_copied_env_ports_by_worktree_offset(tmp_path: Path) -> 
     assert f'NUXT_PORT="{3000 + offset}"' in copied
     assert f"API_URL=http://localhost:{8000 + offset}/api" in copied
     assert "TIMEOUT=3000" in copied
+
+
+def test_worktree_attaches_a_branch_that_already_exists(tmp_path: Path) -> None:
+    _git(tmp_path, "init", "-q", "-b", "develop")
+    _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "init")
+    _git(tmp_path, "branch", "feat/started")
+
+    created = worktree.create_worktree(tmp_path, "feat/started")
+
+    head = subprocess.run(
+        ["git", "branch", "--show-current"], cwd=created, capture_output=True, text=True, check=True
+    )
+    assert head.stdout.strip() == "feat/started"

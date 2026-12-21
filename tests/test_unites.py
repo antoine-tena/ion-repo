@@ -673,7 +673,7 @@ def test_doctor_knows_kilns_own_repo(tmp_path: Path) -> None:
 
 
 def test_dev_prefixes_line_up_outside_a_terminal() -> None:
-    assert service_prefix("nuxt", 6, ui.FIRE) == "nuxt   │ "
+    assert service_prefix("nuxt", 6, ui.FIRE) == "nuxt   : "
 
 
 def test_next_version_bumps_the_patch_in_0x_even_when_breaking() -> None:
