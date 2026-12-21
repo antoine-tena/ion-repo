@@ -32,6 +32,7 @@ with `git config ion-repo.update-check false` (`kiln.update-check false` before 
 """
 
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -922,6 +923,7 @@ def main() -> None:
         for part in (
             ERROR_ORIGIN,
             red,
+            rule_changes(payload),
             update_question(steps) if steps else "",
             launch_place(payload),
             other_sessions(payload),
@@ -1008,6 +1010,197 @@ def startup_context(payload: dict[str, Any]) -> tuple[str, Offer | None]:
     except Exception:
         # No network, GitHub rate limiting, unreadable repo: only the standing rule is said.
         return "", None
+
+
+# --- Rules added or changed by the last update (ion-repo#T-107) ---
+
+SEEN_VERSIONS_PATH = reminders.ION_REPO_STATE / "seen_versions.json"
+RULE_NOTE_WORDS = re.compile(
+    r"\b(rules?|règles?|charter|charte|grid|grille|waivers?|ratchets?|floors?|CLAUDE\.md"
+    r"|\.claude/rules)\b",
+    re.IGNORECASE,
+)
+RULE_TAG = re.compile(r"\[[A-Z][A-Z0-9-]{2,}\]")
+AFTER_UPDATING_MARKERS = ("**After updating**", "**Après mise à jour**")
+
+
+def load_seen_versions() -> dict[str, str]:
+    try:
+        loaded = json.loads(SEEN_VERSIONS_PATH.read_text(encoding="utf-8"))
+        if isinstance(loaded, dict):
+            return {str(k): str(v) for k, v in loaded.items()}
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
+def save_seen_versions(seen: dict[str, str]) -> None:
+    SEEN_VERSIONS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    SEEN_VERSIONS_PATH.write_text(json.dumps(seen, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def grid_rules_dir() -> Path | None:
+    """`ion_score/rules` in the current environment or the installed `ion-repo` tool."""
+    spec = importlib.util.find_spec("ion_score")
+    if spec is not None and spec.origin:
+        candidate = Path(spec.origin).parent / "rules"
+        if candidate.is_dir():
+            return candidate
+    tool_dir = run("uv", "tool", "dir").stdout.strip()
+    if not tool_dir:
+        return None
+    for name in TOOL_NAMES:
+        for site in Path(tool_dir, name).glob("lib/python*/site-packages"):
+            candidate = site / "ion_score" / "rules"
+            if candidate.is_dir():
+                return candidate
+    return None
+
+
+def grid_rules_between(
+    previous: str, current: str, rules_dir: Path | None = None
+) -> list[tuple[str, str]]:
+    """Grid rules whose `since` falls after `previous` and up to `current`."""
+    prev_key, curr_key = release_key(previous), release_key(current)
+    if prev_key is None or curr_key is None:
+        return []
+    directory = rules_dir or grid_rules_dir()
+    if directory is None or not directory.is_dir():
+        return []
+    found: list[tuple[tuple[int, int, int, int], str, str]] = []
+    for path in sorted(directory.rglob("*.toml")):
+        try:
+            data = tomllib.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        since = str(data.get("since", "")).strip()
+        since_key = release_key(since if since.startswith("v") else f"v{since}")
+        if since_key is not None and prev_key[:3] < since_key[:3] <= curr_key[:3]:
+            rule_id = str(data.get("id", "")).strip()
+            title = str(data.get("title", "")).strip()
+            if rule_id:
+                found.append((since_key, rule_id, title))
+    found.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    return [(rule_id, title) for _, rule_id, title in found]
+
+
+def read_local_changelog(root: Path | None = None) -> str:
+    """`CHANGELOG.md` from a local checkout or installed `ion-repo` package, if present."""
+    candidates: list[Path] = []
+    if (checkout := kiln_checkout()) is not None:
+        candidates.append(checkout / "CHANGELOG.md")
+    if root is not None and follows_kiln(root):
+        candidates.append(root / "CHANGELOG.md")
+    tool_dir = run("uv", "tool", "dir").stdout.strip()
+    if tool_dir:
+        for name in TOOL_NAMES:
+            for site in Path(tool_dir, name).glob("lib/python*/site-packages"):
+                candidates.append(site / "ion_repo" / "CHANGELOG.md")
+    for path in candidates:
+        if path.is_file():
+            try:
+                return path.read_text(encoding="utf-8")
+            except OSError:
+                continue
+    return ""
+
+
+def changelog_for(
+    tag: str, root: Path | None = None, fetch: Callable[[str], str] | None = None
+) -> str:
+    if fetch is not None:
+        return fetch(tag)
+    local = read_local_changelog(root)
+    # A repo on `beta` has `v0.4.15-354-g5a74186`: the notes of its release, without the network.
+    if local and f"## {tag.partition('-')[0]}" in local:
+        return local
+    return fetch_changelog(tag) or local
+
+
+def rule_notes_between(previous: str, current: str, changelog_text: str) -> list[str]:
+    """Release-note items describing rules added or changed between `previous` and `current`."""
+    changes = changes_between(previous, current, changelog_text)
+    items: list[str] = []
+    for line in (*changes.breaking, *changes.others):
+        if line.startswith(AFTER_UPDATING_MARKERS):
+            continue
+        if RULE_NOTE_WORDS.search(line) or RULE_TAG.search(line):
+            items.append(headline(line))
+    return items
+
+
+def format_rule_changes(
+    previous: str,
+    current: str,
+    note_items: list[str],
+    grid_items: list[tuple[str, str]],
+) -> str:
+    """Format rule changes from release notes and grid `since` in at most three lines."""
+    items = list(note_items)
+    for rule_id, title in grid_items:
+        if not any(rule_id in item for item in items):
+            items.append(f"{rule_id}: {title}" if title else rule_id)
+    if not items:
+        return ""
+    header = f"ion-repo [RULES-CHANGED] ({previous} → {current}):"
+    if len(items) == 1:
+        return f"{header} {items[0]}"
+    if len(items) == 2:
+        return "\n".join([f"{header} {items[0]}", f"- {items[1]}"])
+    rest = len(items) - 3
+    third = f"- {items[2]} (+{rest} more)" if rest > 0 else f"- {items[2]}"
+    return "\n".join([f"{header} {items[0]}", f"- {items[1]}", third])
+
+
+def rule_changes_context(
+    payload: dict[str, Any],
+    changelog: Callable[[str], str] | None = None,
+    rules_dir: Path | None = None,
+) -> str:
+    """At startup after an update, tell Claude once what changed in its rules (<= 3 lines)."""
+    if payload.get("source", STARTUP_SOURCE) != STARTUP_SOURCE:
+        return ""
+    cwd = payload.get("cwd") or "."
+    repo = kiln_repo(cwd)
+    if repo is not None:
+        root, current = repo
+        key = str(root)
+    else:
+        root = git_root(cwd)
+        if root is None or not follows_kiln(root):
+            return ""
+        ver = tool_version(installed_kiln())
+        if ver is None:
+            return ""
+        key, current = TOOL_KEY, ver
+    curr_key = release_key(current)
+    if curr_key is None:
+        return ""
+    seen = load_seen_versions()
+    previous = seen.get(key)
+    if previous is None:
+        seen[key] = current
+        save_seen_versions(seen)
+        return ""
+    prev_key = release_key(previous)
+    if prev_key is None or curr_key[:3] <= prev_key[:3]:
+        if current != previous:
+            seen[key] = current
+            save_seen_versions(seen)
+        return ""
+    seen[key] = current
+    save_seen_versions(seen)
+    notes = changelog_for(current, root, changelog)
+    note_items = rule_notes_between(previous, current, notes)
+    grid_items = grid_rules_between(previous, current, rules_dir)
+    return format_rule_changes(previous, current, note_items, grid_items)
+
+
+def rule_changes(payload: dict[str, Any]) -> str:
+    try:
+        return rule_changes_context(payload)
+    except Exception:
+        return ""
 
 
 if __name__ == "__main__":
