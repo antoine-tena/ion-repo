@@ -741,17 +741,28 @@ def _add_dev_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
     dev_parser.add_argument(
         "--containers", action="store_true", help="the whole stack in podman or docker"
     )
+    dev_parser.add_argument(
+        "--all", action="store_true", help="status: every worktree of this repo"
+    )
+    dev_parser.add_argument(
+        "--others", action="store_true", help="stop: every other worktree of this repo"
+    )
+    dev_parser.add_argument("--port", action="append", help="choose a port (PORT or SERVICE=PORT)")
 
 
 def _check_dev_arguments(arguments: argparse.Namespace) -> None:
     if arguments.action != "logs" and (arguments.service or arguments.follow):
         raise KilnError("a service and --follow go with ion repo dev logs")
-    starting = arguments.foreground or arguments.containers or arguments.only
+    if arguments.all and arguments.action != "status":
+        raise KilnError("--all goes with ion repo dev status")
+    if arguments.others and arguments.action != "stop":
+        raise KilnError("--others goes with ion repo dev stop")
+    starting = arguments.foreground or arguments.containers or arguments.only or arguments.port
     if arguments.action is not None and starting:
-        options = "--foreground, --only and --containers"
+        options = "--foreground, --only, --port and --containers"
         raise KilnError(f"{options} start the project, not ion repo dev {arguments.action}")
-    if arguments.containers and arguments.only:
-        raise KilnError("--containers runs the whole stack: no --only")
+    if arguments.containers and (arguments.only or arguments.port):
+        raise KilnError("--containers runs the whole stack: no --only or --port")
 
 
 def _add_update_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
@@ -1010,6 +1021,9 @@ def _dispatch_in_repo(arguments: argparse.Namespace, root: Path) -> None:
             only=arguments.only,
             follow=arguments.follow,
             service=arguments.service,
+            all_worktrees=arguments.all,
+            others=arguments.others,
+            port=arguments.port,
         )
     elif command == "check":
         _dispatch_check(root, arguments)

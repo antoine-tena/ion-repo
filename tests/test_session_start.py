@@ -838,3 +838,117 @@ def test_on_the_beta_channel_a_tag_outside_develop_never_makes_the_repo_late(
     assert not hook.is_repo_late("v0.4.15-106-gfb15db0", "v0.4.16-rc.1")
     subprocess.run([*git, "merge", "-q", "release"], check=True)
     assert hook.is_repo_late("v0.4.15-106-gfb15db0", "v0.4.16-rc.1")
+
+
+def test_rule_changes_are_told_once_after_an_update_in_at_most_three_lines(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hook = load_hook()
+    repo = tmp_path / "myapp"
+    repo.mkdir()
+    rules_dir = tmp_path / "rules"
+    rules_dir.mkdir()
+    (rules_dir / "MODEL-TRACED.toml").write_text(
+        'id = "MODEL-TRACED"\nsince = "0.4.17"\n'
+        'title = "A committed trained model carries a manifest"\n',
+        encoding="utf-8",
+    )
+    (rules_dir / "OLD-RULE.toml").write_text(
+        'id = "OLD-RULE"\nsince = "0.4.10"\ntitle = "Old rule"\n',
+        encoding="utf-8",
+    )
+    changelog = (
+        "# Changes\n\n"
+        "## v0.4.17 — 2026-12-10\n"
+        "- **Breaking**: the backlog is a folder, `docs/backlog/`.\n"
+        "- Constants: the [CONSTANTS] naming rule and its counters in the charter.\n"
+        "- **After updating**: set the budgets of the constant-* ratchets.\n"
+        "- Unrelated fix in `ion repo dev`.\n\n"
+        "## v0.4.16 — 2026-11-10\n"
+        "- Earlier fix.\n"
+    )
+    version = "v0.4.16"
+    monkeypatch.setattr(hook, "kiln_repo", lambda cwd: (repo, version))
+    monkeypatch.setattr(hook, "SEEN_VERSIONS_PATH", tmp_path / "seen.json")
+
+    payload = {"source": "startup", "cwd": str(repo)}
+    # First session at v0.4.16: records version silently, nothing to report.
+    assert (
+        hook.rule_changes_context(payload, changelog=lambda _: changelog, rules_dir=rules_dir) == ""
+    )
+
+    # Repo updates to v0.4.17: next session is told once, in at most 3 lines.
+    version = "v0.4.17"
+    said = hook.rule_changes_context(payload, changelog=lambda _: changelog, rules_dir=rules_dir)
+    assert "v0.4.16 → v0.4.17" in said
+    assert "[CONSTANTS]" in said
+    assert "MODEL-TRACED" in said
+    assert "After updating" not in said
+    assert "OLD-RULE" not in said
+    assert len(said.splitlines()) <= 3
+
+    # Subsequent session at v0.4.17: silent ("says, once").
+    assert (
+        hook.rule_changes_context(payload, changelog=lambda _: changelog, rules_dir=rules_dir) == ""
+    )
+
+
+def test_rule_changes_caps_output_at_three_lines_when_many_rules_changed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hook = load_hook()
+    repo = tmp_path / "myapp"
+    repo.mkdir()
+    rules_dir = tmp_path / "rules"
+    rules_dir.mkdir()
+    for idx in range(5):
+        (rules_dir / f"R{idx}.toml").write_text(
+            f'id = "RULE-{idx}"\nsince = "0.4.17"\ntitle = "Title {idx}"\n',
+            encoding="utf-8",
+        )
+    seen_path = tmp_path / "seen.json"
+    seen_path.write_text(json.dumps({str(repo): "v0.4.16"}), encoding="utf-8")
+    monkeypatch.setattr(hook, "SEEN_VERSIONS_PATH", seen_path)
+    monkeypatch.setattr(hook, "kiln_repo", lambda cwd: (repo, "v0.4.17"))
+
+    said = hook.rule_changes_context(
+        {"source": "startup", "cwd": str(repo)},
+        changelog=lambda _: "",
+        rules_dir=rules_dir,
+    )
+    lines = said.splitlines()
+    assert len(lines) == 3
+    assert "(+2 more)" in lines[2]
+
+
+def test_rule_changes_silent_on_resume_or_when_no_rules_changed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hook = load_hook()
+    repo = tmp_path / "myapp"
+    repo.mkdir()
+    rules_dir = tmp_path / "rules"
+    rules_dir.mkdir()
+    seen_path = tmp_path / "seen.json"
+    seen_path.write_text(json.dumps({str(repo): "v0.4.16"}), encoding="utf-8")
+    monkeypatch.setattr(hook, "SEEN_VERSIONS_PATH", seen_path)
+    monkeypatch.setattr(hook, "kiln_repo", lambda cwd: (repo, "v0.4.17"))
+
+    # Non-startup source: silent and does not consume the update notice.
+    assert (
+        hook.rule_changes_context(
+            {"source": "resume", "cwd": str(repo)},
+            changelog=lambda _: "## v0.4.17\n- Charter rule added.\n",
+            rules_dir=rules_dir,
+        )
+        == ""
+    )
+    # Startup with no rule changes in changelog or grid: silent.
+    assert (
+        hook.rule_changes_context(
+            {"source": "startup", "cwd": str(repo)},
+            changelog=lambda _: "## v0.4.17\n- Faster dev server.\n",
+            rules_dir=rules_dir,
+        )
+        == ""
+    )
