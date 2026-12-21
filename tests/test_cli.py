@@ -8,6 +8,7 @@ import pytest
 from ion_score import ui
 
 from ion_repo import cli, doctor, fleet, shell
+from ion_repo.dev import foreground
 from ion_repo.shell import KilnError
 
 
@@ -265,3 +266,9 @@ def test_spinner_line_does_not_spin_with_no_color(
     assert "waiting for db" in out
     assert "\033[" not in out
     assert "⠋" not in out
+
+
+def test_dev_lines_have_no_box_drawing_when_plain(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    monkeypatch.setenv("NO_COLOR", "1")
+    assert foreground.service_prefix("nuxt", 6, ui.FIRE) == "nuxt   : "
