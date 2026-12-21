@@ -7,7 +7,7 @@
 - **Origin**: ion-repo score ideas of 24 October 2026 (Speed), made a ticket on 25 October 2026 at
   antoine's request
 
-Planned in v0.6.26, "Only what changed, right after each edit": Tests and score rechecked on the
+Planned in v0.8.4, "Only what changed, right after each edit": Tests and score rechecked on the
 changed files only, on save and in Claude Code's edit hook, in milliseconds.
 
 - [ ] **J11** `--changed`: only files changed since the merge base, and the repo-level rules whose

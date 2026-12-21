@@ -1,6 +1,6 @@
 ---
 name: tighten
-description: Tighten a whole repo's rigor - lint, strict typing, error handling, hard-coded constants and settings - beyond the grid, on a plan the user approves. Use for "make the code stricter"; /repo:modernize closes the grid's gaps (`ion repo score --roadmap`), this starts where they end.
+description: Tighten a whole repo's rigor - lint, strict typing, error handling, hard-coded constants and settings - beyond the Ion standard, on a plan the user approves. Use for "make the code stricter"; /repo:modernize closes the standard's gaps (`ion repo score --roadmap`), this starts where they end.
 argument-hint: "[back|front|all]"
 ---
 
@@ -11,8 +11,8 @@ what a user sees (an error now raised, a value now read from a setting) is a dec
 tidy-up.
 
 **Where it stops and `/repo:modernize` starts.** `ion repo score --roadmap` lists the gaps of the
-grid; `/repo:modernize` closes them one by one, strict typing among them when a rule asks for it.
-`/repo:tighten` is the whole-repo pass over the same subjects beyond the grid: the project's own
+Ion standard; `/repo:modernize` closes them one by one, strict typing among them when a rule asks for it.
+`/repo:tighten` is the whole-repo pass over the same subjects beyond the standard: the project's own
 lint and type settings raised module by module, every error path, every constant. Start with
 `ion repo score --roadmap`: a gap listed there goes to `/repo:modernize`, not here.
 
@@ -20,6 +20,7 @@ lint and type settings raised module by module, every error path, every constant
 
 - The working tree is clean. Branch `refactor/tighten-<scope>` the way the project's rules say
   (`/repo:worktree`, or a plain branch where they forbid worktrees).
+- `git branch -a --no-merged <integration>` and `git diff --shortstat <integration>...<branch>`: list these branches to the user and warn against starting while a large branch stays unmerged — better merged first.
 - Run the project's tests, type check, lint and build (`ion repo check --all --tests`; the build only when the project has one), and keep the results. Red: stop and say so.
   Code with no test around it: `/repo:safeguard` first, or a test written before each change.
 - Count what is loose, to compare at the end: lint violations under the stricter settings, type
