@@ -17,7 +17,7 @@ Nothing is posted on a forum before it (ion-repo#T-118 starts after).
 new accounts since March 2026 (https://news.ycombinator.com/showlim) and antoine has no HN
 account and no Reddit karma. Proposal: the launch date for the forums that need no history (dev.to,
 Bluesky, X, Mastodon, LinkedIn, the university mail, awesome-claude-code), HN and Reddit on the
-first Wednesday his accounts are accepted, at the latest v0.6.0. Either way, both accounts are
+first Wednesday his accounts are accepted, at the latest v0.7.0. Either way, both accounts are
 opened at once and used for real, never about ion-repo (`urgent.md`).
 
 **The version it waits for: v0.5.0**, and what it has to prove:

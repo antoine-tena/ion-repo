@@ -8,7 +8,7 @@
   and recall, A grid that stays current, Trust, privacy and safety, Measuring ion-repo score itself,
   What the grid doesn't know), made a ticket on 25 October 2026 at antoine's request
 
-Planned in v0.6.53, "What the grid doesn't know, shown": Every tracked file claimed by a fact or
+Planned in v0.8.7, "What the grid doesn't know, shown": Every tracked file claimed by a fact or
 listed, fingerprints as data from Linguist and SchemaStore, the gap reports carrying them,
 corrections counted as signals.
 
