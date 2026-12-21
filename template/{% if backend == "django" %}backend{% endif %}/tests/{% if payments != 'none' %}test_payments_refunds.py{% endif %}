@@ -1,0 +1,144 @@
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+import stripe
+
+from jobs.dispatch import dispatch_due
+from jobs.publisher import publish
+from payments.helloasso_refunds import refunded_cents
+from payments.jobs_handlers import (
+    EVENT_STRIPE_DELETE_COUPON,
+    EVENT_STRIPE_REFUND,
+    on_helloasso_notification,
+    on_refund_issued,
+)
+from payments.models import PaymentProvider
+from payments.refunds import issue_refund
+from payments.webhooks import EVENT_HELLOASSO_NOTIFICATION
+
+pytestmark = [pytest.mark.django_db, pytest.mark.money]
+
+
+def test_helloasso_refunded_cents_excludes_failed_operations() -> None:
+    payment = {
+        "refundOperations": [
+            {"amount": 1200, "status": "Executed"},
+            {"amount": 500, "status": "Refused"},
+            {"amount": 300, "status": "Init"},
+            {"amount": 200, "status": "Canceled"},
+        ]
+    }
+    assert refunded_cents(payment) == 1500
+    assert refunded_cents({}) == 0
+
+
+def test_issue_refund_for_helloasso_returns_none() -> None:
+    assert (
+        issue_refund(
+            provider=PaymentProvider.HELLOASSO,
+            amount_cents=1500,
+            idempotency_key="ref-ha-1",
+        )
+        is None
+    )
+
+
+def test_issue_stripe_refund_reuses_existing_and_reads_cumulative(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    created_calls: list[dict[str, Any]] = []
+
+    class _FakeRefunds:
+        def __init__(self, existing: list[dict[str, Any]]) -> None:
+            self._existing = existing
+
+        def list(self, *, params: dict[str, Any]) -> SimpleNamespace:
+            return SimpleNamespace(data=self._existing)
+
+        def create(self, *, params: dict[str, Any], options: dict[str, Any]) -> dict[str, Any]:
+            created_calls.append({"params": params, "options": options})
+            return {"id": "re_new", "charge": "ch_1"}
+
+    class _FakeCharges:
+        def retrieve(self, charge_id: str) -> dict[str, Any]:
+            assert charge_id == "ch_1"
+            return {"id": "ch_1", "amount_refunded": 2500}
+
+    existing = {
+        "id": "re_old",
+        "status": "succeeded",
+        "charge": "ch_1",
+        "metadata": {"idempotency_key": "k1"},
+    }
+    fake_client = SimpleNamespace(
+        v1=SimpleNamespace(
+            refunds=_FakeRefunds([existing]),
+            charges=_FakeCharges(),
+        )
+    )
+    monkeypatch.setattr("payments.refunds.get_stripe_client", lambda: fake_client)
+
+    reused = issue_refund(
+        provider=PaymentProvider.STRIPE,
+        amount_cents=2500,
+        idempotency_key="k1",
+        payment_intent_id="pi_1",
+    )
+    assert reused == 2500
+    assert created_calls == []
+
+    fresh = issue_refund(
+        provider=PaymentProvider.STRIPE,
+        amount_cents=1000,
+        idempotency_key="k2",
+        payment_intent_id="pi_1",
+    )
+    assert fresh == 2500
+    assert len(created_calls) == 1
+    assert created_calls[0]["options"] == {"idempotency_key": "k2"}
+
+
+def test_outbox_refund_and_coupon_handlers_run_idempotently(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    recorded: list[tuple[str, int | None]] = []
+    helloasso_refs: list[str] = []
+
+    @on_refund_issued
+    def _track_refund(payload: dict[str, Any], cumulative: int | None) -> None:
+        recorded.append((str(payload["idempotency_key"]), cumulative))
+
+    @on_helloasso_notification
+    def _track_ha(ref: str) -> None:
+        helloasso_refs.append(ref)
+
+    class _FakeCoupons:
+        def delete(self, coupon_id: str) -> None:
+            raise stripe.InvalidRequestError("No such coupon", param="id")  # type: ignore[no-untyped-call]
+
+    monkeypatch.setattr("payments.jobs_handlers.issue_refund", lambda **kwargs: 1500)
+    monkeypatch.setattr(
+        "payments.jobs_handlers.get_stripe_client",
+        lambda: SimpleNamespace(v1=SimpleNamespace(coupons=_FakeCoupons())),
+    )
+
+    publish(
+        EVENT_STRIPE_REFUND,
+        {"provider": "stripe", "amount_cents": 1500, "idempotency_key": "ref-1"},
+        idempotency_key="outbox-ref-1",
+    )
+    publish(
+        EVENT_STRIPE_DELETE_COUPON,
+        {"coupon_id": "cpn_gone"},
+        idempotency_key="outbox-cpn-1",
+    )
+    publish(
+        EVENT_HELLOASSO_NOTIFICATION,
+        {"reference": "order-99"},
+        idempotency_key="outbox-ha-99",
+    )
+
+    assert dispatch_due() == 3
+    assert ("ref-1", 1500) in recorded
+    assert helloasso_refs == ["order-99"]

@@ -67,6 +67,7 @@ SETTABLE_KEYS = (
     "java_package",
     "timezone",
     "worker",
+    "payments",
     "serena",
     "compact_window",
     "deploy",
