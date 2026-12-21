@@ -13,7 +13,7 @@
   language rule of 21 Oct already has it.
 
 Not touched: the language of the generated repos (`ion repo set language_*`, the `copier.yml`
-questions), a feature for French associations and universities (v0.7.0). The French vision
+questions), a feature for French associations and universities (v0.9.0). The French vision
 moved into this file, in English, on 24 Oct.
 - [ ] Bring `docs/reference.md` up to `docs/reference.fr.md`: every section, command, option,
   setting and example the French one has and the English one lacks, written for strangers.
