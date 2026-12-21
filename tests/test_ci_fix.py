@@ -11,6 +11,7 @@ import pytest
 
 from ion_repo import cli
 from ion_repo.ci import fix, runner
+from ion_repo.ci.verdict import SUCCESS_LINE
 from ion_repo.shell import KilnError
 
 CI_WORKFLOW = """
@@ -117,7 +118,7 @@ def test_a_red_ci_is_fixed_on_a_branch_of_its_own(bench: Bench) -> None:
     assert (bench.repo / "value.txt").read_text() == "bad\n"
     assert not (bench.repo / ".claude/worktrees" / branch.replace("/", "-")).exists()
     note = _git(bench.repo, "notes", "--ref=refs/notes/ci", "show", branch)
-    assert note.startswith("kiln ci: success")
+    assert note.startswith(SUCCESS_LINE)
     subject = _git(bench.repo, "log", "-1", "--format=%s", branch)
     assert subject == "fix(ci): value, attempt 1"
     assert "Tests changed" not in _git(bench.repo, "log", "-1", "--format=%b", branch)
