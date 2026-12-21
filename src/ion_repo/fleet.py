@@ -605,7 +605,11 @@ def run_logged(label: str, log: Path, work: Callable[[], str]) -> str:
             if spinner is not None:
                 spinner.stop()
     is_done = outcome.startswith(DONE_OUTCOMES)
-    mark = ui.paint("✓", ui.MOSS) if is_done else ui.paint("✗", ui.EMBER, bold=True)
+    mark = (
+        (ui.paint("✓", ui.MOSS) if is_done else ui.paint("✗", ui.EMBER, bold=True))
+        if ui.is_styled()
+        else ("OK" if is_done else "FAIL")
+    )
     first, *rest = outcome.splitlines() or [""]
     elapsed = ui.paint(ui.format_duration(time.monotonic() - started), ui.STONE_DARK)
     shown = first if is_done else ui.paint(first, ui.FIRE)

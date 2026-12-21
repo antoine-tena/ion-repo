@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/kiln-logo.svg" alt="Le logo d'Ion : un ion en vol, en pixel art" width="270">
+<img src="docs/assets/ion-repo-logo.svg" alt="Le logo d'Ion : un ion en vol, en pixel art" width="270">
 
 # ion-repo
 
@@ -10,7 +10,7 @@
 
 ion-repo donne à Claude Code de quoi construire des repos de qualité production, remettre les vôtres à ce niveau, et les garder ainsi.
 
-[![CI](https://github.com/antoine-tena/ion-repo/actions/workflows/kiln.yml/badge.svg?branch=develop)](https://github.com/antoine-tena/ion-repo/actions/workflows/kiln.yml)
+[![CI](https://github.com/antoine-tena/ion-repo/actions/workflows/ion-repo.yml/badge.svg?branch=develop)](https://github.com/antoine-tena/ion-repo/actions/workflows/ion-repo.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/antoine-tena/ion-repo/badge)](https://scorecard.dev/viewer/?uri=github.com/antoine-tena/ion-repo)
 [![Licence : MIT](https://img.shields.io/badge/licence-MIT-4c4c4c.svg)](LICENSE)
 
@@ -49,14 +49,14 @@ aucune IA et ne demande aucune clé d'API.
   0,15 s environ : outils bannis, noms, tailles de fichiers, données personnelles dans les logs.
   Des compteurs qui ne peuvent que baisser (cliquets) et des seuils de couverture tiennent à
   chaque commit et en CI. Une dérogation demande une raison et une date de fin.
-- `ion repo grid` liste les pratiques qu'ion-repo défend, chacune avec sa raison, ses sources
+- `ion repo standard` liste les pratiques qu'ion-repo défend, chacune avec sa raison, ses sources
   (vérifiées et datées) et sa façon d'être détectée. `ion repo score` y mesure n'importe quel repo
   en une seconde environ, sans jeton : une note sur 100, une par pilier, et les écarts à
   combler d'abord. `ion repo fix` comble sur une branche ceux qu'un script peut combler, un
   commit par règle, chacun prouvé, mis de côté si vos contrôles passent au rouge.
   `ion repo score --roadmap` confie le reste à Claude Code en une courte liste, fichier et ligne
   compris, et `/repo:modernize` la traite, chaque écart prouvé comblé par `ion repo score --rule`.
-  [kiln-bot](docs/reference.fr.md) apporte les correctifs en pull request chaque
+  [ion-repo-bot](docs/reference.fr.md) apporte les correctifs en pull request chaque
   semaine, en un copier-coller.
 - Des skills pour les worktrees, les fusions, les versions et les relectures ; des hooks qui
   tiennent Claude à l'écart de `main` et `develop` ; une status line qui montre la CI, les
@@ -91,6 +91,8 @@ uv tool install ion-sh       # la commande `ion` ; uv installe Python 3.14 s'il 
 ion add repo                 # ion-repo
 ion repo install             # hors d'un repo : le plugin Claude Code d'ion-repo dans chaque session
 ```
+
+Complétion shell : `eval "$(ion-repo completion bash)"` (`~/.bashrc`), `eval "$(ion-repo completion zsh)"` (`~/.zshrc`), ou `ion-repo completion fish | source` (`~/.config/fish/config.fish`).
 
 En venant de kiln : le dernier `kiln-cli` vous fait passer à son premier lancement
 (`uv tool install kiln-cli@latest`, puis lancez-le une fois).
@@ -134,7 +136,7 @@ $ claude                      # Claude Code le résorbe, avec les règles, skill
 
 Next.js, Vite + React, Dash et Java 25 + Maven sont là aussi, et les tests d'ion-repo génèrent et vérifient chaque
 combinaison. Django et Nuxt sont complets ; les autres stacks sont figées mais entretenues : les
-nouvelles règles de la grille vont d'abord à Django et Nuxt.
+nouvelles règles du standard vont d'abord à Django et Nuxt.
 
 Chaque repo reçoit aussi uv, pnpm et podman (jamais pip, npm ni docker), une CI qui appelle les
 workflows réutilisables d'ion-repo, des branches `main` et `develop` protégées, un `docs/backlog/`
@@ -146,8 +148,8 @@ seule, retour arrière automatique, sauvegardes restaurées), un front Nuxt sur 
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/kiln-flow-dark.svg">
-    <img src="docs/assets/kiln-flow-light.svg" alt="Une version, tous les repos à jour : ion-repo, puis une candidate essayée sur les repos d'ion-repo, la version sur PyPI, une répétition sur un clone de votre repo, puis ion repo update la fusionne seulement si les contrôles passent" width="820">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/ion-repo-flow-dark.svg">
+    <img src="docs/assets/ion-repo-flow-light.svg" alt="Une version, tous les repos à jour : ion-repo, puis une candidate essayée sur les repos d'ion-repo, la version sur PyPI, une répétition sur un clone de votre repo, puis ion repo update la fusionne seulement si les contrôles passent" width="820">
   </picture>
 </p>
 
@@ -160,12 +162,12 @@ workflows d'ion-repo à la version exacte qu'ils suivent : rien ne leur arrive e
 et `ion repo update` montre les nouveautés de chaque version qu'il traverse. Un repo repris par
 `ion repo adopt` se met à jour de la même façon.
 
-## La grille
+## Le standard Ion
 
 <p align="center">
-  <img src="docs/assets/kiln-rule.svg" alt="ion repo grid pinned-actions : pourquoi la règle tient, son thème, sa portée et son niveau, sa détection et sa correction, sa source vérifiée à une date, et comment y déroger" width="820">
+  <img src="docs/assets/ion-repo-rule.svg" alt="ion repo standard pinned-actions : pourquoi la règle tient, son thème, sa portée et son niveau, sa détection et sa correction, sa source vérifiée à une date, et comment y déroger" width="820">
 </p>
-<p align="center"><i><code>ion repo grid &lt;ID&gt;</code> : une règle en entier, avec sa raison, une source vérifiée à une date, et la façon pour un repo d'y déroger.</i></p>
+<p align="center"><i><code>ion repo standard &lt;ID&gt;</code> : une règle en entier, avec sa raison, une source vérifiée à une date, et la façon pour un repo d'y déroger.</i></p>
 
 Un petit fichier TOML par règle, sur deux axes : son thème (chaîne d'approvisionnement,
 conteneurs, tests…) et sa portée (universelle, un langage, un framework, un outil). Chacune dit
@@ -174,7 +176,7 @@ sécurité, études mesurées, données d'adoption, blogs) et porte un niveau du
 Thoughtworks : adopter, essayer, évaluer, abandonner. Seules les règles adoptées comptent :
 43 (chaîne d'approvisionnement, CI, conteneurs, tests, normes de code, sécurité de Django et de
 Vue), chacune passée sur deux vrais repos pour traquer les faux positifs ; 96 brouillons
-attendent derrière `ion repo grid --level assess`.
+attendent derrière `ion repo standard --level assess`.
 Chaque règle notée a un repo qui la respecte et un qui l'enfreint.
 
 ## Comparé à Copier et cookiecutter
@@ -213,7 +215,7 @@ mainteneur l'écrit avec Claude Code, sous les règles mêmes qu'il donne à vos
 ses versions comme Claude Code : en `0.x`, chaque version monte le correctif, les changements
 cassants viennent en tête du [journal](CHANGELOG.md) et `ion repo update` les convertit ; la mineure
 marque une étape. Le semver strict commence à la 1.0. La suite est pour les repos que vous avez
-déjà : n'importe quel repo Django ou Nuxt noté face à la grille en quelques secondes, puis mis à
+déjà : n'importe quel repo Django ou Nuxt noté face au standard Ion en quelques secondes, puis mis à
 niveau par script partout où un script le peut (v0.5.0). Ensuite Claude Code qui comble seul ce
 qu'un script laisse, les organisations entières, chaque stack, CI et machine courantes, et la
 promesse de stabilité de la 1.0, version par version : [**ROADMAP.fr.md**](ROADMAP.fr.md).

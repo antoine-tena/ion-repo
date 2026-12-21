@@ -9,12 +9,11 @@ outlive a Ctrl+C, ready for the next `ion repo dev`; `ion repo dev stop` stops t
 """
 
 import re
-import shutil
 import subprocess
 import time
 from pathlib import Path
 
-from ion_repo.shell import KilnError, run, spinner_line, step
+from ion_repo.shell import KilnError, compose_command, container_engine, run, spinner_line, step
 from ion_repo.stack import PODMAN_MARKERS
 
 COMPOSE_FILES = ("compose.yaml", *PODMAN_MARKERS)
@@ -68,58 +67,64 @@ def app_services(compose: Path) -> list[str]:
 
 def start_backing_services(root: Path) -> None:
     compose = compose_file(root)
-    if compose is None or shutil.which("podman") is None:
+    engine = container_engine()
+    if compose is None or engine is None:
         return
     services = backing_services(compose)
     if not services:
         return
     step(f"databases ({', '.join(services)})")
-    existing = [container for container in services.values() if _exists(container)]
+    existing = [container for container in services.values() if _exists(engine, container)]
     to_create = [service for service, container in services.items() if container not in existing]
     if existing:
-        run(["podman", "start", *existing], root)
+        run([engine, "start", *existing], root)
     if to_create:
-        run(["podman-compose", "-f", str(compose), "up", "-d", *to_create], root)
-    _wait_healthy(list(services.values()))
+        run(compose_command(engine, compose, "up", "-d", *to_create), root)
+    _wait_healthy(engine, list(services.values()))
 
 
 def stop_backing_services(root: Path) -> None:
     compose = compose_file(root)
-    if compose is None or shutil.which("podman") is None:
+    engine = container_engine()
+    if compose is None or engine is None:
         return
-    existing = [name for name in backing_services(compose).values() if _exists(name)]
+    existing = [name for name in backing_services(compose).values() if _exists(engine, name)]
     if existing:
-        run(["podman", "stop", *existing], root)
+        run([engine, "stop", *existing], root)
 
 
-def _wait_healthy(containers: list[str]) -> None:
+def _wait_healthy(engine: str, containers: list[str]) -> None:
     """Runs each health check until it passes; a container without one is not waited for."""
-    waiting = [container for container in containers if _has_health_check(container)]
+    waiting = [container for container in containers if _has_health_check(engine, container)]
     if not waiting:
         return
     deadline = time.monotonic() + HEALTHY_SECONDS
     with spinner_line(f"waiting for {', '.join(waiting)}"):
         while waiting:
-            waiting = [container for container in waiting if not _passes_check(container)]
+            waiting = [container for container in waiting if not _passes_check(engine, container)]
             if waiting and time.monotonic() > deadline:
                 raise KilnError(f"{', '.join(waiting)} not healthy after {HEALTHY_SECONDS} s")
             if waiting:
                 time.sleep(POLL_SECONDS)
 
 
-def _has_health_check(container: str) -> bool:
+def _has_health_check(engine: str, container: str) -> bool:
     template = "{{if .Config.Healthcheck}}yes{{end}}"
-    inspected = _podman("inspect", "--format", template, container)
+    inspected = _engine(engine, "inspect", "--format", template, container)
     return inspected.returncode == 0 and inspected.stdout.strip() == "yes"
 
 
-def _passes_check(container: str) -> bool:
-    return _podman("healthcheck", "run", container).returncode == 0
+def _passes_check(engine: str, container: str) -> bool:
+    if engine == "podman":
+        return _engine(engine, "healthcheck", "run", container).returncode == 0
+    template = "{{if .State.Health}}{{.State.Health.Status}}{{end}}"
+    inspected = _engine(engine, "inspect", "--format", template, container)
+    return inspected.returncode == 0 and inspected.stdout.strip() == "healthy"
 
 
-def _exists(container: str) -> bool:
-    return _podman("container", "exists", container).returncode == 0
+def _exists(engine: str, container: str) -> bool:
+    return _engine(engine, "container", "inspect", container).returncode == 0
 
 
-def _podman(*arguments: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(["podman", *arguments], capture_output=True, text=True, check=False)
+def _engine(engine: str, *arguments: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run([engine, *arguments], capture_output=True, text=True, check=False)

@@ -11,6 +11,7 @@ entries before v0.4.0 quote kiln's former French names.
 - `ion repo set profile`: say once per machine what you know well, a little, or want to learn; the advised stack fits it, and Claude Code reads it in every session.
 - `ion repo new` in a repo that already holds code offers `ion repo adopt`.
 - CI: the coverage and reports of a project in a nested folder (`app/api`) are uploaded: the reusable `python`, `django`, `maven` and `pnpm` workflows replace the `/` an artifact name may not hold.
+- The branch guard refuses bulk staging (`git add -A`, `git add --all`, `git add .`, `git commit -a`, `git commit --all`) and asks Claude to name the files.
 - `ion repo check` without `--tests` now ends on "All checks pass (tests not run: --tests).", not as if the tests had passed.
 - `ion repo check` that writes a missing `backend/.env` without starting its database now says how to start it.
 - `ion repo check` types what the mypy config names (`files`, `packages`, `modules`) instead of the whole folder, which could stop on files kept out of mypy.
