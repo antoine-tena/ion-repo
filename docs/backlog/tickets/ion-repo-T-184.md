@@ -46,7 +46,7 @@ Stage 1, on what the template already has (this ticket's effort):
 - [x] A numbered recap with the tree about to be generated: Enter generates, a number changes it.
 - [x] Checkboxes in the terminal (questionary or a small menu of ours), with a "1,3,5" fallback
   outside a terminal; a draft kept on Ctrl-C and offered back.
-- [x] `tests/test_questions.py`, `tests/test_profile.py`, the references (both languages).
+- [x] `tests/test_questions.py`, `tests/test_profile.py`, the reference.
 - [ ] A demo of the profile and the recommendation for the README.
 
 Later stages, each its own ticket when planned:

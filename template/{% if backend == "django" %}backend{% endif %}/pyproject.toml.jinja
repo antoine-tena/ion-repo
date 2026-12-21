@@ -35,6 +35,7 @@ dev = [
     "pytest-randomly>=5.1.0,<6.0.0",
     "pytest-rerunfailures>=16.7,<17.0",
     "pytest-timeout>=2.4.0,<3.0.0",
+    "pytest-xdist>=3.8.0,<4.0.0",
     "ruff>=0.17.2,<0.18.0",
 ]
 
@@ -62,6 +63,8 @@ python_files = ["test_*.py"]
 # --nomigrations: the test database is built from the models, not by replaying the migrations
 # (CI runs `manage.py migrate` on its own); a test of a migration runs with `--migrations`.
 # -rR: the tests that were rerun are listed at the end.
+# Parallel workers (`-n auto --dist worksteal`) cost more to start than a small suite saves:
+# enable them here only once the suite is large enough to gain.
 addopts = "--strict-markers --nomigrations -rR"
 # A test stuck for a minute is a failure, whatever it waits for.
 timeout = 60

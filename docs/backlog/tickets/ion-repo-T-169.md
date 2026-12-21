@@ -33,7 +33,7 @@ empty for Claude.
 - [x] A folder that already holds code: `ion repo new` offers `ion repo adopt` instead.
 - [x] Not asked, as today: deployment ("None for now", `ion repo set deploy=…` later), stack details,
   podman, serena, time zone, `compact_window`, status line, owner and team.
-- [x] `tests/test_questions.py`, the references (both languages).
+- [x] `tests/test_questions.py`, the reference.
 - [ ] The demo re-recorded (`vhs docs/assets/kiln-new.tape`): the tape types the new questions, never
   played yet; then the README's image text, which still says three questions.
 - [x] Built with ion-repo#T-184 (the tailored door): one recap, one machine profile for both.

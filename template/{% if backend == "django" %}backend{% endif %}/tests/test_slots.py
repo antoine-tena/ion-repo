@@ -26,6 +26,6 @@ def test_slot_exclusion_constraint_uses_gist_tstzrange_and_resource() -> None:
     assert resource_op == RangeOperators.EQUAL
     assert resource_expr == F("staff")
     assert isinstance(range_expr, Func)
-    assert range_expr.function == "tstzrange"
+    assert range_expr.extra["function"] == "tstzrange"
     assert isinstance(range_expr.output_field, DateTimeRangeField)
     assert list(range_expr.source_expressions) == [F("starts_at"), F("ends_at"), Value("[)")]
