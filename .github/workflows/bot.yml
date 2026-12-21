@@ -1,7 +1,7 @@
-name: kiln-bot
+name: ion-repo-bot
 
 # "Dependabot for your methods" (ion-repo#T-59): on a schedule of the caller, `ion repo bot` runs `ion repo update`
-# (an ion-repo repo) then `ion repo fix` on the branch `kiln/bot`, started again from the default branch,
+# (an ion-repo repo) then `ion repo fix` on the branch `ion-repo/bot`, started again from the default branch,
 # and one pull request is kept up to date with the score before and after and the why of each
 # commit; closed when nothing is left to propose. A pull request opened with `GITHUB_TOKEN` does
 # not start the repo's CI, and may never push `.github/workflows/` (those commits are then left
@@ -54,7 +54,7 @@ jobs:
           # GITHUB_TOKEN may never push .github/workflows/: what writes there waits for a token.
           HAS_TOKEN: ${{ secrets.token != '' }}
         run: |
-          git config user.name "kiln-bot"
+          git config user.name "ion-repo-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           options=()
           [ "$UPDATE" = "true" ] || options+=(--no-update)
@@ -66,17 +66,17 @@ jobs:
           GH_TOKEN: ${{ secrets.token || github.token }}
           BASE: ${{ github.event.repository.default_branch }}
         run: |
-          open="$(gh pr list --head kiln/bot --state open --json number --jq '.[0].number // empty')"
+          open="$(gh pr list --head ion-repo/bot --state open --json number --jq '.[0].number // empty')"
           if [ ! -s "$RUNNER_TEMP/body.md" ]; then
             if [ -n "$open" ]; then
-              gh pr close "$open" --delete-branch --comment "kiln-bot: nothing left to propose."
+              gh pr close "$open" --delete-branch --comment "ion-repo-bot: nothing left to propose."
             fi
             exit 0
           fi
-          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" kiln/bot
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ion-repo/bot
           if [ -n "$open" ]; then
             gh pr edit "$open" --body-file "$RUNNER_TEMP/body.md"
           else
-            gh pr create --head kiln/bot --base "$BASE" --title "kiln-bot: the grid's fixes" \
+            gh pr create --head ion-repo/bot --base "$BASE" --title "ion-repo-bot: the grid's fixes" \
               --body-file "$RUNNER_TEMP/body.md"
           fi
