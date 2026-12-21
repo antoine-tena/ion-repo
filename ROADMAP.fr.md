@@ -17,7 +17,7 @@ arrêtée dès que sa candidate est taguée. Ce qui est déjà sorti est dans le
 - En `0.x`, chaque version monte le correctif, changements cassants compris : ils ouvrent la note
   de version, et `ion repo update` les convertit dans votre repo. La mineure ne monte qu'à une étape,
   dans la version qui l'atteint : le travail qui y mène sort sous la mineure d'avant, si bien que
-  la vue d'une organisation de la v0.7.0 arrive en v0.6.x. Le semver strict commence à la 1.0.
+  la vue d'une organisation de la v0.9.0 arrive en v0.8.x. Le semver strict commence à la 1.0.
 - Un seul mainteneur écrit ion-repo avec Claude Code, environ 25 heures de session par semaine. Le plan
   ne porte pas de dates pour l'instant : le lancement public n'en a pas encore.
 
@@ -26,8 +26,8 @@ arrêtée dès que sa candidate est taguée. Ce qui est déjà sorti est dans le
 | Étape | Ce que ça change pour vous | Prévue |
 |---|---|---|
 | v0.5.0 | N'importe quel repo Django ou Nuxt, créé par ion-repo ou non, noté en quelques secondes face à la grille (celle d'ion-score, qu'ion-repo lance), puis mis à niveau par script partout où un script le peut. Le lancement public, une fois que la v0.5.0 tient sa barre. | pas de date |
-| v0.6.0 | Claude Code comble seul les écarts qu'un script laisse, chacun prouvé par la note. | pas de date |
-| v0.7.0 | Tous les repos d'une organisation (une université, un réseau d'associations, une entreprise de 50 personnes) notés sans les cloner, leurs écarts classés d'un repo à l'autre. | pas de date |
+| v0.7.0 | Claude Code comble seul les écarts qu'un script laisse, chacun prouvé par la note. | pas de date |
+| v0.9.0 | Tous les repos d'une organisation (une université, un réseau d'associations, une entreprise de 50 personnes) notés sans les cloner, leurs écarts classés d'un repo à l'autre. | pas de date |
 | v1.0.0 | La promesse de stabilité d'ion-repo lui-même : commandes, options, arborescence générée, noms des skills et réglages cessent de casser. Le format des règles de la grille se fige dans ion-score, sur sa propre route. Semver strict à partir de là. | pas de date |
 
 Les stacks et les CI de la grille suivent désormais la feuille de route d'ion-score : la 1.0 d'ion-repo
@@ -56,7 +56,7 @@ anglais. Il manque quelque chose, ou vous le voulez plus tôt ?
 | v0.4.19 | Bookings and payments that hold | The money side of a client site: a slot booked once, a payment provider switched without a code change, a form guarded without locking people out. | 3 tickets |
 | v0.4.20 | A fleet: many client sites in one repo | One repository per site does not scale to a hundred sites: the template with its per-site checks, then the pinned core versions. Asked in https://github.com/antoine-tena/ion-repo/issues/96. Done (2026-12-09): the template and its checks (ion-repo#T-469), pinned core versions and a site leaving the fleet (ion-repo#T-470). Issue #96 closed. `ion repo preview --site <slug>` added for `ion maintain propose` (ion-repo#T-471). Nothing left in this release. Relay of 2026-12-10 (orchestration session), develop `22a33f0` before this relay. | fixes as they come |
 
-### v0.5.x · 17 releases
+### v0.5.x · 10 releases
 
 | Release | What it brings | Why together | Planned work |
 |---|---|---|---|
@@ -70,48 +70,62 @@ anglais. Il manque quelque chose, ou vous le voulez plus tôt ?
 | v0.5.7 | Claude pays less per session | Context length is the cost (measured on 22 October): skills that run one ion-repo command, a ladder before writing code, context files kept under a budget, the score shown without Claude asking for it. | 5 tickets |
 | v0.5.8 | ion-repo never makes you wait | The same features, sooner: what was measured slow on 24 October (the suite every release waits for, the session start, `ion repo status`, each Bash call, the install), and the score's own start, benchmarked in CI. | 10 tickets |
 | v0.5.9 | Updates you take without reading them | Asked at your pace, applied in one step, proven on real upgrade paths, the score before and after shown, Claude told what changed in its rules. | 6 tickets |
-| v0.5.10 | `ion repo fix`: more gaps closed, faster, from scripts | The code's own rules get converters, the checks run once with a bisection on red, the options kiln-bot and the skills need; a fresh `ion repo new` repo leaves `ion repo fix` nothing to do. | 2 tickets |
-| v0.5.12 | Findings where people look | With rules that test themselves (v0.5.11) to build on: in the pull request, the CI's summary and GitHub's code scanning, written without a flag; repo-local rules in the grid's format. | 2 tickets |
-| v0.5.13 | The grid grows: the exact rules first, three new themes | ion-score#T-11 opens here, its other boxes being the theme releases below: the rules a detector decides exactly today, the first rule of `licensing`, `infrastructure` and `data-science`, and the template held to every new rule by its own test. | 2 tickets |
-| v0.5.14 | Repos safe to hand to an agent | What Claude Code users need first (17 October): narrow permissions, pinned MCP servers, no secret an agent can read, model calls with limits; plugins and MCP servers scored as a kind of their own. | 7 tickets |
-| v0.5.15 | The roadmap Claude reads without exploring | The input of v0.6.0: each gap a context pack with its recipe and its proof, ordered by points per token, cut into batches that fit a session. | 1 ticket |
-| v0.5.16 | Tests at the lowest token cost | The other half of v0.6.0: generators that cost no tokens in the template, coverage and surviving mutants measured by script, Claude on the holes only. | 2 tickets |
-| v0.5.17 | Strangers' repos run as they are | `ion repo dev` brings up any adopted repo without a question, on podman or Docker, whichever the machine has. | 4 tickets |
 
-<details><summary><b>v0.6.x</b> · 21 releases</summary>
+<details><summary><b>v0.6.x</b> · 7 releases</summary>
 
 | Release | What it brings | Why together | Planned work |
 |---|---|---|---|
-| v0.6.0 | Claude closes the gaps alone | Milestone decided by antoine (16 October 2026: Claude does the work in the repo), its content re-scoped to the vision: the roadmap worked unattended within a budget, each pull request kept to its places, the cost of a judgment gap measured, a fix made twice turned into a converter. | 5 tickets |
-| v0.6.1 | Less code to carry | The vision's fourth pillar, measured before anything is built: the compressor's dry run, removals proven by types, tests and behaviour, the slimming rules promoted once precise. | 1 ticket |
-| v0.6.2 | Claude in the team's flow | A red CI made green on the machine, the roadmap as issues and good first issues, a summary a human reads in their language, a file other agents can read too. | 4 tickets |
-| v0.6.3 | The grid kept current: its sources watched | Every week the sources are read, the data bundle refreshed, the rules whose sources moved flagged; each release note carries the grid's diff. | 1 ticket |
-| v0.6.4 | `ion repo new` fits the person | The quick door and the tailored one share the recap and the machine profile: built together. ⚠ breaking: the size question becomes three questions and `--all-questions` gives way to the tailored mode, both converted by `ion repo update`. | 2 tickets |
-| v0.6.5 | For more people | Tutorials that keep bringing visitors, the roadmap as a GitHub Project, a page per rule where searches land, the study every quarter, a folder or a zip scored as well as a repo. | 3 tickets |
-| v0.6.6 | One answer to "what is this repo" | Score, fix, adopt, dev and check read one model: components with their roles, so a Django rule never reads `frontend/` and one helper script doesn't make a repo Python. | 1 ticket |
-| v0.6.7 | Rules per component: versions, tools, evidence | Each fact says where it comes from and how sure it is; rules can say `django >= 4.2` or "your formatter"; a component is scored alone. | 1 ticket |
-| v0.6.10 | Mature tools as detectors | ruff, shellcheck and their kin mapped onto grid rules, pinned and cached, never downloaded without asking; the faster checkers measured against the ones they would replace. | 1 ticket |
-| v0.6.11 | Instant the second time | One listing from git, one matcher for every rule, a cache keyed by blob SHA: a warm run recomputes nothing unchanged, in under 50 ms. | 1 ticket |
-| v0.6.14 | Precision measured on a thousand repos | A labelled corpus re-scored at every candidate, precision and recall per rule as a release gate, new detectors in shadow first; the radar moves on that evidence only. | 1 ticket |
-| v0.6.23 | Tests that prove something | Tests per component that assert, run shuffled and in parallel, without network or sleep, coverage that only rises; a front with no backend gets its smoke test. | 1 ticket |
-| v0.6.24 | Progress, not perfection: no new finding | The score of a change, a comparison with any ref, gates on new findings only, scores kept in git notes and drawn as a curve. | 1 ticket |
-| v0.6.25 | One funnel for every repo, new or old | `ion repo adopt` as score, lay, fix, roadmap, its result shown before it runs; baselines for the gradual path; the template a repo started from recognised; `ion repo new` as the same funnel run on an empty folder. | 1 ticket |
-| v0.6.26 | Only what changed, right after each edit | Tests and score rechecked on the changed files only, on save and in Claude Code's edit hook, in milliseconds. | 3 tickets |
-| v0.6.51 | `--deep`: the repo's own checks, in a sandbox | Opt-in, in a throwaway copy with the network off: the install from the lock, the tests (flaky, order, network, clock), Django's deploy check, type checkers at their strictest, a clean clone. | 1 ticket |
-| v0.6.52 | `--deep`: the app built and probed | Images built and scanned, migrations applied and reversed, the API fuzzed, the front rendered for axe and Lighthouse, the app served and probed, a deployed URL on request. | 1 ticket |
-| v0.6.53 | What the grid doesn't know, shown | Every tracked file claimed by a fact or listed, fingerprints as data from Linguist and SchemaStore, the gap reports carrying them, corrections counted as signals. | 1 ticket |
-| v0.6.62 | Every kind of repo | A library, an awesome list, a template, a fork or an archive each held to what it needs; the kind and what ion-repo assumed on the report's first lines, with their evidence. | 1 ticket |
-| v0.6.64 | Profiles read from the repo, never asked | Solo, association, company or university, inferred from signals; criticality raises the bar by itself; moving up applies the new rules as ratchets. | 1 ticket |
-| v0.6.65 | Coursework and research | A course's repos scored on what a student can act on, a teacher's guide, research artefacts that can be reproduced and cited. | 1 ticket |
+| v0.6.0 | `ion repo fix`: more gaps closed, faster, from scripts | The code's own rules get converters, the checks run once with a bisection on red, the options kiln-bot and the skills need; a fresh `ion repo new` repo leaves `ion repo fix` nothing to do. | 2 tickets |
+| v0.6.1 | Findings where people look | With rules that test themselves (v0.5.11) to build on: in the pull request, the CI's summary and GitHub's code scanning, written without a flag; repo-local rules in the grid's format. | 2 tickets |
+| v0.6.2 | The grid grows: the exact rules first, three new themes | ion-score#T-11 opens here, its other boxes being the theme releases below: the rules a detector decides exactly today, the first rule of `licensing`, `infrastructure` and `data-science`, and the template held to every new rule by its own test. | 2 tickets |
+| v0.6.3 | Repos safe to hand to an agent | What Claude Code users need first (17 October): narrow permissions, pinned MCP servers, no secret an agent can read, model calls with limits; plugins and MCP servers scored as a kind of their own. | 7 tickets |
+| v0.6.4 | The roadmap Claude reads without exploring | The input of v0.7.0: each gap a context pack with its recipe and its proof, ordered by points per token, cut into batches that fit a session. | 1 ticket |
+| v0.6.5 | Tests at the lowest token cost | The other half of v0.7.0: generators that cost no tokens in the template, coverage and surviving mutants measured by script, Claude on the holes only. | 2 tickets |
+| v0.6.6 | Strangers' repos run as they are | `ion repo dev` brings up any adopted repo without a question, on podman or Docker, whichever the machine has. | 4 tickets |
 
 </details>
 
-<details><summary><b>v0.7.x</b> · 2 releases</summary>
+<details><summary><b>v0.7.x</b> · 10 releases</summary>
 
 | Release | What it brings | Why together | Planned work |
 |---|---|---|---|
-| v0.7.0 | A whole organisation's repos | Milestone decided by antoine (16 October 2026: ion-repo for teams and organisations), re-scoped to the vision's targets: a university, an association network, a 50-person company; large companies come later. Every repo scored remotely without cloning, gaps ranked by how many repos share them. | 2 tickets |
-| v0.7.3 | The charter and the grid, one engine | Decision 4, before the format freezes: shared detectors first, then the charter as the grid's rules in strict or ratchet regime, its IDs kept as aliases; rule files checked by a published schema. ⚠ breaking: `charter.toml` lists grid rule IDs with their regime, converted by `ion repo update`. | 1 ticket |
+| v0.7.0 | Claude closes the gaps alone | Milestone decided by antoine (16 October 2026: Claude does the work in the repo), its content re-scoped to the vision: the roadmap worked unattended within a budget, each pull request kept to its places, the cost of a judgment gap measured, a fix made twice turned into a converter. | 5 tickets |
+| v0.7.1 | Less code to carry | The vision's fourth pillar, measured before anything is built: the compressor's dry run, removals proven by types, tests and behaviour, the slimming rules promoted once precise. | 1 ticket |
+| v0.7.2 | Claude in the team's flow | A red CI made green on the machine, the roadmap as issues and good first issues, a summary a human reads in their language, a file other agents can read too. | 4 tickets |
+| v0.7.3 | The grid kept current: its sources watched | Every week the sources are read, the data bundle refreshed, the rules whose sources moved flagged; each release note carries the grid's diff. | 1 ticket |
+| v0.7.4 | `ion repo new` fits the person | The quick door and the tailored one share the recap and the machine profile: built together. ⚠ breaking: the size question becomes three questions and `--all-questions` gives way to the tailored mode, both converted by `ion repo update`. | 2 tickets |
+| v0.7.5 | For more people | Tutorials that keep bringing visitors, the roadmap as a GitHub Project, a page per rule where searches land, the study every quarter, a folder or a zip scored as well as a repo. | 3 tickets |
+| v0.7.6 | One answer to "what is this repo" | Score, fix, adopt, dev and check read one model: components with their roles, so a Django rule never reads `frontend/` and one helper script doesn't make a repo Python. | 1 ticket |
+| v0.7.7 | Rules per component: versions, tools, evidence | Each fact says where it comes from and how sure it is; rules can say `django >= 4.2` or "your formatter"; a component is scored alone. | 1 ticket |
+| v0.7.8 | Mature tools as detectors | ruff, shellcheck and their kin mapped onto grid rules, pinned and cached, never downloaded without asking; the faster checkers measured against the ones they would replace. | 1 ticket |
+| v0.7.9 | Instant the second time | One listing from git, one matcher for every rule, a cache keyed by blob SHA: a warm run recomputes nothing unchanged, in under 50 ms. | 1 ticket |
+
+</details>
+
+<details><summary><b>v0.8.x</b> · 11 releases</summary>
+
+| Release | What it brings | Why together | Planned work |
+|---|---|---|---|
+| v0.8.0 | Precision measured on a thousand repos | A labelled corpus re-scored at every candidate, precision and recall per rule as a release gate, new detectors in shadow first; the radar moves on that evidence only. | 1 ticket |
+| v0.8.1 | Tests that prove something | Tests per component that assert, run shuffled and in parallel, without network or sleep, coverage that only rises; a front with no backend gets its smoke test. | 1 ticket |
+| v0.8.2 | Progress, not perfection: no new finding | The score of a change, a comparison with any ref, gates on new findings only, scores kept in git notes and drawn as a curve. | 1 ticket |
+| v0.8.3 | One funnel for every repo, new or old | `ion repo adopt` as score, lay, fix, roadmap, its result shown before it runs; baselines for the gradual path; the template a repo started from recognised; `ion repo new` as the same funnel run on an empty folder. | 1 ticket |
+| v0.8.4 | Only what changed, right after each edit | Tests and score rechecked on the changed files only, on save and in Claude Code's edit hook, in milliseconds. | 3 tickets |
+| v0.8.5 | `--deep`: the repo's own checks, in a sandbox | Opt-in, in a throwaway copy with the network off: the install from the lock, the tests (flaky, order, network, clock), Django's deploy check, type checkers at their strictest, a clean clone. | 1 ticket |
+| v0.8.6 | `--deep`: the app built and probed | Images built and scanned, migrations applied and reversed, the API fuzzed, the front rendered for axe and Lighthouse, the app served and probed, a deployed URL on request. | 1 ticket |
+| v0.8.7 | What the grid doesn't know, shown | Every tracked file claimed by a fact or listed, fingerprints as data from Linguist and SchemaStore, the gap reports carrying them, corrections counted as signals. | 1 ticket |
+| v0.8.8 | Every kind of repo | A library, an awesome list, a template, a fork or an archive each held to what it needs; the kind and what ion-repo assumed on the report's first lines, with their evidence. | 1 ticket |
+| v0.8.9 | Profiles read from the repo, never asked | Solo, association, company or university, inferred from signals; criticality raises the bar by itself; moving up applies the new rules as ratchets. | 1 ticket |
+| v0.8.10 | Coursework and research | A course's repos scored on what a student can act on, a teacher's guide, research artefacts that can be reproduced and cited. | 1 ticket |
+
+</details>
+
+<details><summary><b>v0.9.x</b> · 2 releases</summary>
+
+| Release | What it brings | Why together | Planned work |
+|---|---|---|---|
+| v0.9.0 | A whole organisation's repos | Milestone decided by antoine (16 October 2026: ion-repo for teams and organisations), re-scoped to the vision's targets: a university, an association network, a 50-person company; large companies come later. Every repo scored remotely without cloning, gaps ranked by how many repos share them. | 2 tickets |
+| v0.9.1 | The charter and the grid, one engine | Decision 4, before the format freezes: shared detectors first, then the charter as the grid's rules in strict or ratchet regime, its IDs kept as aliases; rule files checked by a published schema. ⚠ breaking: `charter.toml` lists grid rule IDs with their regime, converted by `ion repo update`. | 1 ticket |
 
 </details>
 
