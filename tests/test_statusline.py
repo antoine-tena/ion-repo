@@ -949,3 +949,33 @@ def test_apply_statusline_settings_writes_local_for_local_ci(tmp_path: Path) -> 
         check=True,
     ).stdout.strip()
     assert value == "false"
+
+
+def test_statusline_shows_session_name_and_respects_rename(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    script = load_script()
+    state = home / "state"
+    monkeypatch.setenv("XDG_STATE_HOME", str(state))
+    sessions = state / "ion-repo" / "sessions"
+    sessions.mkdir(parents=True)
+    (sessions / "sid-1.json").write_text(
+        json.dumps({"id": "sid-1", "name": "shop#T-13: Cart", "manual": False}),
+        encoding="utf-8",
+    )
+    assert script.session_name("sid-1") == "shop#T-13: Cart"
+
+    transcript = home / "sid-1.jsonl"
+    transcript.write_text(
+        json.dumps({"type": "custom-title", "customTitle": "User title", "sessionId": "sid-1"})
+        + "\n",
+        encoding="utf-8",
+    )
+    assert script.session_name("sid-1", str(transcript)) == "User title"
+
+    # Manual `ion repo pause` name wins over an older transcript title.
+    (sessions / "sid-1.json").write_text(
+        json.dumps({"id": "sid-1", "name": "Paused name", "manual": True}),
+        encoding="utf-8",
+    )
+    assert script.session_name("sid-1", str(transcript)) == "Paused name"

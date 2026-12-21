@@ -677,6 +677,45 @@ def test_a_paused_session_is_listed_at_the_next_start_then_leaves_the_list(
     assert list(sessions.iterdir()) == []
 
 
+def test_active_auto_named_session_is_kept_but_not_listed_as_paused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hook = load_hook()
+    paused = sys.modules["paused"]
+    sessions = tmp_path / "sessions"
+    monkeypatch.setattr(paused, "SESSIONS_DIR", sessions)
+    repo = tmp_path / "shop"
+    repo.mkdir()
+    for command in (
+        ["init", "-q", "-b", "feat/cart"],
+        ["commit", "-q", "--allow-empty", "-m", "a"],
+    ):
+        subprocess.run(["git", *command], cwd=repo, check=True)
+
+    paused.auto_name("active-1", "shop#T-13: Cart", repo, "feat/cart", claude_dir=tmp_path)
+    assert (sessions / "active-1.json").is_file()
+    assert hook.paused_sessions({"source": "startup", "session_id": "new"}) == ""
+    assert (sessions / "active-1.json").is_file()
+
+
+def test_other_sessions_shows_session_name_when_present(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    others, claude, repo = _other_sessions(monkeypatch, tmp_path)
+    paused = sys.modules["paused"]
+    sessions = tmp_path / "sessions"
+    monkeypatch.setattr(paused, "SESSIONS_DIR", sessions)
+    _session(claude, "aaa", repo, pid=os.getpid(), age=60, branch="feat/cart")
+    sessions.mkdir()
+    (sessions / "aaa.json").write_text(
+        json.dumps({"id": "aaa", "name": "shop#T-13: Cart", "manual": False}),
+        encoding="utf-8",
+    )
+
+    told = others.context(str(repo), "mine", now=1_000_000)
+    assert "session shop#T-13: Cart (aaa)" in told
+
+
 def test_pause_needs_a_claude_code_session(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from ion_repo import pause
     from ion_repo.shell import KilnError

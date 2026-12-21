@@ -1656,6 +1656,40 @@ def sweep_hint() -> str:
     return " · nothing to kill"
 
 
+def session_name(sid: str, transcript_path: str = "") -> str:
+    """The session's name from `~/.local/state/ion-repo/sessions/<id>.json` or `/rename`."""
+    if not sid or "/" in sid:
+        return ""
+    state_home = os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state"))
+    record: dict = {}
+    try:
+        data = json.loads(read(os.path.join(state_home, "ion-repo", "sessions", f"{sid}.json")))
+        if isinstance(data, dict):
+            record = data
+    except (OSError, ValueError):
+        pass
+    if record.get("manual") and isinstance(record.get("name"), str) and record["name"]:
+        return record["name"]
+    if transcript_path and os.path.isfile(transcript_path):
+        custom = ""
+        try:
+            with open(transcript_path, encoding="utf-8", errors="replace") as file:
+                for line in file:
+                    if '"custom-title"' not in line:
+                        continue
+                    entry = json.loads(line)
+                    if isinstance(entry, dict) and entry.get("type") == "custom-title":
+                        value = entry.get("customTitle")
+                        if isinstance(value, str) and value.strip():
+                            custom = value.strip()
+        except (OSError, ValueError):
+            pass
+        if custom:
+            return custom
+    name = record.get("name")
+    return name if isinstance(name, str) else ""
+
+
 def collect_session(status: Status, d: dict, main: str) -> None:
     model = d.get("model", {}).get("display_name", "?")
     effort = d.get("effort") or d.get("effort_level") or (d.get("model", {}) or {}).get("effort")
@@ -1670,6 +1704,9 @@ def collect_session(status: Status, d: dict, main: str) -> None:
     if style and style != "default":
         head.append(Item(f"style {style}", short=""))
     sid = str(d.get("session_id") or "")
+    name = session_name(sid, str(d.get("transcript_path") or "")) if sid else ""
+    if name:
+        head.append(Item(name, short=""))
     if sid:  # the id `claude --resume` takes; its first eight characters when room runs out
         head.append(Item(sid, role="muted", short=sid[:8]))
     status.session.append(head)
