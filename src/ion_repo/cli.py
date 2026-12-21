@@ -489,7 +489,10 @@ def _add_fix_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
 def _add_bot_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
     bot_parser = commands.add_parser(
         "bot",
-        help="kiln-bot's run: ion repo update and ion repo fix on kiln/bot, for one pull request",
+        help=(
+            "ion-repo-bot's run: ion repo update and ion repo fix on ion-repo/bot,"
+            " for one pull request"
+        ),
     )
     bot_parser.add_argument(
         "path", type=Path, nargs="?", default=Path(), help="the repo (default: here)"

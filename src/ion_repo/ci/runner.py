@@ -33,7 +33,7 @@ from ion_repo.ci.progress import (
 )
 from ion_repo.ci.services import is_alive, remove_orphan_containers
 from ion_repo.ci.verdict import (
-    LEGACY_SUCCESS_LINE,
+    LEGACY_SUCCESS_LINES,
     SUCCESS_LINE,
     JobOutcome,
     Verdict,
@@ -164,7 +164,7 @@ def show_verdict(root: Path, revision: str) -> bool:
         print(f"{sha[:SHORT_SHA]} was never replayed by ion repo ci (ion repo ci {revision}).")
         return False
     print(note, end="")
-    return note.startswith((SUCCESS_LINE, LEGACY_SUCCESS_LINE))
+    return note.startswith((SUCCESS_LINE, *LEGACY_SUCCESS_LINES))
 
 
 def _interrupted_run(root: Path, sha: str) -> tuple[str, float] | None:

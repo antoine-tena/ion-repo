@@ -4,7 +4,7 @@
 <text x="465" y="36" font-size="19" font-weight="600" fill="#f2efe8">One release, every repo current</text>
 <rect x="20" y="62" width="154" height="116" rx="10" fill="#1c1b19" stroke="#3a3833"/>
 <rect x="20" y="62" width="154" height="4" rx="2" fill="#f79628"/>
-<text x="97" y="100" font-size="17" font-weight="600" fill="#f2efe8">kiln</text>
+<text x="97" y="100" font-size="17" font-weight="600" fill="#f2efe8">ion-repo</text>
 <text x="97" y="130" font-size="14" fill="#d4d0c7">template, rules,</text>
 <text x="97" y="150" font-size="14" fill="#d4d0c7">plugins, workflows</text>
 <text x="97" y="206" font-size="13" fill="#9a968c">✓ checked at each merge</text>
@@ -14,7 +14,7 @@
 <rect x="204" y="62" width="154" height="4" rx="2" fill="#f79628"/>
 <text x="281" y="100" font-size="17" font-weight="600" fill="#f2efe8">candidate</text>
 <text x="281" y="130" font-size="14" fill="#d4d0c7">tried first on</text>
-<text x="281" y="150" font-size="14" fill="#d4d0c7">kiln&#x27;s own repos</text>
+<text x="281" y="150" font-size="14" fill="#d4d0c7">ion-repo&#x27;s own repos</text>
 <text x="281" y="206" font-size="13" fill="#9a968c">✓ green on Linux, macOS</text>
 <line x1="363" y1="120" x2="378" y2="120" stroke="#f79628" stroke-width="2"/>
 <path d="M377,115 L383,120 L377,125 Z" fill="#f79628"/>
