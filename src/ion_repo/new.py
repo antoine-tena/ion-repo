@@ -133,7 +133,7 @@ def next_steps(request: NewProjectRequest, root: Path) -> list[str]:
     if frozen:
         lines.append(
             f"Django and Nuxt: complete. {' and '.join(frozen)}: frozen, maintained (generated "
-            "and tested, no new grid rules until Django and Nuxt reach the top)."
+            "and tested, no new standard rules until Django and Nuxt reach the top)."
         )
     return lines
 
