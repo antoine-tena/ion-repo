@@ -26,6 +26,24 @@ const NAMES_FILE = '"$HOME/.claude/chat-names.json"'
 const COLORS_FILE = '"$HOME/.claude/chat-colors.json"'
 const OTHERS_COLOR = 'inactive'
 const HEX = /^#[0-9a-fA-F]{6}$/
+const RTK_GIT = /\brtk\s+git\b/
+const BOOL_FALSE = /^(false|no|off|0)$/i
+const BOOL_TRUE = /^(true|yes|on|1)$/i
+
+const rtkDisabled = (stdout: string): boolean => {
+  const flags = new Map<string, string>()
+  for (const line of stdout.split('\n')) {
+    const space = line.indexOf(' ')
+    if (space !== -1) {
+      flags.set(line.slice(0, space), line.slice(space + 1).trim())
+    }
+  }
+  return (
+    BOOL_FALSE.test(flags.get('ion-repo.rtk') ?? '') ||
+    BOOL_FALSE.test(flags.get('kiln.rtk') ?? '') ||
+    BOOL_TRUE.test(flags.get('rtk.desactive') ?? '')
+  )
+}
 // Names read again after this long, so a change by `/repo:names` shows without a restart.
 const NAMES_TTL_MS = 10_000
 
@@ -288,4 +306,50 @@ export const register: Register = on => {
       </Box>
     )
   })
+
+  // Condenses Bash output through rtk without starting Python (`rtk.py` stays for relays).
+  on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
+    const mode = await $.state.get({ plugin: 'engine', key: 'mode' }).catch(() => undefined)
+    if (mode === 'auto' || mode === 'plan') {
+      return next(e)
+    }
+    const cwd = await $.session.cwd()
+    const config = await $.process
+      .run([
+        'git',
+        '-C',
+        cwd,
+        'config',
+        '--get-regexp',
+        '^(ion-repo\\.rtk|kiln\\.rtk|rtk\\.desactive)$',
+      ])
+      .catch(() => ({ exitCode: 1, stdout: '' }))
+    if (config.exitCode === 0 && rtkDisabled(config.stdout)) {
+      return next(e)
+    }
+    const raw = JSON.stringify({ tool_name: 'Bash', tool_input: { command: e.command }, cwd })
+    const rewrite = await $.process
+      .run(['rtk', 'hook', 'claude'], { stdin: raw })
+      .catch(() => ({ exitCode: 1, stdout: '' }))
+    if (rewrite.exitCode !== 0) {
+      return next(e)
+    }
+    const specific = chosen(rewrite.stdout).hookSpecificOutput
+    if (typeof specific !== 'object' || specific === null) {
+      return next(e)
+    }
+    const updated = (specific as Record<string, unknown>).updatedInput
+    if (typeof updated !== 'object' || updated === null) {
+      return next(e)
+    }
+    const command = (updated as Record<string, unknown>).command
+    if (typeof command !== 'string') {
+      return next(e)
+    }
+    const inClaudeWorktree = `${cwd}/`.includes('/.claude/worktrees/')
+    if (inClaudeWorktree && RTK_GIT.test(command)) {
+      return next(e)
+    }
+    return next({ ...e, command })
+  }).catch((_, e, next) => next(e))
 }

@@ -228,3 +228,101 @@ test('a debrief report has a result banner, title pills and colored bullets', as
   expect((await drawn(/^detail$/))?.color).toBe('#22d3ee')
   await ui.unmount()
 })
+
+test('rtk rewrites a Bash command when enabled', async ($, on) => {
+  let seen = ''
+  on('state.get', () => ({ value: 'default' }))
+  on('session.cwd', () => ({ value: '/tmp/repo' }))
+  on('process.run', (_, e) => {
+    if (e.argv[0] === 'git') return { value: { exitCode: 1, stdout: '', stderr: '' } }
+    if (e.argv[0] === 'rtk') {
+      return {
+        value: {
+          exitCode: 0,
+          stdout: JSON.stringify({ hookSpecificOutput: { updatedInput: { command: 'rtk git status' } } }),
+          stderr: '',
+        },
+      }
+    }
+    return { value: { exitCode: 1, stdout: '', stderr: '' } }
+  })
+  on('tool.call', (_, e) => {
+    if (e.tool === 'Bash') seen = e.command
+    return { result: { stdout: '', stderr: '', interrupted: false, isImage: false } }
+  })
+  await $.tool.call({ tool: 'Bash', command: 'git status' })
+  expect(seen).toBe('rtk git status')
+})
+
+test('rtk leaves Bash untouched in auto and plan modes', async ($, on) => {
+  let mode = 'auto'
+  let seen = ''
+  let ranRtk = false
+  on('state.get', () => ({ value: mode }))
+  on('process.run', (_, e) => {
+    if (e.argv[0] === 'rtk') ranRtk = true
+    return { value: { exitCode: 1, stdout: '', stderr: '' } }
+  })
+  on('tool.call', (_, e) => {
+    if (e.tool === 'Bash') seen = e.command
+    return { result: { stdout: '', stderr: '', interrupted: false, isImage: false } }
+  })
+  for (const nextMode of ['auto', 'plan']) {
+    mode = nextMode
+    seen = ''
+    ranRtk = false
+    await $.tool.call({ tool: 'Bash', command: 'git status' })
+    expect(seen).toBe('git status')
+    expect(ranRtk).toBe(false)
+  }
+})
+
+test('rtk respects git config opt-out flags', async ($, on) => {
+  let flag = ''
+  let seen = ''
+  let ranRtk = false
+  on('state.get', () => ({ value: 'default' }))
+  on('session.cwd', () => ({ value: '/tmp/repo' }))
+  on('process.run', (_, e) => {
+    if (e.argv[0] === 'git') return { value: { exitCode: 0, stdout: `${flag}\n`, stderr: '' } }
+    if (e.argv[0] === 'rtk') ranRtk = true
+    return { value: { exitCode: 1, stdout: '', stderr: '' } }
+  })
+  on('tool.call', (_, e) => {
+    if (e.tool === 'Bash') seen = e.command
+    return { result: { stdout: '', stderr: '', interrupted: false, isImage: false } }
+  })
+  for (const nextFlag of ['ion-repo.rtk false', 'kiln.rtk false', 'rtk.desactive true']) {
+    flag = nextFlag
+    seen = ''
+    ranRtk = false
+    await $.tool.call({ tool: 'Bash', command: 'git status' })
+    expect(seen).toBe('git status')
+    expect(ranRtk).toBe(false)
+  }
+})
+
+test('rtk keeps git commands untouched inside a Claude worktree', async ($, on) => {
+  let seen = ''
+  on('state.get', () => ({ value: 'default' }))
+  on('session.cwd', () => ({ value: '/tmp/repo/.claude/worktrees/feat' }))
+  on('process.run', (_, e) => {
+    if (e.argv[0] === 'git') return { value: { exitCode: 1, stdout: '', stderr: '' } }
+    if (e.argv[0] === 'rtk') {
+      return {
+        value: {
+          exitCode: 0,
+          stdout: JSON.stringify({ hookSpecificOutput: { updatedInput: { command: 'rtk git status' } } }),
+          stderr: '',
+        },
+      }
+    }
+    return { value: { exitCode: 1, stdout: '', stderr: '' } }
+  })
+  on('tool.call', (_, e) => {
+    if (e.tool === 'Bash') seen = e.command
+    return { result: { stdout: '', stderr: '', interrupted: false, isImage: false } }
+  })
+  await $.tool.call({ tool: 'Bash', command: 'git status' })
+  expect(seen).toBe('git status')
+})
