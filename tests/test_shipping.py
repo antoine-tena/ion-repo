@@ -7,9 +7,10 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from ion_score.model import load_rules
 from packaging.version import Version
 
-from ion_repo import github_ci, release, shipping
+from ion_repo import github_ci, quality_sheet, release, shipping
 from ion_repo.release import Evidence, Tag, read_tags
 from ion_repo.shell import KilnError
 
@@ -113,6 +114,9 @@ def test_cut_drafts_then_tags_a_candidate_once_the_entry_is_rewritten(repo: Path
     entry = (tree / "CHANGELOG.md").read_text()
     assert entry.index("## v0.1.1") < entry.index("## v0.1.0")
     assert "- Ion repo version cut" in entry
+    sheet = quality_sheet.scored_rules_of(shipping.changelog_entry(entry, "0.1.1").splitlines())
+    assert sheet == sum(rule.is_scored for rule in load_rules())
+    assert "not measured yet" in entry
 
     with pytest.raises(KilnError, match="still a draft"):
         shipping.cut(repo)
@@ -389,3 +393,13 @@ def test_status_names_the_milestone_the_backlog_plans_next(
     (releases / "v0.1.1.md").write_text("# v0.1.1 · A patch first\n")
     release.show_release_status(repo)
     assert "v0.1.1-rc.1" in capsys.readouterr().out
+
+
+def test_a_crash_of_the_grid_is_a_figure_of_the_sheet(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(_: Path) -> None:
+        raise ValueError("boom")
+
+    monkeypatch.setattr(quality_sheet, "score_repo", broken)
+    assert "scoring ion-repo itself crashed (ValueError)" in quality_sheet.sheet_line(tmp_path)

@@ -27,6 +27,7 @@ from packaging.version import Version
 
 from ion_repo import github_ci
 from ion_repo.backlog import AFTER_UPDATING
+from ion_repo.quality_sheet import sheet_line
 from ion_repo.release import (
     STABLE_NOTE,
     STABLE_VERSION,
@@ -149,7 +150,7 @@ def _draft_release(root: Path, tree: Path, version: str, last: Tag | None) -> No
     ui.step("Changelog draft and numbers")
     subjects = _subjects_since(root, last.name if last else None)
     changelog = tree / CHANGELOG
-    entry = draft_entry(version, subjects, today=_today())
+    entry = draft_entry(version, subjects, today=_today()) + sheet_line(tree) + "\n"
     existing = changelog.read_text("utf-8")
     if version == STABLE_VERSION:
         entry, existing = _with_promise(entry, existing)
