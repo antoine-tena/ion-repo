@@ -72,6 +72,8 @@ DEFAULT_PALETTE = "stone-fire"
 # disclosed by default, as the AI policies of several large open-source projects ask.
 DISCLOSE_TRAILERS, NO_TRAILERS = "disclose", "never"
 TRAILER_CHOICES = (DISCLOSE_TRAILERS, NO_TRAILERS)
+TELEMETRY_ON, TELEMETRY_OFF = "on", "off"
+TELEMETRY_CHOICES = (TELEMETRY_ON, TELEMETRY_OFF)
 SYSTEM_LABELS = {"linux": "Linux", "wsl": "Windows (WSL)", "macos": "macOS"}
 
 
@@ -85,6 +87,7 @@ class UserConfig:
     statusline: str | None = None  # None: not chosen yet (ion repo install sets it)
     statusline_palette: str | None = None  # None: not chosen yet (ion repo install asks)
     ai_trailers: str | None = None  # None: not chosen yet (ion repo install asks)
+    telemetry: str | None = None  # None: not asked yet; "on" or "off" (opt-in)
     # Repos of the code folder `ion repo update --all` leaves as they are (a witness repo kept at an
     # old release on purpose), by their path in it.
     frozen_repos: tuple[str, ...] = ()
@@ -154,6 +157,7 @@ def load_config() -> UserConfig:
         if palette
         else None,
         ai_trailers=values.get("ai_trailers"),
+        telemetry=values.get("telemetry") if values.get("telemetry") in TELEMETRY_CHOICES else None,
         frozen_repos=tuple(str(repo) for repo in frozen) if isinstance(frozen, list) else (),
     )
 
@@ -182,6 +186,8 @@ def save_config(config: UserConfig) -> None:
         lines.append(f'statusline_palette = "{config.statusline_palette}"')
     if config.ai_trailers:
         lines.append(f'ai_trailers = "{config.ai_trailers}"')
+    if config.telemetry in TELEMETRY_CHOICES:
+        lines.append(f'telemetry = "{config.telemetry}"')
     if config.frozen_repos:
         lines.append("frozen_repos = [" + ", ".join(f'"{r}"' for r in config.frozen_repos) + "]")
     path = config_path()

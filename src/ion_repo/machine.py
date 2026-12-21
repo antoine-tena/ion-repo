@@ -22,6 +22,8 @@ from ion_repo.config import (
     STATUSLINE_CHOICES,
     STATUSLINE_PALETTES,
     SYSTEMS,
+    TELEMETRY_CHOICES,
+    TELEMETRY_OFF,
     TRAILER_CHOICES,
     UserConfig,
     config_path,
@@ -42,6 +44,7 @@ MACHINE_KEYS = (
     "statusline",
     "statusline_palette",
     "ai_trailers",
+    "telemetry",
     "frozen_repos",
 )
 
@@ -64,6 +67,10 @@ def show_machine(config: UserConfig) -> None:
         "ai_trailers": (
             f"{config.ai_trailers or DISCLOSE_TRAILERS} (disclose: Claude's commits and pull "
             "requests say Claude helped; never: they don't)"
+        ),
+        "telemetry": (
+            f"{config.telemetry or TELEMETRY_OFF} (on / off; anonymous command counts, "
+            "ION_REPO_NO_TELEMETRY=1 and CI=true never send)"
         ),
         "frozen_repos": (
             f"{', '.join(config.frozen_repos) or '(none)'} (left alone by ion repo update --all)"
@@ -124,6 +131,10 @@ def apply_machine(config: UserConfig, assignments: list[str]) -> UserConfig:
             if value not in TRAILER_CHOICES:
                 raise KilnError(f"ai_trailers: {', '.join(TRAILER_CHOICES)}")
             updated = replace(updated, ai_trailers=value)
+        elif key == "telemetry":
+            if value not in TELEMETRY_CHOICES:
+                raise KilnError(f"telemetry: {', '.join(TELEMETRY_CHOICES)}")
+            updated = replace(updated, telemetry=value)
         else:
             updated = replace(updated, code_dir=Path(value).expanduser())
     return updated

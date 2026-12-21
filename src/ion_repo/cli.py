@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, NoReturn
 
 from ion_score import ui
 
-from ion_repo import banner, renames, tool_update
+from ion_repo import banner, renames, telemetry, tool_update
 from ion_repo.config import load_config
 from ion_repo.shell import KilnError, repo_root
 from ion_repo.versions import installed_version
@@ -1128,12 +1128,32 @@ def main() -> None:
             show_home(parser)
             return
         arguments = parser.parse_args(modernize(sys.argv[1:]))
+        config = load_config()
+        if not _is_report(arguments):
+            config = telemetry.ensure_telemetry(config)
         started = time.monotonic()
+        outcome = "ok"
         try:
             steps = dispatch(arguments)
         except KilnError:
+            outcome = "error"
             _recap(arguments, started, succeeded=False)
             raise
+        except KeyboardInterrupt:
+            outcome = "interrupted"
+            raise
+        except SystemExit as exc:
+            if exc.code not in (None, 0):
+                outcome = "error"
+            raise
+        finally:
+            latest = load_config() if arguments.command in ("set", "install") else config
+            telemetry.record_command(
+                arguments.command,
+                started=started,
+                outcome=outcome,
+                config=latest,
+            )
         _recap(arguments, started, succeeded=True)
         if steps:
             ui.panel("Next steps", steps)
