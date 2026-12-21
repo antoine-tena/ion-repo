@@ -144,7 +144,8 @@ CARGO_CHECKS: tuple[tuple[str, tuple[str, ...]], ...] = (
 )
 CARGO_TESTS = ("cargo test", ("cargo", "test", "--workspace"))
 # The fronts whose `test` script is a one-shot run (Vitest), as their CI calls it.
-PNPM_TESTED_FRONTENDS = ("astro", VITE_REACT, TAURI)
+PNPM_TESTED_FRONTENDS = ("nuxt", "astro", VITE_REACT, TAURI)
+PNPM_E2E_FRONTENDS = ("nuxt",)
 MAVEN_SKIP_TESTS = "-DskipTests"
 
 
@@ -225,6 +226,8 @@ class Stack:
             scripts = FLEET_CHECK_SCRIPTS if self.is_fleet else PNPM_CHECK_SCRIPTS[self.frontend]
             if with_tests and self.frontend in PNPM_TESTED_FRONTENDS:
                 scripts = (*scripts, "test")
+            if with_tests and self.frontend in PNPM_E2E_FRONTENDS:
+                scripts = (*scripts, "test:e2e")
             commands += [
                 Command(f"{named(self.pnpm_dir)} {script}", self.pnpm_dir, ("pnpm", script))
                 for script in scripts

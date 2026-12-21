@@ -232,8 +232,8 @@ app per business domain. Run: `ion repo dev`; check: `ion repo check`.
   database role (never a superuser).
 - **[ENCRYPTION]** Very sensitive data (bank details, third-party access tokens, ID documents) is
   encrypted in the Python layer, with a key managed by a KMS, before it reaches the ORM.
-- **[API-FUZZING]** The API is fuzzed from its OpenAPI contract (`schemathesis`): no input that
-  matches the schema causes a 500.
+- **[API-FUZZING]** The API is fuzzed from its OpenAPI contract (`schemathesis`,
+  `tests/test_api_fuzzing.py`): no input that matches the schema causes a 500.
 {%- endif %}
 
 ## Personal data
@@ -269,7 +269,11 @@ app per business domain. Run: `ion repo dev`; check: `ion repo check`.
   anonymous, `403` role too low).
 {%- if level >= 1 %}
 - **[PROPERTY-TESTS]** Computations with invariants (aggregations, period bounds, totals,
-  percentages) also have property-based tests (`hypothesis`).
+  percentages, dates, prices) also have property-based tests (`hypothesis` with
+  `hypothesis-crosshair`, `@settings(backend="crosshair")`).
+- **[SNAPSHOTS-IN-CHECK]** Snapshot tests (`syrupy`) freeze a module's output before
+  modernizing it; `pytest` runs without `--snapshot-update` so obsolete or drifted snapshots
+  fail the check.
 {%- endif %}
 {%- if level >= 3 %}
 - **[MUTATION-TESTS]** Critical computation modules regularly go through mutation testing
