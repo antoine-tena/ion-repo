@@ -91,6 +91,8 @@ LEGACY_PATHS = (
     "plugins/base/hooks/relances.py",
     "plugins/base/scripts/statusline.py",
     "plugins/base/scripts/preparer-worktree.sh",
+    "plugins/repo/hooks/branch_guard.py",
+    "plugins/repo/hooks/rtk.py",
 )
 
 
