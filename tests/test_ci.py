@@ -302,6 +302,20 @@ def test_a_failed_job_makes_the_verdict_fail() -> None:
     assert "b FAILED (pytest)" in verdict.render()
 
 
+def test_verdict_renders_each_job_duration_when_measured(tmp_path: Path) -> None:
+    outcomes = (
+        JobOutcome("backend", is_success=True, duration_seconds=75),
+        JobOutcome("frontend", is_success=False, failed_step="lint", duration_seconds=12),
+    )
+    rendered = Verdict("0" * 40, outcomes, (), datetime.now().astimezone(), 87).render()
+    assert "jobs replayed: backend ok (1 min 15 s), frontend FAILED (lint) (12 s)" in rendered
+
+    workspace = Workspace(tmp_path, tmp_path, "ion-repo-ci-duration")
+    outcome = run_job(plan_job(Job("demo", INLINE_KIND, commands=("true",))), workspace)
+    assert outcome.duration_seconds is not None
+    assert outcome.duration_seconds >= 0
+
+
 def _ci_green(repo: Path, fake_bin: Path, sha: str) -> subprocess.CompletedProcess[str]:
     script = next(Path(__file__).parent.parent.glob("template/*/ops/lib/green-ci.sh"))
     return subprocess.run(

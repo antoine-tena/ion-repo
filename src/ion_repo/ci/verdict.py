@@ -9,7 +9,7 @@ jobs of `ci.yml` were not replayed.
 
 import socket
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
@@ -29,6 +29,7 @@ class JobOutcome:
     name: str
     is_success: bool
     failed_step: str = ""
+    duration_seconds: float | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
@@ -61,10 +62,21 @@ class Verdict:
         return "\n".join(lines) + "\n"
 
 
+def _format_duration(duration_seconds: float) -> str:
+    minutes, seconds = divmod(round(duration_seconds), SECONDS_PER_MINUTE)
+    if minutes:
+        return f"{minutes} min {seconds:02d} s"
+    return f"{seconds} s"
+
+
 def _outcome_text(outcome: JobOutcome) -> str:
     if outcome.is_success:
-        return f"{outcome.name} ok"
-    return f"{outcome.name} FAILED ({outcome.failed_step})"
+        base = f"{outcome.name} ok"
+    else:
+        base = f"{outcome.name} FAILED ({outcome.failed_step})"
+    if outcome.duration_seconds is None:
+        return base
+    return f"{base} ({_format_duration(outcome.duration_seconds)})"
 
 
 def record_verdict(root: Path, verdict: Verdict, should_push: bool) -> None:
