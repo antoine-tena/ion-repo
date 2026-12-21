@@ -88,6 +88,8 @@ class UserConfig:
     # Repos of the code folder `ion repo update --all` leaves as they are (a witness repo kept at an
     # old release on purpose), by their path in it.
     frozen_repos: tuple[str, ...] = ()
+    # Reference repo measured read-only and after `ion repo fix` at `ion repo version cut`.
+    reference_repo: Path | None = None
 
 
 def config_dir() -> Path:
@@ -143,6 +145,7 @@ def load_config() -> UserConfig:
     statusline = values.get("statusline")
     palette = values.get("statusline_palette")
     frozen = values.get("frozen_repos", [])
+    reference = values.get("reference_repo")
     return UserConfig(
         system=values.get("system"),
         owner=values.get("owner"),
@@ -155,6 +158,7 @@ def load_config() -> UserConfig:
         else None,
         ai_trailers=values.get("ai_trailers"),
         frozen_repos=tuple(str(repo) for repo in frozen) if isinstance(frozen, list) else (),
+        reference_repo=Path(reference).expanduser() if reference else None,
     )
 
 
@@ -184,6 +188,8 @@ def save_config(config: UserConfig) -> None:
         lines.append(f'ai_trailers = "{config.ai_trailers}"')
     if config.frozen_repos:
         lines.append("frozen_repos = [" + ", ".join(f'"{r}"' for r in config.frozen_repos) + "]")
+    if config.reference_repo:
+        lines.append(f'reference_repo = "{config.reference_repo}"')
     path = config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines) + "\n")

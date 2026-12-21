@@ -43,6 +43,7 @@ MACHINE_KEYS = (
     "statusline_palette",
     "ai_trailers",
     "frozen_repos",
+    "reference_repo",
 )
 
 
@@ -67,6 +68,11 @@ def show_machine(config: UserConfig) -> None:
         ),
         "frozen_repos": (
             f"{', '.join(config.frozen_repos) or '(none)'} (left alone by ion repo update --all)"
+        ),
+        "reference_repo": (
+            str(config.reference_repo)
+            if config.reference_repo
+            else "(none) (measured at ion repo version cut)"
         ),
     }
     width = max(len(key) for key in MACHINE_KEYS)
@@ -108,6 +114,8 @@ def apply_machine(config: UserConfig, assignments: list[str]) -> UserConfig:
             updated = replace(updated, team=_listed(value))
         elif key == "frozen_repos":
             updated = replace(updated, frozen_repos=_listed(value))
+        elif key == "reference_repo":
+            updated = replace(updated, reference_repo=Path(value).expanduser() if value else None)
         elif key == "channel":
             if value not in CHANNELS:
                 raise KilnError(f"channel: {', '.join(CHANNELS)}")
