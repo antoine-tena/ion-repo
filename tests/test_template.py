@@ -1175,7 +1175,10 @@ def test_a_django_backend_tests_strictly_fast_and_in_random_order(tmp_path: Path
     assert declared == {"quarantine", "money"}
     dev = tomllib.loads((project_dir / "backend/pyproject.toml").read_text())["dependency-groups"]
     names = {re.split(r"[<>=]", requirement)[0] for requirement in dev["dev"]}
-    assert {"pytest-randomly", "pytest-rerunfailures", "pytest-timeout"} <= names
+    assert {"pytest-randomly", "pytest-rerunfailures", "pytest-timeout", "pytest-xdist"} <= names
+    conftest = (project_dir / "backend/conftest.py").read_text()
+    assert "MD5PasswordHasher" in conftest
+    assert "locmem.EmailBackend" in conftest
 
 
 def test_a_fastapi_backend_ships_none_of_the_django_test_setup(tmp_path: Path) -> None:
