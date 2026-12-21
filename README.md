@@ -26,15 +26,15 @@ Make Claude Code build production-grade repos, bring yours up to that grade, and
 
 Claude Code writes code fast. A repo needs more than that to stay healthy: a current stack, rules
 an agent cannot argue its way around, a git workflow that survives a bad afternoon, and someone
-to stop it going stale on day ninety. ion-repo brings all four to a new repo in three questions, and
+to stop it going stale on day ninety. ion-repo brings all four to a new repo in a few questions, and
 to the one you already have, however old and messy: it lays down the rules, lists what falls
 short, and Claude Code works it off. Then it keeps every repo current, release after release.
 ion-repo itself calls no AI and needs no API key.
 
 ## Highlights
 
-- A new repo in three questions (what you build, how big, the team's language): code, tests,
-  linters, CI, pre-commit hooks, containers and the instructions Claude reads first.
+- A new repo in a few questions about your situation (what for, who uses it, what if it breaks),
+  never about tools: code, tests, linters, CI, pre-commit hooks, containers and the instructions Claude reads first.
 - A repo you already have, however old: `ion repo adopt` brings it to the level of `ion repo new` on a
   work branch, laying the CI, hooks, rules and instructions it lacks without overwriting a file.
   The rules are checked after each edit Claude makes, the debt they find is listed for Claude to
@@ -98,7 +98,7 @@ macOS, Linux and Windows through WSL;
 A new repo:
 
 ```console
-$ ion repo new my-app            # three questions, then a private GitHub repo (--no-github: local)
+$ ion repo new my-app            # a few questions, then a private GitHub repo (--no-github: local)
 $ cd my-app && ion repo dev      # dev servers in the background, databases first, logs offered
 $ ion repo check                 # ruff, mypy, ESLint, type checks, then charter (--tests: the suites of what changed)
 $ claude                     # Claude Code, with ion-repo's rules, skills and hooks loaded

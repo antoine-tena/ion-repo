@@ -27,15 +27,15 @@ ion-repo donne à Claude Code de quoi construire des repos de qualité productio
 Claude Code écrit vite. Un repo a besoin de plus pour rester sain : une stack à jour, des règles
 qu'un agent ne peut pas contourner à force d'arguments, une façon de travailler avec git qui
 résiste à un mauvais après-midi, et quelqu'un pour l'empêcher de vieillir au quatre-vingt-dixième
-jour. ion-repo apporte les quatre à un nouveau repo en trois questions, et à celui que vous avez
+jour. ion-repo apporte les quatre à un nouveau repo en quelques questions, et à celui que vous avez
 déjà, si vieux et si sale soit-il : il pose les règles, liste ce qui n'y est pas, et Claude Code
 le résorbe. Puis il tient chaque repo à jour, version après version. ion-repo lui-même n'appelle
 aucune IA et ne demande aucune clé d'API.
 
 ## Points forts
 
-- Un nouveau repo en trois questions (ce que vous construisez, sa taille, la langue de
-  l'équipe) : code, tests, linters, CI, crochets pre-commit, conteneurs et les consignes que
+- Un nouveau repo en quelques questions sur votre situation (pour quoi, qui s'en sert, et si ça
+  casse), jamais sur les outils : code, tests, linters, CI, crochets pre-commit, conteneurs et les consignes que
   Claude lit en premier.
 - Un repo que vous avez déjà, si vieux soit-il : `ion repo adopt` l'amène au niveau de `ion repo new`
   sur une branche de travail, en posant la CI, les crochets, les règles et les consignes qui lui
@@ -106,7 +106,7 @@ conteneurs.
 Un nouveau repo :
 
 ```console
-$ ion repo new mon-app            # trois questions, puis un dépôt GitHub privé (--no-github : local)
+$ ion repo new mon-app            # quelques questions, puis un dépôt GitHub privé (--no-github : local)
 $ cd mon-app && ion repo dev      # serveurs en arrière-plan, bases d'abord, journaux proposés
 $ ion repo check                  # ruff, mypy, ESLint, types, puis charter (--tests : les suites de ce qui a changé)
 $ claude                      # Claude Code, avec les règles, skills et hooks d'ion-repo

@@ -7,6 +7,9 @@ releases a project crosses; `kiln version cut` drafts the entry of the release i
 entries before v0.4.0 quote kiln's former French names.
 
 ## Unreleased
+- **Breaking**: `ion repo new` in a terminal asks about your situation, not about tools: what it is for, who uses it, who works on it, what happens if it breaks (the size follows), private or open source; then a recap where a number changes its line. `--tailored` asks everything and replaces `--all-questions`, still read with a warning. Outside a terminal, with `--defaults`, or with the type, the size and the language given, nothing changes.
+- `ion repo set profile`: say once per machine what you know well, a little, or want to learn; the advised stack fits it, and Claude Code reads it in every session.
+- `ion repo new` in a repo that already holds code offers `ion repo adopt`.
 - CI: the coverage and reports of a project in a nested folder (`app/api`) are uploaded: the reusable `python`, `django`, `maven` and `pnpm` workflows replace the `/` an artifact name may not hold.
 - `ion repo check` without `--tests` now ends on "All checks pass (tests not run: --tests).", not as if the tests had passed.
 - `ion repo check` that writes a missing `backend/.env` without starting its database now says how to start it.
