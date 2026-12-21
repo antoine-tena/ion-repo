@@ -59,8 +59,10 @@ def test_pnpm_workspace_monorepo_runs_each_app_when_root_has_no_dev_script(
 
 def test_conventional_monorepo_subdirs_without_workspace_config(tmp_path: Path) -> None:
     (tmp_path / "api").mkdir()
-    (tmp_path / "api/go.mod").write_text("module example.com/api\n", encoding="utf-8")
-    (tmp_path / "api/main.go").write_text("package main\nfunc main() {}\n", encoding="utf-8")
+    (tmp_path / "api/go.mod").write_text(
+        "module example.com/api\nrequire github.com/go-chi/chi\n", encoding="utf-8"
+    )
+    (tmp_path / "api/main.go").write_text('package main\nimport "net/http"\n', encoding="utf-8")
     (tmp_path / "web").mkdir()
     (tmp_path / "web/package.json").write_text('{"scripts": {"dev": "vite"}}', encoding="utf-8")
 
@@ -192,7 +194,7 @@ def test_compose_only_repo_runs_containers_without_asking(
         ),
         (
             {
-                "Cargo.toml": '[package]\nname = "srv"\n',
+                "Cargo.toml": '[package]\nname = "srv"\n[dependencies]\naxum = "0.8"\n',
                 "src/main.rs": "fn main() {}\n",
             },
             [Command("cargo", ".", ("cargo", "run"))],
@@ -254,6 +256,10 @@ def test_provider_corpus_detects_server_without_asking(
     [
         {"pyproject.toml": '[project]\nname = "my-cli"\n', "src/my_cli/cli.py": ""},
         {"Cargo.toml": '[package]\nname = "my-lib"\n', "src/lib.rs": ""},
+        {"Cargo.toml": '[package]\nname = "my-cli"\n', "src/main.rs": "fn main() {}\n"},
+        {"go.mod": "module example.com/cli\n", "main.go": "package main\nfunc main() {}\n"},
+        {".devcontainer.json": '{"postStartCommand": "git config --global init.x serve"}'},
+        {".devcontainer.json": '{"postStartCommand": "sudo service postgresql start"}'},
         {"package.json": '{"name": "my-lib", "main": "dist/index.js"}'},
     ],
 )
@@ -266,3 +272,39 @@ def test_libraries_and_clis_without_server_are_not_started(
         path.write_text(content, encoding="utf-8")
 
     assert dev_processes(tmp_path) == []
+
+
+def test_root_script_is_trusted_to_run_the_folders_beside_it(tmp_path: Path) -> None:
+    (tmp_path / "package.json").write_text(
+        '{"scripts": {"dev": "concurrently \\"npm:dev --prefix client\\""}}', encoding="utf-8"
+    )
+    (tmp_path / "client").mkdir()
+    (tmp_path / "client/package.json").write_text('{"scripts": {"dev": "vite"}}', encoding="utf-8")
+
+    assert dev_processes(tmp_path) == [Command("dev", ".", ("npm", "run", "dev"))]
+
+
+def test_production_procfile_never_joins_a_dev_server(tmp_path: Path) -> None:
+    (tmp_path / "Procfile").write_text("web: node dist/server.js\n", encoding="utf-8")
+    (tmp_path / "package.json").write_text('{"scripts": {"dev": "vite"}}', encoding="utf-8")
+
+    assert dev_processes(tmp_path) == [Command("dev", ".", ("npm", "run", "dev"))]
+
+
+@pytest.mark.parametrize(
+    ("marker", "python"),
+    [("uv.lock", ("uv", "run", "python")), (".venv/bin/python", None), ("", ("python3",))],
+)
+def test_django_runs_with_the_python_of_its_environment(
+    tmp_path: Path, marker: str, python: tuple[str, ...] | None
+) -> None:
+    (tmp_path / "api").mkdir()
+    (tmp_path / "api/manage.py").touch()
+    if marker:
+        (tmp_path / "api" / marker).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / "api" / marker).touch()
+    expected = python or (str(tmp_path / "api/.venv/bin/python"),)
+
+    assert dev_processes(tmp_path) == [
+        Command("api-django", "api", (*expected, "manage.py", "runserver"))
+    ]

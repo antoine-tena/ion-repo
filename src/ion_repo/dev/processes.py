@@ -92,15 +92,17 @@ def dev_processes(root: Path) -> list[Command]:
     }
     served = {command.directory for command in by_label.values()}
     workspaces = root_workspaces(root)
-    # The root package runs its workspaces itself (`npm run dev` at the root): never twice.
+    monorepo = monorepo_subdirs(root) - excluded_workspaces(root)
+    # The root runs its workspaces itself (`npm run dev` at the root), and as often the folders it
+    # does not name (`concurrently` over `client/` and `server/`): never twice.
     if (
         ROOT_DIR in served
         or package_script_commands(root, ROOT_DIR)
         or procfile_commands(root, ROOT_DIR)
         or (not by_label and task_runner_commands(root, ROOT_DIR))
     ):
-        served |= workspaces
-    extra_dirs = sorted(workspaces | (monorepo_subdirs(root) - excluded_workspaces(root)))
+        served |= workspaces | (monorepo - {stack.backend_dir, stack.frontend_dir})
+    extra_dirs = sorted(workspaces | monorepo)
     directories = list(
         dict.fromkeys((stack.backend_dir, stack.frontend_dir, *PROCFILE_DIRS, *extra_dirs))
     )
@@ -108,14 +110,21 @@ def dev_processes(root: Path) -> list[Command]:
         if directory in served:
             continue
         found = package_script_commands(root, directory)
-        if not found and not (directory == ROOT_DIR and by_label):
-            found = task_runner_commands(root, directory) or devcontainer_commands(root, directory)
-        if not found:
-            found = provider_commands(root, directory, allow_static=(not by_label))
+        # The root of a repo whose servers are already known holds tools (`make run`, a `ruff`
+        # project), and a Procfile says how its folder runs: no guess in either.
+        is_known = (directory == ROOT_DIR and by_label) or procfile_commands(root, directory)
+        if not found and not is_known:
+            found = (
+                task_runner_commands(root, directory)
+                or devcontainer_commands(root, directory)
+                or provider_commands(root, directory, allow_static=not by_label)
+            )
         for command in found:
             by_label.setdefault(command.label, command)
     for directory in directories:
-        for command in procfile_commands(root, directory):
+        # A `Procfile` is production's (`gunicorn`): only where nothing else runs the folder.
+        runs = any(command.directory == directory for command in by_label.values())
+        for command in procfile_commands(root, directory, with_production=not runs):
             by_label[command.label] = command
     return list(by_label.values())
 
@@ -138,10 +147,12 @@ def runs_beyond_front(commands: list[Command], front_dir: str = FRONTEND_DIR) ->
     return any(command.directory != front_dir for command in commands)
 
 
-def procfile_commands(root: Path, directory: str) -> list[Command]:
-    """Processes from `Procfile` (excluding `release:`) and `Procfile.dev` (`Procfile.dev` wins)."""
+def procfile_commands(root: Path, directory: str, *, with_production: bool = True) -> list[Command]:
+    """The processes of a folder's `Procfile` (Heroku's, `release:` aside), then of its
+    `Procfile.dev`, which replaces a same name."""
     by_label: dict[str, Command] = {}
-    for filename, skip_release in ((HEROKU_PROCFILE, True), (PROCFILE, False)):
+    files = ((HEROKU_PROCFILE, True), (PROCFILE, False))
+    for filename, skip_release in files if with_production else files[1:]:
         path = root / directory / filename
         if not path.is_file():
             continue

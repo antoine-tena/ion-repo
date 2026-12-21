@@ -3,9 +3,12 @@
 When a folder is not served by `ion-repo`'s own stack or a `package.json` dev script, `ion repo
 dev` falls back to:
 1. `Justfile` / `Makefile` dev-server targets (`dev`, `run`, `serve`, `start`, `watch`),
-2. `.devcontainer/devcontainer.json` (`postStartCommand`, `postAttachCommand`),
+2. `.devcontainer/devcontainer.json` (`postStartCommand`, `postAttachCommand`), when the command
+   starts a server: most of them prepare the container (`sudo`, `git config --global`), which must
+   never run on the machine itself,
 3. Language/framework providers (Python, Deno, Node/Bun, Go, Rust, Ruby, PHP, Java, Elixir,
-   static HTML).
+   static HTML). A Go or Rust program counts only with a web library: a command-line tool is not
+   run for being runnable.
 """
 
 import contextlib
@@ -30,6 +33,19 @@ _PYTHON_FLASK_FILES = ("app.py", "wsgi.py", "main.py", "src/app.py")
 _PYTHON_WEB_LIBS = ("aiohttp", "tornado", "sanic", "bottle", "starlette", "litestar", "falcon")
 _NODE_WEB_LIBS = ("express", "fastify", "koa", "hono", "elysia", "restify", "polka", "@hapi/hapi")
 _NODE_ENTRIES = ("server.ts", "server.js", "app.ts", "app.js", "index.ts", "index.js")
+_GO_WEB_LIBS = (
+    "net/http",
+    "gin-gonic/gin",
+    "labstack/echo",
+    "gofiber/fiber",
+    "go-chi/chi",
+    "gorilla/mux",
+)
+_RUST_WEB_LIBS = ("axum", "actix-web", "rocket", "warp", "poem", "salvo", "tide", "hyper", "leptos")
+_STARTS_SERVER = re.compile(
+    r"\b(dev|serve|server|start|watch|runserver|uvicorn|gunicorn|flask|http\.server)\b"
+)
+_PREPARES_CONTAINER = re.compile(r"\bsudo\b|\bapt(-get)?\b|\bgit config\b|--global\b|/workspaces?/")
 _GO_CMD_PRIORITY = ("server", "api", "web", "app")
 
 
@@ -75,10 +91,18 @@ def devcontainer_commands(root: Path, directory: str) -> list[Command]:
             continue
         for key in ("postStartCommand", "postAttachCommand"):
             value = data.get(key)
-            commands = _parse_devcontainer_command(value, directory)
+            commands = [
+                command
+                for command in _parse_devcontainer_command(value, directory)
+                if _starts_server(" ".join(command.argv))
+            ]
             if commands:
                 return commands
     return []
+
+
+def _starts_server(line: str) -> bool:
+    return bool(_STARTS_SERVER.search(line)) and not _PREPARES_CONTAINER.search(line)
 
 
 def _parse_devcontainer_command(value: object, directory: str) -> list[Command]:
@@ -125,11 +149,9 @@ def _detect_python(folder: Path, directory: str, prefix: str) -> list[Command]:
     deps_text = _python_deps_text(folder)
     if deps_text is None and not (folder / "manage.py").is_file():
         return []
-    runner, module_prefix = _python_runner(folder)
+    python, module_prefix = _python_runner(folder)
     if (folder / "manage.py").is_file():
-        return [
-            Command(f"{prefix}django", directory, (*runner, "python", "manage.py", "runserver"))
-        ]
+        return [Command(f"{prefix}django", directory, (*python, "manage.py", "runserver"))]
     deps = (deps_text or "").lower()
     if "fastapi" in deps or "uvicorn" in deps:
         for rel in _PYTHON_ASGI_FILES:
@@ -156,7 +178,7 @@ def _detect_python(folder: Path, directory: str, prefix: str) -> list[Command]:
     if any(lib in deps for lib in _PYTHON_WEB_LIBS):
         for rel in ("app.py", "main.py", "server.py"):
             if (folder / rel).is_file():
-                return [Command(f"{prefix}python", directory, (*runner, "python", rel))]
+                return [Command(f"{prefix}python", directory, (*python, rel))]
     return []
 
 
@@ -171,18 +193,19 @@ def _python_deps_text(folder: Path) -> str | None:
 
 
 def _python_runner(folder: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """Return `(script_runner, module_runner)` for the folder's Python environment."""
+    """The start of a script's command (`uv run python`) and of a module's (`uv run`), in the
+    folder's Python environment."""
     if (folder / "uv.lock").is_file() or _has_text(folder / "pyproject.toml", "[tool.uv]"):
-        return ("uv", "run"), ("uv", "run")
+        return ("uv", "run", "python"), ("uv", "run")
     if (folder / "poetry.lock").is_file():
-        return ("poetry", "run"), ("poetry", "run")
+        return ("poetry", "run", "python"), ("poetry", "run")
     if (folder / "Pipfile.lock").is_file():
-        return ("pipenv", "run"), ("pipenv", "run")
+        return ("pipenv", "run", "python"), ("pipenv", "run")
     venv_python = folder / ".venv" / "bin" / "python"
     if venv_python.is_file():
         py = str(venv_python)
         return (py,), (py, "-m")
-    return (), ("python3", "-m")
+    return ("python3",), ("python3", "-m")
 
 
 def _detect_deno(folder: Path, directory: str, prefix: str) -> list[Command]:
@@ -234,6 +257,8 @@ def _detect_go(folder: Path, directory: str, prefix: str) -> list[Command]:
     if not (folder / "go.mod").is_file():
         return []
     if (folder / "main.go").is_file():
+        if not _go_serves(folder, folder / "main.go"):
+            return []
         return [Command(f"{prefix}go", directory, ("go", "run", "."))]
     cmd_dir = folder / "cmd"
     if not cmd_dir.is_dir():
@@ -242,12 +267,20 @@ def _detect_go(folder: Path, directory: str, prefix: str) -> list[Command]:
     if not mains:
         return []
     chosen = next((name for name in _GO_CMD_PRIORITY if name in mains), mains[0])
+    if chosen not in _GO_CMD_PRIORITY and not _go_serves(folder, cmd_dir / chosen / "main.go"):
+        return []
     return [Command(f"{prefix}go", directory, ("go", "run", f"./cmd/{chosen}"))]
+
+
+def _go_serves(folder: Path, main: Path) -> bool:
+    return any(_has_text(folder / "go.mod", lib) or _has_text(main, lib) for lib in _GO_WEB_LIBS)
 
 
 def _detect_rust(folder: Path, directory: str, prefix: str) -> list[Command]:
     cargo = folder / "Cargo.toml"
     if not cargo.is_file() or (folder / "src-tauri" / "tauri.conf.json").is_file():
+        return []
+    if not any(_has_text(cargo, lib) for lib in _RUST_WEB_LIBS):
         return []
     if not (folder / "src" / "main.rs").is_file() and not _has_text(cargo, "[[bin]]"):
         return []
