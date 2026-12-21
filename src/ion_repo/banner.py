@@ -13,6 +13,7 @@ from pathlib import Path
 
 from ion_score import ui
 
+from ion_repo import palette
 from ion_repo.shell import KilnError
 from ion_repo.stack import NO_FRAMEWORK, answers_if_any, load_stack
 from ion_repo.versions import installed_version
@@ -56,8 +57,6 @@ def _rgb(channels: bytes) -> RGB:
 
 
 LOGO = tuple(_pixels(row) for row in LOGO_PIXELS)
-# The text beside it: the cyan of the head.
-ACCENT = ui.Color("121;223;255", "117")
 # Steps of the 256-colour cube, for the terminals without 24-bit colour.
 CUBE_STEPS = (0, 95, 135, 175, 215, 255)
 UPPER_HALF, LOWER_HALF, FULL_BLOCK = "▀", "▄", "█"
@@ -82,7 +81,7 @@ def show_banner(action: str, root: Path | None = None) -> None:
     text_lines = [
         "",
         f"{ui.paint('ion-repo', bold=True)} {ui.paint(kiln_version, ui.STONE)}",
-        ui.paint(" · ".join(details), ACCENT),
+        ui.paint(" · ".join(details), palette.ACCENT),
         ui.paint(location, ui.STONE),
         "",
     ]
@@ -99,10 +98,10 @@ def show_home(groups: Sequence[CommandGroup], examples: Sequence[str]) -> None:
     usage = ui.paint("<command> [options]", ui.STONE)
     print(f"{INDENT}{ui.paint('Usage', bold=True)}  ion-repo {usage}")
     for title, commands in groups:
-        print(f"\n{INDENT}{ui.paint(title.upper(), ACCENT, bold=True)}")
+        print(f"\n{INDENT}{ui.paint(title.upper(), palette.TITLE, bold=True)}")
         for name, role in commands:
             print(f"{INDENT}  {ui.paint(f'{name:<{width}}', ui.STONE_LIGHT, bold=True)}{role}")
-    print(f"\n{INDENT}{ui.paint('EXAMPLES', ACCENT, bold=True)}")
+    print(f"\n{INDENT}{ui.paint('EXAMPLES', palette.TITLE, bold=True)}")
     for example in examples:
         print(f"{INDENT}  {ui.paint('$', ui.STONE_DARK)} {example}")
     print(
@@ -123,7 +122,7 @@ def show_command_help(role: str, usage: str, groups: Sequence[OptionGroup]) -> N
         print(f"{margin}{line}")
     width = max((len(flags) for _, options in groups for flags, _ in options), default=0) + 3
     for title, options in groups:
-        print(f"\n{INDENT}{ui.paint(title.upper(), ACCENT, bold=True)}")
+        print(f"\n{INDENT}{ui.paint(title.upper(), palette.TITLE, bold=True)}")
         for flags, text in options:
             lines = textwrap.wrap(text, max(columns - len(INDENT) - 2 - width, 30)) or [""]
             print(f"{INDENT}  {ui.paint(f'{flags:<{width}}', ui.STONE_LIGHT, bold=True)}{lines[0]}")

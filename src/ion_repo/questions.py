@@ -12,6 +12,8 @@ from dataclasses import dataclass
 
 from ion_score import ui
 
+from ion_repo import palette
+
 
 @dataclass(frozen=True)
 class Question:
@@ -82,7 +84,7 @@ def choose(question: Question, default: str, ask: Callable[[str], str] = input) 
     print(f"\n{ui.paint(question.prompt, bold=True)}")
     for number, (label, value) in enumerate(question.choices, start=1):
         mark = ui.paint("  (default)", ui.STONE) if value == default else ""
-        print(f"  {ui.paint(str(number), ui.FIRE)}  {label}{mark}")
+        print(f"  {ui.paint(str(number), palette.CHOICE)}  {label}{mark}")
     while True:
         reply = ask(f"Choice [{values.index(default) + 1}]: ").strip().lower()
         if not reply:
