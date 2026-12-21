@@ -20,7 +20,7 @@ option, setting, plugin, skill, hook or workflow is missing here.
 ## Commands
 
 <p align="center">
-  <img src="assets/kiln-home.svg" alt="kiln's welcome screen: a pixel-art ion-repo above its commands, grouped by project, day to day, the grid and all repos" width="620">
+  <img src="assets/ion-repo-home.svg" alt="ion-repo's welcome screen: a pixel-art ion-repo above its commands, grouped by project, day to day, the grid and all repos" width="620">
 </p>
 <p align="center"><i><code>ion-repo</code> on its own: every command, grouped by what you are doing.</i></p>
 
@@ -45,7 +45,7 @@ option, setting, plugin, skill, hook or workflow is missing here.
 | `ion repo version` | In ion-repo's own repo: latest public release, candidates (age, adopting repos, ready to promote), the number the next release should take and the planned tickets still open. `--minor` when the next one is a milestone. `ion repo version cut` cuts the release branch with a drafted changelog entry, then (once the entry is rewritten) checks that `antoine-tena/ion-repo-rehearsal` can be cloned anonymously, runs the checks, waits for GitHub's CI and tags `-rc.N` only on green; `ion repo version promote` tags the ready candidate (green CI; `--urgent` skips the soak and the adopting repo), merges it into `main` and `develop`, and PyPI and the GitHub Release follow. |
 | `ion repo grid [RULE-ID]` | The grid, held by ion-score, the Ion family's rules engine, which ion-repo depends on (the same commands as `ion score grid`, `ion score grade` and `ion score fix`): the practices ion-repo holds as the best today, one small TOML file per rule, each with its why, its sources (checked and dated), its level (adopt, trial, assess, hold) and how it is detected and fixed. `--theme`, `--scope`, `--level` filter; a rule ID shows it in full, with how to waive it. |
 | `ion repo score [PATH]` | Any repo, made by ion-repo or not, measured against the grid's scored rules in about a second, without a token: a score out of 100 and one per pillar (every rule that applies weighs the same; rules outside the repo's stacks, or with nothing to look at, are left out), the three gaps to close first, then each gap with its reason, where it is, its source and what closes it, and the score again at the end so that a long list does not scroll it out of sight. Waived rules (`waivers.toml`) are shown apart. What the files cannot say, the GitHub settings (the default branch neither force-pushed nor deleted, plus a linear history when the repo does not merge with merge commits; secret scanning and push protection; Dependabot alerts and security updates; private vulnerability reporting on a public repo), is read through `gh` when it is logged in with admin rights on the repo, each gap with the direct link to its settings page; ion-repo never reads, stores nor prints the token. Without that access these rules are left out and the score says the settings are unknown, never a failure. A read is kept a day (`~/.cache/ion-score/forge/`) and skipped in CI, so a setting's detail stays on the owner's machine: the badge, a report to ion-repo and a CI log carry the score and the rule IDs alone. Files are read as they are: a source that is not UTF-8 is decoded (its byte order mark, then cp1252 or latin-1) and listed rather than read as empty, a binary file (a NUL byte in its first 8 KB) and a minified source (a line over 1,000 characters) are left out of the code rules. Coding without an agent is no fault: a rule about agent files (`AI-CONTEXT`) is out of the score, shown as advice only to a repo worked with one (a `.claude/`, `.cursor/`, `.codex/` or `.gemini/` folder), and a map of the repo counts wherever it is written (`README.md`, `CONTRIBUTING.md`, `ARCHITECTURE.md` as well as `CLAUDE.md` or `AGENTS.md`). Stacks the grid does not cover yet (Java, .NET, PHP, Go…), known by a manifest or by their sources alone, are named; when none it covers is found, the score says it rests on the universal rules only. So are known packages no rule covers yet (Celery, SQLAlchemy, React…) and the rules waived again and again. In a terminal, ion-repo then offers to tell ion-repo, showing the exact lines that would leave and nothing else (never code, a path or a private package name): one issue per gap on GitHub, a 👍 when it is already open, a prefilled link without `gh`; "never" holds for the repo, and a line told once is not offered again. `--all` lists every rule and location, `--json` the report (schema 1), `--badge` a README badge, `--online` refreshes end-of-life dates from endoflife.date and reads the GitHub settings again. Nothing is written in the repo. `--roadmap`: what no converter closes, for Claude Code, sure gaps first then the smallest, each with its why, its places (file and line) and its proof; an approximate detector's places are marked "to confirm", and a false positive is dismissed for good by a waiver on its path (`ion repo waive ID --paths FILE --permanent`). `--roadmap --write` turns the items into tickets of `docs/backlog/backlog.md`, once each. `--rule ID`: that rule only, failing while its gap is open (the proof `/repo:modernize` waits for). `--against REF`: what changed since a commit, the score and the rules closed and opened, in Markdown (what `score.yml` comments on a pull request). |
-| `ion repo bot [PATH]` | kiln-bot's run, what the reusable workflow `bot.yml` calls: on the branch `kiln/bot`, started again from the last commit (refused when a person committed on it), `ion repo update` in an ion-repo repo (`--no-update` to skip it) then `ion repo fix` (`--no-workflows` leaves out the commits that write `.github/workflows/`, which `GITHUB_TOKEN` may not push); `--body FILE` writes the pull request's description (the score before and after, the why and points of each commit); nothing when nothing changed. Your tree is never touched. |
+| `ion repo bot [PATH]` | ion-repo-bot's run, what the reusable workflow `bot.yml` calls: on the branch `ion-repo/bot`, started again from the last commit (refused when a person committed on it), `ion repo update` in an ion-repo repo (`--no-update` to skip it) then `ion repo fix` (`--no-workflows` leaves out the commits that write `.github/workflows/`, which `GITHUB_TOKEN` may not push); `--body FILE` writes the pull request's description (the score before and after, the why and points of each commit); nothing when nothing changed. Your tree is never touched. |
 | `ion repo pause NAME` | Keep the place of the Claude Code session it runs in (`--next` for the next step), in `~/.local/state/ion-repo/sessions/`: the next session start, in any repo, lists it above the first prompt with its age and `claude --resume <id>`; it leaves the list once resumed or its branch deleted. Run by the skill `/repo:pause`. Without `NAME`, proposes names drawn from the work at hand (the branch, the backlog's tickets in progress, the last commit), each with its ready command. |
 | `ion repo token SERVICE [--to COMMAND] [--generate [LENGTH]]` | Ask for a secret hidden at the user's own terminal (refuses when stdin is not a terminal, or when the paste is empty or looks like a shell command; trims surrounding spaces and says so), show a mask and its length once pasted, exclude `.<service>/` in `.git/info/exclude`, and save it to `.<service>/token` (mode `0600`) at the main tree's root. `--to COMMAND` pipes the secret into another tool's stdin (`wrangler secret put NAME`, `gh secret set NAME`) without writing to disk. `--generate [LENGTH]` (default 32 chars) generates a random secret on the machine, saves it in `.<service>/token`, and optionally pushes it with `--to` without showing it. |
 | `ion repo worktree BRANCH` | Create a work branch in a ready-to-use git worktree (`.claude/worktrees/<name>`, `<name>` with `/` replaced by `-`), without switching the main tree's branch: fetches the integration branch, runs `git worktree add --no-track` (or attaches `BRANCH` if it already exists), ensures `.claude/worktrees/` is ignored, runs `prepare-worktree.sh` (ignored `.env*` files and `.vercel/` links copied from the main tree, JS dependencies installed, mypy and ruff caches warmed when lockfile and config match) and any `.claude/worktree-setup.sh`, then prints the worktree path. Run by `/repo:worktree`. |
@@ -69,7 +69,7 @@ Release channel of the machine (`ion repo set channel=…`): `public` (promoted 
 
 
 <p align="center">
-  <img src="assets/kiln-grid.svg" alt="ion repo grid: the rules ion-repo stands behind, by theme, each with its level" width="680">
+  <img src="assets/ion-repo-grid.svg" alt="ion repo grid: the rules ion-repo stands behind, by theme, each with its level" width="680">
 </p>
 <p align="center"><i><code>ion repo grid</code>: the rules ion-repo stands behind today; <code>ion repo grid &lt;ID&gt;</code> shows one in full, as in the README.</i></p>
 
@@ -101,7 +101,7 @@ is re-rendered, on a work branch: `chore/ion-repo-set`, opened by ion-repo on `m
 | `ci_runner` | Where the CI of a release branch runs: `local` (`ion repo ci`, no GitHub minutes, a private repo's default) or `github` (free for a public repo). |
 | `desktop_macos` | A Tauri app only: `false` builds and tests on Windows alone, `tauri.yml` getting `runners: '["windows-latest"]'` (`true` by default: Windows and macOS). |
 | `linux_sidecar_bin` | A Tauri app only: name of a binary of its Rust core that `tauri.yml` builds for Linux x86_64 (musl) and puts in `src-tauri/resources/` before each installer, for an app copying it into WSL (empty by default: no Linux job). Passed to the workflow as its `linux_sidecar_bin` input. |
-| `update_bot` | kiln-bot: `off` (the default: a private repo pays its GitHub minutes), `weekly` or `monthly`; see [kiln-bot](#kiln-bot). |
+| `update_bot` | ion-repo-bot: `off` (the default: a private repo pays its GitHub minutes), `weekly` or `monthly`; see [ion-repo-bot](#ion-repo-bot). |
 | `statusline_ci`, `prod_health_url` | Claude Code's status line: CI state, and production's health probe. |
 | `large_files` | Heavy files the repo keeps on purpose (a site's film), by their exact path from the root, as a list or `a,b`: pre-commit's 1 MB ceiling (`check-added-large-files`) lets them through, and only them. |
 | `protected_branches` | Integration branches guarded beside `main` (always guarded), `develop` by default; a team that integrates elsewhere names its own (`dev,prerelease`), as a list or `a,b`: pre-commit's `no-commit-to-branch` and Claude's branch guard refuse a commit on them. |
@@ -214,18 +214,18 @@ jobs:
 
 `django.yml`, `python.yml`, `maven.yml`, `pnpm.yml` (with `fetch_tags`, the git tags are fetched too: a fleet builds a site pinned to an older core from its tag), `tauri.yml` (a Tauri app on Windows and macOS runners: rustfmt, Clippy, `cargo test` over the whole workspace, the same tests on Linux beside them, then its installers as artifacts; with the `linux_sidecar_bin` input, a Linux job first builds that binary for musl and the installers embed it), `charter.yml`, `security.yml` (`uv audit`,
 `pnpm audit`, OSV-Scanner for Maven and each `Cargo.lock`), `secrets.yml` (gitleaks), `api-contract.yml` (schema and front types in step with the code, no route broken against `main`'s schema by oasdiff: `breaking-base`, empty to skip; `oasdiff-levels.txt` and `oasdiff-ignore.txt` at the root tune its severities and list accepted breaks), `infra.yml` (podman build,
-actionlint, shellcheck), `sbom.yml` (CycloneDX), `mutation.yml` (mutmut), `vercel.yml`, `bot.yml` (kiln-bot) and `score.yml` (the score's change on a pull request). `charte.yml`,
+actionlint, shellcheck), `sbom.yml` (CycloneDX), `mutation.yml` (mutmut), `vercel.yml`, `bot.yml` (ion-repo-bot) and `score.yml` (the score's change on a pull request). `charte.yml`,
 `securite.yml` and `contrat-api.yml` are their former names, kept as relays. Databases for tests run in
 podman. See [`.github/workflows/`](../.github/workflows/).
 
-### kiln-bot
+### ion-repo-bot
 
 The grid's fixes as one pull request, on a schedule ("Dependabot for your methods"). Paste this
 in any repo:
 
 ```yaml
-# .github/workflows/kiln-bot.yml
-name: kiln-bot
+# .github/workflows/ion-repo-bot.yml
+name: ion-repo-bot
 on:
   schedule:
     - cron: "0 6 * * 1"
@@ -239,16 +239,16 @@ jobs:
       pull-requests: write
     uses: antoine-tena/ion-repo/.github/workflows/bot.yml@v0.4.17
     secrets:
-      token: ${{ secrets.KILN_BOT_TOKEN }}  # optional, see below
+      token: ${{ secrets.ION_REPO_BOT_TOKEN || secrets.KILN_BOT_TOKEN }}  # optional, see below
 ```
 
-Every run starts the branch `kiln/bot` again from the default branch: `ion repo update` in an ion-repo
+Every run starts the branch `ion-repo/bot` again from the default branch: `ion repo update` in an ion-repo
 repo, then `ion repo fix`, each commit proven, and one pull request kept up to date with the score
 before and after and the why of each commit; closed when nothing is left to propose. The catch:
 a pull request opened with `GITHUB_TOKEN` does not start the repo's CI. Create a
 [fine-grained token](https://github.com/settings/personal-access-tokens/new) on that repo only,
 with *Contents*, *Pull requests* and *Workflows* set to read and write, and save it as the secret
-`KILN_BOT_TOKEN` (or use a GitHub App's token). Without it, kiln-bot still runs, but
+`ION_REPO_BOT_TOKEN` (or use a GitHub App's token; `KILN_BOT_TOKEN` is still read). Without it, ion-repo-bot still runs, but
 `GITHUB_TOKEN` may never push `.github/workflows/`: the commits that write there are left out and
 named in the pull request, and the repo must allow it in *Settings*, *Actions*, *General*: "Allow
 GitHub Actions to create and approve pull requests". `score.yml`, called `on: pull_request`, comments
@@ -366,6 +366,6 @@ that exact tag, and `ion repo update` shows what changed in each release it appl
 Linux, WSL and macOS are supported.
 
 <p align="center">
-  <img src="assets/kiln-update.svg" alt="ion repo update: a framed list of what is new in each release crossed, read from ion-repo's changelog" width="680">
+  <img src="assets/ion-repo-update.svg" alt="ion repo update: a framed list of what is new in each release crossed, read from ion-repo's changelog" width="680">
 </p>
 <p align="center"><i>What <code>ion repo update</code> shows as it crosses a release, read from ion-repo's changelog.</i></p>
