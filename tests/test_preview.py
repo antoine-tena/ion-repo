@@ -58,12 +58,14 @@ const chromium = {
     let currentWidth = 1920;
     const listeners = { console: [], pageerror: [] };
     const seenSizes = [];
+    const seenUrls = [];
 
     const page = {
       on(event, cb) {
         if (listeners[event]) listeners[event].push(cb);
       },
       async goto(url) {
+        seenUrls.push(url);
         currentRoute = new URL(url).pathname;
       },
       async waitForTimeout() {},
@@ -121,6 +123,7 @@ const chromium = {
       },
       async close() {
         fs.writeFileSync(path.join(process.cwd(), 'seen-sizes.json'), JSON.stringify(seenSizes));
+        fs.writeFileSync(path.join(process.cwd(), 'seen-urls.json'), JSON.stringify(seenUrls));
       },
     };
   },
@@ -232,3 +235,41 @@ def test_falls_back_to_cache_when_project_lacks_playwright(tmp_path: Path) -> No
 
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip().startswith("OK: 0 faults")
+
+
+def test_preview_uses_worktree_dev_server_port_over_playwright_config(tmp_path: Path) -> None:
+    if shutil.which("node") is None:
+        pytest.skip("node not installed")
+    wt = tmp_path / "wt"
+    wt.mkdir()
+    _setup_fake_frontend(wt)
+    (wt / ".playwright").mkdir()
+    (wt / ".playwright" / "config").write_text("url=http://localhost:3000\n", encoding="utf-8")
+
+    git_dir = tmp_path / "main-git" / "worktrees" / "wt"
+    (git_dir / "ion-repo-dev").mkdir(parents=True)
+    (wt / ".git").write_text(f"gitdir: {git_dir}\n", encoding="utf-8")
+    (git_dir / "ion-repo-dev" / "nuxt.json").write_text(
+        json.dumps({"pid": os.getpid(), "port": 3007}), encoding="utf-8"
+    )
+
+    result = _run_preview(wt, "/clean", "--output", str(tmp_path / "out"))
+
+    assert result.returncode == 0, result.stderr
+    seen_urls = json.loads((wt / "seen-urls.json").read_text(encoding="utf-8"))
+    assert seen_urls == ["http://localhost:3007/clean"]
+
+
+def test_preview_reports_stopped_dev_server_instead_of_connection_refused(tmp_path: Path) -> None:
+    if shutil.which("node") is None:
+        pytest.skip("node not installed")
+    _setup_fake_frontend(tmp_path)
+    (tmp_path / ".git" / "ion-repo-dev").mkdir(parents=True)
+    (tmp_path / ".git" / "ion-repo-dev" / "nuxt.json").write_text(
+        json.dumps({"pid": 999999, "port": 3007}), encoding="utf-8"
+    )
+
+    result = _run_preview(tmp_path, "/clean", "--output", str(tmp_path / "out"))
+
+    assert result.returncode != 0
+    assert "dev server (nuxt, pid 999999) stopped" in result.stderr

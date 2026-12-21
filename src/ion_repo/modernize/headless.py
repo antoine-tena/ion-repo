@@ -19,7 +19,7 @@ PATTERN_MARK = "PATTERN:"
 # What the session may do without asking; anything else is refused, nobody being there to say yes.
 ALLOWED_TOOLS = (
     "Read", "Edit", "Write", "Glob", "Grep",
-    "Bash(ion repo grid:*)", "Bash(ion repo score:*)", "Bash(ion repo check:*)",
+    "Bash(ion repo standard:*)", "Bash(ion repo score:*)", "Bash(ion repo check:*)",
     "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)",
     "Bash(git add:*)", "Bash(git commit:*)", "Bash(git mv:*)", "Bash(git rm:*)",
     "Bash(uv run pytest:*)", "Bash(uv run ruff:*)", "Bash(uv run mypy:*)",
@@ -59,10 +59,10 @@ def build_prompt(item: Finding, branch: str, base: str, patterns: tuple[str, ...
     )
     return (
         f"You work unattended on the branch `{branch}` (from `{base}`), in its own worktree.\n"
-        f"Close one gap of ion-repo's grid: `{item.rule}`, {item.title}.\n"
+        f"Close one gap of the Ion standard: `{item.rule}`, {item.title}.\n"
         f"Why: {item.why}{detail}\nPlaces:\n{places}{confirm_note}\n\n"
-        f"1. Read `ion repo grid {item.rule}`, then only these places, what they call or import, "
-        "and their tests.\n"
+        f"1. Read `ion repo standard {item.rule}`, then only these places, what they call or "
+        "import, and their tests.\n"
         "2. Code with no test that runs it: first a test pinning what it does today, committed "
         "alone.\n"
         "3. Make the smallest change that closes the gap, keep to these places and their tests. "

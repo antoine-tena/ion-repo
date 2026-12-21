@@ -33,7 +33,7 @@ from ion_repo.ci.progress import (
 )
 from ion_repo.ci.services import is_alive, remove_orphan_containers
 from ion_repo.ci.verdict import (
-    LEGACY_SUCCESS_LINE,
+    LEGACY_SUCCESS_LINES,
     SUCCESS_LINE,
     JobOutcome,
     Verdict,
@@ -42,7 +42,7 @@ from ion_repo.ci.verdict import (
 )
 from ion_repo.ci.workflow import INFORMATIVE_WORKFLOWS, Job, load_jobs
 from ion_repo.dev.processes import pnpm_install_command
-from ion_repo.shell import KilnError, capture, require_tools
+from ion_repo.shell import KilnError, capture, require_container_engine, require_tools
 
 CACHE_DIR = Path.home() / ".cache" / "ion-repo" / "ci"
 LEGACY_CACHE_DIR = Path.home() / ".cache" / "kiln" / "ci"  # before ion-repo 0.4.15
@@ -58,7 +58,8 @@ def run_local_ci(
     should_keep: bool,
     is_cold: bool = False,
 ) -> Verdict:
-    require_tools("git", "uv", "podman")
+    require_tools("git", "uv")
+    require_container_engine()
     if orphan_count := remove_orphan_containers():
         say(f"{orphan_count} containers of an interrupted ion repo ci removed")
     if orphan_count := _remove_orphan_workspaces(root):
@@ -163,7 +164,7 @@ def show_verdict(root: Path, revision: str) -> bool:
         print(f"{sha[:SHORT_SHA]} was never replayed by ion repo ci (ion repo ci {revision}).")
         return False
     print(note, end="")
-    return note.startswith((SUCCESS_LINE, LEGACY_SUCCESS_LINE))
+    return note.startswith((SUCCESS_LINE, *LEGACY_SUCCESS_LINES))
 
 
 def _interrupted_run(root: Path, sha: str) -> tuple[str, float] | None:

@@ -21,7 +21,7 @@ from ion_score.score import FAILED, WAIVED, Finding, Report
 
 from ion_repo import check, worktree
 from ion_repo.fleet import WORKTREES_DIR, integration_branch
-from ion_repo.modernize import grid, guard, headless, log
+from ion_repo.modernize import guard, headless, log, standard
 from ion_repo.modernize.report import Night, Outcome, format_report, write_report
 from ion_repo.shell import KilnError, repo_root
 
@@ -50,7 +50,7 @@ def is_on_github_settings(item: Finding) -> bool:
 
 def closed(report: Report, rule: str) -> bool:
     """The gap left the score by being met, not by a waiver."""
-    found = grid.finding_of(report, rule)
+    found = standard.finding_of(report, rule)
     return found is None or found.status not in (FAILED, WAIVED)
 
 
@@ -66,14 +66,14 @@ def run(
     clock: Callable[[], float] = time.monotonic,
 ) -> Night:
     _validate_budget(item_minutes, night_minutes, model)
-    root = grid.main_tree(repo_root(cwd))
+    root = standard.main_tree(repo_root(cwd))
     base = integration_branch(root)
-    items = grid.score_at(root, _base_ref(root, base)).roadmap()
+    items = standard.score_at(root, _base_ref(root, base)).roadmap()
     night = Night(root.name, item_minutes, night_minutes)
     night.by_hand = [item.rule for item in items if is_on_github_settings(item)]
     items = [item for item in items if not is_on_github_settings(item)]
     if rule is not None:
-        wanted = grid.known_rule(rule).id
+        wanted = standard.known_rule(rule).id
         items = [item for item in items if item.rule == wanted]
         if not items:
             raise KilnError(f"{wanted}: not an open item of the roadmap on {base}")
@@ -144,7 +144,7 @@ def _require(root: Path) -> None:
     for tool in ("claude", "gh"):
         if shutil.which(tool) is None:
             raise KilnError(f"`{tool}` is needed by ion repo modernize run")
-    if "origin" not in grid.git(root, "remote").split():
+    if "origin" not in standard.git(root, "remote").split():
         raise KilnError("no origin remote: there is nowhere to open a pull request")
     if not check.has_checks(root):
         raise KilnError(
@@ -189,9 +189,9 @@ def _earlier_work(root: Path, branch: str, base_ref: str) -> str:
         return f"an earlier run left its worktree, {left}: look at it, then remove it"
     if not _exists(root, f"refs/heads/{branch}"):
         return ""
-    if grid.git(root, "rev-list", "--count", f"{base_ref}..{branch}") != "0":
+    if standard.git(root, "rev-list", "--count", f"{base_ref}..{branch}") != "0":
         return "its branch holds an earlier run's commits: merge or delete it"
-    grid.git(root, "branch", "-D", branch)
+    standard.git(root, "branch", "-D", branch)
     return ""
 
 
@@ -206,9 +206,9 @@ def _work(
     if reason := _earlier_work(root, branch, _base_ref(root, base)):
         return done("skipped", reason)
     tree = worktree.create_worktree(root, branch)
-    start = grid.git(tree, "rev-parse", "HEAD")
-    before = grid.score_at(tree, start)
-    found = grid.finding_of(before, item.rule)
+    start = standard.git(tree, "rev-parse", "HEAD")
+    before = standard.score_at(tree, start)
+    found = standard.finding_of(before, item.rule)
     if found is None or found.status != FAILED:
         _discard(root, tree, branch, start)
         return done("already_closed", f"the gap is not open on {base}")
@@ -255,17 +255,17 @@ def _work(
 
 def _verify(tree: Path, branch: str, start: str, rule: str) -> tuple[str, str]:
     """What the script sees of the session's work, whatever the session said."""
-    if grid.git(tree, "branch", "--show-current") != branch:
+    if standard.git(tree, "branch", "--show-current") != branch:
         return "wrong_branch", "the session left its branch"
-    changed = grid.git(tree, "diff", "--name-only", start, "HEAD").splitlines()
-    dirty = grid.git(tree, "status", "--porcelain")
+    changed = standard.git(tree, "diff", "--name-only", start, "HEAD").splitlines()
+    dirty = standard.git(tree, "status", "--porcelain")
     if not changed and not dirty:
         return "no_changes", "nothing committed"
     if dirty:
         return "uncommitted", "changes left uncommitted"
     if any(Path(name).name in guard.WAIVER_FILES for name in changed):
         return "waived", "a waiver needs your yes: read it before anything leaves"
-    report = grid.score_at(tree, "HEAD")
+    report = standard.score_at(tree, "HEAD")
     if not closed(report, rule):
         return "gap_open", f"{rule} is not met: still open, or waived"
     if failed := check.run_checks(tree, with_tests=True):
@@ -283,8 +283,8 @@ def _log_cost(
     closed_it: bool,
 ) -> None:
     """O17: what the item cost, a failed one included; only a closed one can repeat."""
-    head = grid.git(tree, "rev-parse", "HEAD")
-    after = grid.score_at(tree, head)
+    head = standard.git(tree, "rev-parse", "HEAD")
+    after = standard.score_at(tree, head)
     log.append(
         log.Entry(
             rule=rule,
@@ -304,14 +304,14 @@ def _discard(root: Path, tree: Path, branch: str, start: str) -> None:
     removed = subprocess.run(
         ["git", "worktree", "remove", str(tree)], cwd=root, capture_output=True, check=False
     )
-    if removed.returncode == 0 and grid.git(root, "rev-parse", branch) == start:
-        grid.git(root, "branch", "-D", branch)
+    if removed.returncode == 0 and standard.git(root, "rev-parse", branch) == start:
+        standard.git(root, "branch", "-D", branch)
 
 
 def _open_pull_request(
     tree: Path, base: str, branch: str, item: Finding, scopes: list[guard.CommitScope]
 ) -> str:
-    grid.git(tree, "push", "-u", "origin", f"{branch}:{branch}")
+    standard.git(tree, "push", "-u", "origin", f"{branch}:{branch}")
     body = [
         f"Unattended roadmap item `{item.rule}`: {item.title}.",
         "",

@@ -16,7 +16,7 @@ from pathlib import Path
 from ion_score import facts, gap_report, ui
 from ion_score.versions import installed_version
 
-from ion_repo.modernize import grid, log
+from ion_repo.modernize import log, standard
 from ion_repo.shell import KilnError
 
 LABEL_CONSENT_KEY = "ion-repo.report-labels"  # in the repo's local git config
@@ -75,7 +75,7 @@ def candidate_line(candidate: log.Candidate) -> str:
 
 def label_line(root: Path, rule: str, confirmed: int, dismissed: int) -> str:
     """The tally of one rule's places, with the public names of the repo's stacks."""
-    found = grid.known_rule(rule)
+    found = standard.known_rule(rule)
     if found.detectable != "approximate":
         raise KilnError(f"{found.id}: its places are exact, there is nothing to confirm")
     if confirmed < 0 or dismissed < 0 or confirmed + dismissed == 0:
@@ -99,7 +99,7 @@ def verdict(
     if answer != "yes":
         return None
     outcome = _send(
-        f"Grid label: {grid.known_rule(rule).id}",
+        f"Grid label: {standard.known_rule(rule).id}",
         f"{line}\n\nSent by `ion repo modernize verdict` (ion-repo {installed_version()}), "
         "with the user's yes.",
         on_open="comment",

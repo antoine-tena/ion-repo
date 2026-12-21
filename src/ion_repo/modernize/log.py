@@ -15,7 +15,7 @@ from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 
 from ion_repo import config
-from ion_repo.modernize import grid
+from ion_repo.modernize import standard
 from ion_repo.pause import SESSION_VARIABLE
 from ion_repo.shell import KilnError
 
@@ -132,20 +132,20 @@ def record(
     tokens_spent: int | None = None,
 ) -> tuple[Entry, bool]:
     """Logs the gap `commit` closed; what is not given is measured. Returns it, and whether new."""
-    canonical = grid.known_rule(rule).id
+    canonical = standard.known_rule(rule).id
     cleaned = clean_pattern(pattern)
     if (points_won or 0) < 0 or (tokens_spent or 0) < 0:
         raise KilnError("points won and tokens spent cannot be negative")
-    sha = grid.git(root, "rev-parse", "--verify", f"{commit}^{{commit}}")
-    after = grid.score_at(root, sha)
+    sha = standard.git(root, "rev-parse", "--verify", f"{commit}^{{commit}}")
+    after = standard.score_at(root, sha)
     if points_won is None:
-        before = grid.score_at(root, f"{sha}^")
+        before = standard.score_at(root, f"{sha}^")
         points_won = max(0, (after.score or 0) - (before.score or 0))
     session = os.environ.get(SESSION_VARIABLE, "")
     entry = Entry(
         rule=canonical,
         pattern=cleaned,
-        repo=grid.main_tree(root).name,
+        repo=standard.main_tree(root).name,
         points_won=points_won,
         tokens_spent=session_tokens(session) if tokens_spent is None else tokens_spent,
         items_left=len(after.roadmap()),

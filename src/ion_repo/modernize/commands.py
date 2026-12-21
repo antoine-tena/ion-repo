@@ -136,11 +136,11 @@ def _log(root: Path, arguments: argparse.Namespace) -> None:
 
 
 def show_stats(rule: str | None = None) -> None:
-    from ion_repo.modernize import grid, log, upstream
+    from ion_repo.modernize import log, standard, upstream
 
     entries = log.load()
     if rule:
-        wanted = grid.known_rule(rule).id
+        wanted = standard.known_rule(rule).id
         entries = [entry for entry in entries if entry.rule == wanted]
     if not entries:
         ui.note("No gap logged yet (ion repo modernize log, or run).")

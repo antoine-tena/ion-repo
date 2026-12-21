@@ -1,4 +1,4 @@
-"""`ion repo modernize`: the grid's judgment gaps, measured, kept in scope and worked unattended.
+"""`ion repo modernize`: the Ion standard's judgment gaps, measured, scoped, unattended.
 
 `run` hands the roadmap to headless Claude Code one gap at a time (ion-repo#T-74), `guard` flags
 what a modernize commit touches beyond its places (ion-repo#T-204), `log` and `stats` measure what

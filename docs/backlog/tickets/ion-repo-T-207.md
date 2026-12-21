@@ -7,7 +7,7 @@
 - **Origin**: ion-repo score ideas of 24 October 2026 (Every ecosystem, Rule format v2 and authoring, A
   grid that stays current), made a ticket on 25 October 2026 at antoine's request
 
-Planned in v0.6.3, "The grid kept current: its sources watched": Every week the sources are read,
+Planned in v0.7.3, "The grid kept current: its sources watched": Every week the sources are read,
 the data bundle refreshed, the rules whose sources moved flagged; each release note carries the
 grid's diff.
 

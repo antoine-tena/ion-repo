@@ -7,7 +7,7 @@
 - **Origin**: ion-repo score ideas of 24 October 2026 (Deep checks, opt-in and sandboxed, Performance),
   made a ticket on 25 October 2026 at antoine's request
 
-Planned in v0.6.52, "`--deep`: the app built and probed": Images built and scanned, migrations
+Planned in v0.8.6, "`--deep`: the app built and probed": Images built and scanned, migrations
 applied and reversed, the API fuzzed, the front rendered for axe and Lighthouse, the app served and
 probed, a deployed URL on request.
 

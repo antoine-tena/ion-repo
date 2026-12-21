@@ -6,6 +6,16 @@ The closed tickets of kiln, most recent first, one line each:
 
 Earlier months: [done/](done/).
 
+- **2026-12-22** · ion-repo#T-449 · Warn when several sessions share one worktree — the session start names those in the same worktree and tells Claude to open its own first; the [COMMITS] rule has a long visual series commit as work in progress (feat/t449-warn-same-worktree) · opened 2026-11-09
+- **2026-12-22** · ion-repo#T-438 · `ion repo dev` sees the servers of every worktree — `dev status --all` (port, worktree, RAM, age), `stop --others`, `--port`; the preview takes this worktree's port and says when its server stopped (feat/t438-dev-worktree-servers) · opened 2026-11-09
+- **2026-12-22** · ion-repo#T-107 · After an update, Claude is told what changed in its rules — the session start says once, in three lines at most, the rules the last update added or changed, from the release notes and the grid's `since` (feat/t107-rule-changes) · opened 2026-10-16
+- **2026-12-22** · ion-repo#T-37 · Docker or podman: the engine the machine has — podman first, Docker otherwise, for `dev`, `check --tests` and `ci`; `doctor` recommends podman without failing; proven by simulated Docker calls, no Docker on this machine (feat/t37-docker-or-podman) · opened 2026-10-26
+- **2026-12-22** · ion-repo#T-181 · The session start does not wait for GitHub — the red CI verdict is read from an hour-long cache that a detached process refreshes for the next start (fix/t181-session-start-no-wait) · opened 2026-10-24
+- **2026-12-22** · ion-repo#T-98 · Tab completion for zsh and fish — `ion repo completion zsh|fish` built from the parser like bash; zsh and fish themselves not installed here, scripts unproven in a real shell (feat/t98-zsh-fish-completion) · opened 2026-10-16
+- **2026-12-22** · ion-repo#T-367 · No bulk staging: `git add -A`, `git add .` and `git commit -a` refused — the Bash hook refuses them and asks to name the files, judged in the repo the command runs in; quotes and heredocs no longer read as commands (feat/t367-no-bulk-staging) · opened 2026-10-27
+- **2026-12-22** · ion-repo#T-360 · The plan renumbered: a minor every ten releases or so — releases regrouped into themed minors (v0.5.x to v0.9.x), roadmap, release rule, vision and tickets renumbered (docs/t360-renumber-plan) · opened 2026-10-26
+- **2026-12-22** · ion-repo#T-10 · Interface polish — every check runs under one `Checks` step, each `✓` line said once (feat/t10-check-single-step) · opened 2026-10-15
+- **2026-12-22** · ion-repo#T-183 · One hook per Bash call instead of two — `pre_bash.py` runs the branch guard and the rtk rewrite in one Python process, git config read once (855 ms to 592 ms on a loaded machine); the old names stay as relays (perf/t183-one-bash-hook) · opened 2026-10-24
 - **2026-12-16** · ion-repo#T-178 · A lighter install: measured, nothing to trim on ion-repo's side — only copier's pygments (5 of 27 MB), install time unchanged (chore/t178-lighter-install)
 - **2026-12-16** · ion-repo#T-446 · The lint hook reports only the final state of a change — unused and undefined names left to the commit (fix/t446-lint-hook-final-state)
 - **2026-12-16** · ion-repo#T-99 · `ion repo doctor --fix`: the fixes applied, not just printed — one confirmation, then hook, plugin and upgrade (feat/t99-doctor-fix)

@@ -80,7 +80,7 @@ def test_tokens_count_since_the_session_last_logged(tmp_path: Path) -> None:
 
 def test_record_refuses_what_it_cannot_count(tmp_path: Path) -> None:
     root = make_repo(tmp_path)
-    with pytest.raises(KilnError, match="not a rule of the grid"):
+    with pytest.raises(KilnError, match="not a rule of the Ion standard"):
         log.record(root, "BARE-EXCEPTS", "x")
     with pytest.raises(KilnError, match="cannot be negative"):
         log.record(root, RULE, "x", tokens_spent=-1)

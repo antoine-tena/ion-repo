@@ -1,17 +1,17 @@
 ---
 name: modernize
-description: Close the grid's gaps that need judgment (type, test, fix) one by one from `ion repo score --roadmap`, proof by `--rule ID`, a commit per gap. Only the grid's: strictness beyond it is /repo:tighten. Use to modernize, raise the score or work the roadmap.
+description: Close the Ion standard's gaps that need judgment (type, test, fix) one by one from `ion repo score --roadmap`, proof by `--rule ID`, a commit per gap. Only the standard's: strictness beyond it is /repo:tighten. Use to modernize, raise the score or work the roadmap.
 argument-hint: "[RULE-ID]"
 ---
 
 Gap asked for: `$ARGUMENTS`; otherwise the first item of the roadmap. Talk to the user in their
-language. The grid's gaps only: lint, typing, error handling and constants beyond what it lists are
+language. The Ion standard's gaps only: lint, typing, error handling and constants beyond what it lists are
 `/repo:tighten`'s whole-repo pass. Scripts close what they can first: if `ion repo score` lists gaps fixed by `ion repo fix`,
 offer to run it before anything else (no token spent). The whole roadmap unattended, a pull request
 per gap, is `ion repo modernize run`: theirs to start in their terminal, never yours.
 
 1. A branch in its worktree (`/repo:worktree`, `chore/modernize-<rule-id>` in lowercase), then
-   `ion repo score --roadmap` there. Pick the item; read its rule (`ion repo grid <ID>`: why, sources,
+   `ion repo score --roadmap` there. Pick the item; read its rule (`ion repo standard <ID>`: why, sources,
    what passes). Open only the places the roadmap quotes, and what they call or import when the
    change needs it: the roadmap is there so you do not explore the repo.
    An item whose `ion repo fix` commit broke a check names its log: its first line gives the branch

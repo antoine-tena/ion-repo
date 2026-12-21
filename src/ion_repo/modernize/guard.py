@@ -3,7 +3,7 @@ O11), flagged before it merges otherwise.
 
 Judged commit by commit, against the places the rule had just before it (those of the branch's
 start for a commit that follows the fix). A modernize commit cites
-a rule of the grid in its message (a hyphenated ID), or sits on a `chore/modernize-<rule>`
+a rule of the Ion standard in its message (a hyphenated ID), or sits on a `chore/modernize-<rule>`
 branch. Besides its places
 it may touch their tests, add files next to them (a helper taken out, a new test), refresh the
 lockfile of a manifest, close its backlog ticket and record a waiver. A flag is not a fault: a
@@ -19,7 +19,7 @@ from ion_score import detectors, ui
 from ion_score.score import Finding
 
 from ion_repo.check import branch_base
-from ion_repo.modernize import grid
+from ion_repo.modernize import standard
 from ion_repo.renames import rule_id
 
 BRANCH_PREFIX = "chore/modernize-"
@@ -49,7 +49,7 @@ def rule_of_branch(branch: str) -> str | None:
     if not branch.startswith(BRANCH_PREFIX):
         return None
     name = rule_id(branch.removeprefix(BRANCH_PREFIX).upper())
-    return name if name in grid.rules_by_id() else None
+    return name if name in standard.rules_by_id() else None
 
 
 def review(
@@ -57,12 +57,14 @@ def review(
 ) -> list[CommitScope]:
     """The modernize commits of `base..ref`, each with what it touched out of scope."""
     base = base or branch_base(root)
-    rules = grid.rules_by_id()
-    forced = grid.known_rule(rule).id if rule else None
-    branch_rule = rule_of_branch(grid.git(root, "branch", "--show-current"))
+    rules = standard.rules_by_id()
+    forced = standard.known_rule(rule).id if rule else None
+    branch_rule = rule_of_branch(standard.git(root, "branch", "--show-current"))
     scopes = []
-    for commit in grid.git(root, "rev-list", "--reverse", "--no-merges", f"{base}..{ref}").split():
-        message = grid.git(root, "log", "-1", "--format=%B", commit)
+    for commit in standard.git(
+        root, "rev-list", "--reverse", "--no-merges", f"{base}..{ref}"
+    ).split():
+        message = standard.git(root, "log", "-1", "--format=%B", commit)
         cited = tuple(
             dict.fromkeys(
                 name for token in RULE_TOKEN.findall(message) if (name := rule_id(token)) in rules
@@ -78,13 +80,13 @@ def review(
 
 def _findings(root: Path, ref: str, names: tuple[str, ...]) -> list[Finding]:
     """Those of `names` that named a place at `ref`."""
-    report = grid.score_at(root, ref, [grid.rules_by_id()[name] for name in names])
-    found = (grid.finding_of(report, name) for name in names)
+    report = standard.score_at(root, ref, [standard.rules_by_id()[name] for name in names])
+    found = (standard.finding_of(report, name) for name in names)
     return [finding for finding in found if finding and finding.locations]
 
 
 def _scope(root: Path, base: str, commit: str, subject: str, names: tuple[str, ...]) -> CommitScope:
-    listing = grid.git(
+    listing = standard.git(
         root, "diff-tree", "--no-commit-id", "--name-status", "--no-renames", "-r", "-z", commit
     ).split("\0")
     changes = dict(zip(listing[1::2], listing[::2], strict=False))
@@ -96,9 +98,9 @@ def _scope(root: Path, base: str, commit: str, subject: str, names: tuple[str, .
         return CommitScope(commit, subject, names, unjudged="the rule named no place before it")
     if any(len(found.locations) >= detectors.MAX_LOCATIONS for found in findings):
         return CommitScope(
-            commit, subject, names, unjudged="more places than the grid lists: read it whole"
+            commit, subject, names, unjudged="more places than the standard lists: read it whole"
         )
-    with grid.checked_out(root, commit) as after:
+    with standard.checked_out(root, commit) as after:
         flagged = tuple(
             path
             for path, status in changes.items()

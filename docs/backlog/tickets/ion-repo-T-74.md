@@ -4,7 +4,7 @@
 - **Status**: todo
 - **Opened**: 2026-10-16
 - **Effort**: L · **Owner**: @antoine-tena · **Due**: —
-- **Origin**: growth review, 16 October 2026; rewritten 17 October 2026 (v0.6.0: Claude closes
+- **Origin**: growth review, 16 October 2026; rewritten 17 October 2026 (v0.7.0: Claude closes
   the gaps alone)
 
 - [ ] Headless Claude Code takes the roadmap of ion-repo#T-129 item by item, each in its own worktree,
