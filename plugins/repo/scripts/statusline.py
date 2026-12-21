@@ -52,6 +52,8 @@ if TYPE_CHECKING:
     import argparse
 
 CACHE = os.path.expanduser("~/.cache/claude-statusline")
+# The usage samples (`keep_usage`): how long they are kept, how often written, in seconds.
+USAGE_HISTORY, USAGE_HEARTBEAT, USAGE_KEPT = 900, 60, 86_400
 T = TypeVar("T")
 STYLES = ("plain", "band", "classic", "classic-band")
 SILENT_STYLES = ("none", "custom")
@@ -1995,6 +1997,42 @@ def sample_session() -> dict:
     }
 
 
+def keep_usage(d: dict, now: float) -> None:
+    """The session's samples of its 5-hour window, `[time, percent used]`, for the hook that tells
+    Claude the limit is near (`usage_pause.py`): hooks are not given the usage."""
+    session = str(d.get("session_id") or "")
+    limit = (d.get("rate_limits") or {}).get("five_hour") or {}
+    used, resets_at = limit.get("used_percentage"), limit.get("resets_at")
+    if not session or "/" in session or used is None or not resets_at:
+        return
+    state = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
+    folder = os.path.join(state, "ion-repo", "usage")
+    path = os.path.join(folder, f"{session}.json")
+    with contextlib.suppress(OSError, ValueError, KeyError, TypeError, IndexError):
+        kept: dict = {}
+        with contextlib.suppress(OSError, ValueError):
+            kept = json.loads(read(path))
+        samples = kept.get("samples") or []
+        if kept.get("resets_at") != resets_at:
+            samples = []
+        # Written when the figure moves, else once a minute: it says the line still runs.
+        if samples and samples[-1][1] == used and now - kept["at"] < USAGE_HEARTBEAT:
+            return
+        if not samples or samples[-1][1] != used:
+            recent = [one for one in samples if now - one[0] <= USAGE_HISTORY]
+            samples = [*recent, [now, used]]
+        os.makedirs(folder, exist_ok=True)
+        if not kept:
+            for name in os.listdir(folder):
+                old = os.path.join(folder, name)
+                if now - os.path.getmtime(old) > USAGE_KEPT:
+                    os.remove(old)
+        tmp = f"{path}.{os.getpid()}"
+        with open(tmp, "w", encoding="utf-8") as file:
+            json.dump({"at": now, "resets_at": resets_at, "samples": samples}, file)
+        os.replace(tmp, path)
+
+
 def main() -> None:
     if ARGS.scan:
         scan(ARGS.scan)
@@ -2029,6 +2067,7 @@ def main() -> None:
         open(os.path.join(CACHE, "input.json"), "w", encoding="utf-8") as last_input,
     ):
         json.dump(d, last_input, indent=1)
+    keep_usage(d, time.time())
     columns = ARGS.width or (terminal_columns() or FALLBACK_COLUMNS) - CLAUDE_MARGIN
     print("\n".join(render_session(d, style, columns)), end="")
 
