@@ -1,4 +1,5 @@
 import argparse
+import os
 import re
 import sys
 from pathlib import Path
@@ -6,7 +7,8 @@ from pathlib import Path
 import pytest
 from ion_score import ui
 
-from ion_repo import cli, fleet
+from ion_repo import cli, doctor, fleet, shell
+from ion_repo.dev import foreground
 from ion_repo.shell import KilnError
 
 
@@ -210,3 +212,95 @@ def test_code_spans_of_a_release_note_show_in_colour_without_backticks(
     assert "`" not in text
     assert "new answer (ci_runner), set by ion repo set ci_runner=github." in text
     assert ui.paint("ci_runner", ui.GLOW) in out and ui.paint("set", ui.GLOW) in out
+
+
+def test_no_color_and_plain_match_outside_terminal(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    (tmp_path / "config/ion-repo").mkdir(parents=True)
+    (tmp_path / "config/ion-repo/config.toml").write_text(f'code_dir = "{tmp_path}"\n')
+    monkeypatch.setattr(fleet, "latest_release", lambda **_: "v0.3.0")
+
+    assert run_kiln(monkeypatch) == 0
+    outside_home = capsys.readouterr().out
+    assert run_kiln(monkeypatch, "status") == 0
+    outside_status = capsys.readouterr().out
+
+    # Simulate an interactive terminal where styling would normally be enabled.
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    monkeypatch.setattr(sys.stderr, "isatty", lambda: True)
+
+    assert run_kiln(monkeypatch, "--plain") == 0
+    plain_home = capsys.readouterr().out
+    assert plain_home == outside_home
+    assert "NO_COLOR" not in os.environ
+
+    assert run_kiln(monkeypatch, "status", "--plain") == 0
+    plain_status = capsys.readouterr().out
+    assert plain_status == outside_status
+
+    monkeypatch.setenv("NO_COLOR", "1")
+    assert run_kiln(monkeypatch, "--plain", "status") == 0
+    assert capsys.readouterr().out == outside_status
+    for text in (plain_home, plain_status):
+        assert "\033[" not in text
+        for forbidden in ("▀", "▄", "█", "╭", "╮", "╰", "╯", "│", "✓", "✗", "◆"):
+            assert forbidden not in text
+
+
+def test_plain_error_uses_no_symbol(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys.stderr, "isatty", lambda: True)
+
+    assert run_kiln(monkeypatch, "--plain", "check") == cli.EXIT_FAILURE
+    err = capsys.readouterr().err
+    assert "ion-repo:" in err
+    assert "✗" not in err
+    assert "\033[" not in err
+
+
+def test_doctor_uses_words_instead_of_symbols_when_plain(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    monkeypatch.setenv("NO_COLOR", "1")
+
+    doctor.print_finding(doctor.Finding(doctor.Level.OK, "git", "2.45"))
+    doctor.print_finding(doctor.Finding(doctor.Level.WARN, "gh", "not logged in", "gh auth login"))
+    doctor.print_finding(doctor.Finding(doctor.Level.FAIL, "uv", "missing", "install uv"))
+
+    out = capsys.readouterr().out
+    assert "OK  " in out
+    assert "WARN" in out
+    assert "FAIL" in out
+    assert "fix: gh auth login" in out
+    for symbol in ("✓", "!", "✗", "→"):
+        assert symbol not in out
+
+
+def test_spinner_line_does_not_spin_with_no_color(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    monkeypatch.setenv("NO_COLOR", "1")
+    monkeypatch.setattr(
+        ui.Spinner, "start", lambda self: pytest.fail("spinner started under NO_COLOR")
+    )
+
+    with shell.spinner_line("waiting for db"):
+        pass
+
+    out = capsys.readouterr().out
+    assert "waiting for db" in out
+    assert "\033[" not in out
+    assert "⠋" not in out
+
+
+def test_dev_lines_have_no_box_drawing_when_plain(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    monkeypatch.setenv("NO_COLOR", "1")
+    assert foreground.service_prefix("nuxt", 6, ui.FIRE) == "nuxt   : "
