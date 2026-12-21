@@ -37,10 +37,18 @@ jobs:
         run: ./mvnw -B verify
         working-directory: ./${{ inputs.directory }}
 
+      # An artifact name may not hold a slash, a nested directory does (app/api).
+      - name: Artifact name
+        id: artifact
+        if: always()
+        env:
+          DIRECTORY: ${{ inputs.directory }}
+        run: echo "name=${DIRECTORY//\//-}-coverage" >> "$GITHUB_OUTPUT"
+
       - name: Publish the coverage
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ inputs.directory }}-coverage
+          name: ${{ steps.artifact.outputs.name }}
           path: ${{ inputs.directory }}/target/site/jacoco/jacoco.xml
           if-no-files-found: ignore
