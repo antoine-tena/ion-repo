@@ -7,7 +7,7 @@
 - **Origin**: ion-repo score ideas of 24 October 2026 (The roadmap for Claude), made a ticket on 25
   October 2026 at antoine's request
 
-Planned in v0.6.2, "Claude in the team's flow": A red CI made green on the machine, the roadmap as
+Planned in v0.7.2, "Claude in the team's flow": A red CI made green on the machine, the roadmap as
 issues and good first issues, a summary a human reads in their language, a file other agents can
 read too.
 
