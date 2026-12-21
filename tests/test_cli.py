@@ -148,6 +148,15 @@ def test_an_option_of_another_command_is_left_alone() -> None:
     assert cli.modernize(["update", "--statut"]) == ["update", "--statut"]
 
 
+def test_grid_remains_a_silent_alias_for_standard(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.modernize(["grid", "pinned-actions"]) == ["standard", "pinned-actions"]
+    assert capsys.readouterr().err == ""
+    assert run_kiln(monkeypatch, "grid", "--help") == 0
+    assert "The Ion standard" in capsys.readouterr().out
+
+
 def test_a_long_release_note_wraps_instead_of_being_cut(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

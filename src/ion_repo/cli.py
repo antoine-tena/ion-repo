@@ -54,7 +54,7 @@ COMMAND_GROUPS = (
             "completion",
         ),
     ),
-    ("The grid", ("grid", "score", "fix", "bot")),
+    ("The Ion standard", ("standard", "score", "fix", "bot")),
     ("All repos", ("status", "update --all", "version")),
 )
 FLEET_UPDATE_ROLE = "update every ion-repo repo, merged straight away"
@@ -64,6 +64,8 @@ EXAMPLES = (
     "ion repo set podman=true",
     "ion repo set --global             # this machine's settings",
 )
+# Kept as an alias for older docs and skills.
+COMMAND_ALIASES = {"grid": "standard"}
 # French names of kiln 0.3, still accepted with a warning until the next minor release.
 LEGACY_COMMANDS = {"contrat": "contract"}
 LEGACY_OPTIONS = {
@@ -83,7 +85,7 @@ NO_RECAP_COMMANDS = frozenset(
         "doctor",
         "version",
         "waive",
-        "grid",
+        "standard",
         "score",
         "fix",
         "pause",
@@ -155,9 +157,11 @@ def _sentence(formatter: argparse.HelpFormatter, source: object) -> str:
 
 
 def modernize(arguments: Sequence[str]) -> list[str]:
-    """The arguments with the names of kiln 0.3 replaced by today's, each one flagged."""
+    """The arguments with aliases and kiln 0.3 names replaced by today's."""
     modern = list(arguments)
-    if modern and modern[0] in LEGACY_COMMANDS:
+    if modern and modern[0] in COMMAND_ALIASES:
+        modern[0] = COMMAND_ALIASES[modern[0]]
+    elif modern and modern[0] in LEGACY_COMMANDS:
         modern[0] = _flag_legacy(modern[0], LEGACY_COMMANDS[modern[0]])
     options = LEGACY_OPTIONS.get(modern[0], {}) if modern else {}
     for index, argument in enumerate(modern[1:], start=1):
@@ -253,7 +257,7 @@ def build_parser() -> argparse.ArgumentParser:
     doctor_parser.add_argument(
         "--fix", action="store_true", help="apply the safe fixes, after one confirmation"
     )
-    _add_grid_command(commands)
+    _add_standard_command(commands)
     _add_score_command(commands)
     _add_fix_command(commands)
     _add_bot_command(commands)
@@ -360,11 +364,13 @@ def _dispatch_score(arguments: argparse.Namespace) -> None:
     score_cli.run_score(arguments, input if is_interactive() else None, sys.stdout)
 
 
-def _add_grid_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
+def _add_standard_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
     from ion_score import cli as score_cli
 
     score_cli.add_grid_arguments(
-        commands.add_parser("grid", help="the rules ion-repo holds as the best, with sources")
+        commands.add_parser(
+            "standard", help="the Ion standard: the rules ion-repo holds as the best, with sources"
+        )
     )
 
 
@@ -374,7 +380,7 @@ def _add_score_command(commands: argparse._SubParsersAction[_KilnParser]) -> Non
     score_cli.add_score_arguments(
         commands.add_parser(
             "score",
-            help="any repo measured against the grid, in seconds, no token",
+            help="any repo measured against the Ion standard, in seconds, no token",
         )
     )
 
@@ -782,7 +788,7 @@ def dispatch(arguments: argparse.Namespace) -> list[str]:
         from ion_repo import doctor
 
         doctor.run_doctor(Path.cwd(), fix=arguments.fix)
-    elif arguments.command == "grid":
+    elif arguments.command == "standard":
         from ion_score import cli as score_cli
 
         score_cli.run_grid(arguments, sys.stdout)
