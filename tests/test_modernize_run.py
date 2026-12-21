@@ -109,6 +109,21 @@ def test_a_closed_gap_becomes_a_pull_request_never_merged(
     assert "Pull requests opened: 1 of 1" in (tmp_path / "report.md").read_text()
 
 
+def test_the_session_s_permissions_are_closed() -> None:
+    """Nobody watches: the person's own allow rules (`git *`, `Edit(~/code/**)`…) never reach the
+    session, no MCP server nor other tool, and a file is edited in the worktree only."""
+    command = headless.claude_command("prompt", "sonnet")
+
+    assert command[command.index("--setting-sources") + 1] == "project"
+    assert "--strict-mcp-config" in command
+    assert command[command.index("--tools") + 1] == "Bash,Read,Edit,Write,Glob,Grep"
+    allowed = command[command.index("--allowedTools") + 1].split(",")
+    assert all(rule.startswith("Bash(") for rule in allowed), "a bare file tool reads anywhere"
+    refused = command[command.index("--disallowedTools") + 1]
+    for never in ("git push", "git merge", "git commit --no-verify", "git add -f", "gh"):
+        assert f"Bash({never}:*)" in refused
+
+
 def test_files_out_of_scope_are_named_in_the_pull_request(
     root: Path, tmp_path: Path, fakes: Fakes, three_oks: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:

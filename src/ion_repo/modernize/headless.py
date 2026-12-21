@@ -16,19 +16,23 @@ from ion_repo.shell import KilnError
 DEFAULT_MODEL = "sonnet"
 MODELS = ("sonnet", "opus")
 PATTERN_MARK = "PATTERN:"
-# What the session may do without asking; anything else is refused, nobody being there to say yes.
+# The only tools there are: no subagent (never a fleet), no web.
+TOOLS = "Bash,Read,Edit,Write,Glob,Grep"
+# What the session may run without asking; anything else is refused, nobody being there to say
+# yes. No file tool: in the worktree reading is free and `acceptEdits` lets it edit, while a bare
+# `Edit` or `Read` here would open every file of the machine.
 ALLOWED_TOOLS = (
-    "Read", "Edit", "Write", "Glob", "Grep",
     "Bash(ion repo standard:*)", "Bash(ion repo score:*)", "Bash(ion repo check:*)",
     "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)",
     "Bash(git add:*)", "Bash(git commit:*)", "Bash(git mv:*)", "Bash(git rm:*)",
     "Bash(uv run pytest:*)", "Bash(uv run ruff:*)", "Bash(uv run mypy:*)",
     "Bash(pnpm test:*)", "Bash(pnpm lint:*)", "Bash(pnpm typecheck:*)",
 )  # fmt: skip
-# Refused even where the user's own settings would allow them.
+# Refused even where the project's settings would allow them.
 FORBIDDEN_TOOLS = (
     "Bash(git push:*)", "Bash(git merge:*)", "Bash(git switch:*)", "Bash(git checkout:*)",
-    "Bash(git reset:*)", "Bash(gh:*)", "Bash(ion repo waive:*)",
+    "Bash(git reset:*)", "Bash(git commit --no-verify:*)", "Bash(git commit -n:*)",
+    "Bash(git add -f:*)", "Bash(git add --force:*)", "Bash(gh:*)", "Bash(ion repo waive:*)",
 )  # fmt: skip
 
 
@@ -82,6 +86,10 @@ def claude_command(prompt: str, model: str) -> list[str]:
         "--model", model,
         "--output-format", "json",
         "--permission-mode", "acceptEdits",
+        # The person's settings are left out: their allow rules would widen the list below.
+        "--setting-sources", "project",
+        "--strict-mcp-config",
+        "--tools", TOOLS,
         "--allowedTools", ",".join(ALLOWED_TOOLS),
         "--disallowedTools", ",".join(FORBIDDEN_TOOLS),
     ]  # fmt: skip

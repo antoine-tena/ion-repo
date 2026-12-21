@@ -40,6 +40,13 @@ from ion_repo.ci.verdict import (
     read_verdict,
     record_verdict,
 )
+from ion_repo.ci.verdict_cache import (
+    is_cacheable,
+    job_content_hash,
+    job_folder,
+    kept_verdicts,
+    write_cached_verdict,
+)
 from ion_repo.ci.workflow import INFORMATIVE_WORKFLOWS, Job, load_jobs
 from ion_repo.dev.processes import pnpm_install_command
 from ion_repo.shell import KilnError, capture, require_container_engine, require_tools
@@ -74,31 +81,63 @@ def run_local_ci(
         skipped = [(job.name, job.reason) for job in jobs if not job.is_replayable]
         gaps = _own_gaps(jobs, skipped_jobs)
         skipped += [(name, "left out by --skip") for name in sorted(skipped_jobs)]
-        say(
-            f"ion repo ci {sha[:SHORT_SHA]}: {len(plans)} jobs replayed, {len(skipped)} not "
-            f"replayed"
-        )
-        preparation = _preparation_steps(workspace.root, plans)
-        total = len(preparation) + sum(len(plan.steps) for plan in plans)
-        lanes_map = {
-            lane: [plan.job.name for plan in lane_plans]
-            for lane, lane_plans in group_lanes(plans).items()
+        verdict_store = CACHE_DIR / "verdicts" / _repo_name(root)
+        folders = {folder for plan in plans if (folder := job_folder(plan))}
+        hashes = {
+            plan.job.name: job_content_hash(workspace.root, sha, plan, folders)
+            for plan in plans
+            if is_cacheable(plan)
         }
-        durations_path = durations_file(CACHE_DIR, _repo_name(root))
-        estimator = Estimator(
-            lanes_map, load_durations(durations_path), has_setup=bool(preparation)
+        cached_from = {} if is_cold else kept_verdicts(verdict_store, plans, hashes)
+        active_plans = [plan for plan in plans if plan.job.name not in cached_from]
+        say(
+            f"ion repo ci {sha[:SHORT_SHA]}: {len(active_plans)} jobs replayed, "
+            f"{len(cached_from)} unchanged, {len(skipped)} not replayed"
         )
-        progress = Progress(
-            progress_file(root, sha),
-            sha,
-            total,
-            estimator=estimator,
-            on_report=say,
-            heartbeat_seconds=HEARTBEAT_SECONDS,
-        )
-        workspace = replace(workspace, progress=progress)
-        outcomes = _prepare(plans, preparation, workspace) or run_lanes(plans, workspace)
-        save_durations(durations_path, estimator.recorded_durations)
+        for plan in plans:
+            if source := cached_from.get(plan.job.name):
+                say(f"[{plan.job.name}] ok (unchanged, verdict from {source[:SHORT_SHA]})")
+        active_outcomes: list[JobOutcome] = []
+        if active_plans:
+            preparation = _preparation_steps(workspace.root, active_plans)
+            total = len(preparation) + sum(len(plan.steps) for plan in active_plans)
+            lanes_map = {
+                lane: [plan.job.name for plan in lane_plans]
+                for lane, lane_plans in group_lanes(active_plans).items()
+            }
+            durations_path = durations_file(CACHE_DIR, _repo_name(root))
+            estimator = Estimator(
+                lanes_map, load_durations(durations_path), has_setup=bool(preparation)
+            )
+            progress = Progress(
+                progress_file(root, sha),
+                sha,
+                total,
+                estimator=estimator,
+                on_report=say,
+                heartbeat_seconds=HEARTBEAT_SECONDS,
+            )
+            workspace = replace(workspace, progress=progress)
+            active_outcomes = _prepare(active_plans, preparation, workspace) or run_lanes(
+                active_plans, workspace
+            )
+            save_durations(durations_path, estimator.recorded_durations)
+            for outcome in active_outcomes:
+                if outcome.is_success and outcome.name in hashes:
+                    write_cached_verdict(verdict_store, hashes[outcome.name], sha, outcome.name)
+        if len(active_outcomes) == 1 and active_outcomes[0].name == PREPARATION:
+            outcomes = active_outcomes
+        else:
+            by_name = {outcome.name: outcome for outcome in active_outcomes}
+            outcomes = [
+                by_name.get(plan.job.name)
+                or JobOutcome(
+                    plan.job.name,
+                    is_success=True,
+                    kept_from=cached_from.get(plan.job.name, "")[:SHORT_SHA],
+                )
+                for plan in plans
+            ]
     finally:
         if workspace.progress:
             workspace.progress.close()
