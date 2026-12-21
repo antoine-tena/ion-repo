@@ -13,6 +13,8 @@ import subprocess
 import time
 from pathlib import Path
 
+import paused
+
 CLAUDE_DIR = Path.home() / ".claude"
 RECENT_SECONDS = 10 * 60
 TAIL_BYTES = 256 * 1024
@@ -26,13 +28,19 @@ def context(cwd: str, current: str, now: float | None = None) -> str:
     found = _working_on(root, current, time.time() if now is None else now)
     if not found:
         return ""
-    lines = "\n".join(f"- {branch or 'no branch'}, session {name}" for branch, name in found)
+    lines = "\n".join(_format_session(branch, name) for branch, name in found)
     return (
         f"ion-repo [OTHER-SESSION]: another session is working on {root.name} right now:\n{lines}\n"
         "Tell the user in one line, then go on without asking: work in your own worktree "
         "(/repo:worktree), never in the main tree, and fetch before merging ([FETCH-FIRST]). "
         "Stop and ask only when your task needs one of the branches listed above."
     )
+
+
+def _format_session(branch: str, session_id: str) -> str:
+    label = paused.session_name(session_id, claude_dir=CLAUDE_DIR)
+    who = f"{label} ({session_id})" if label else session_id
+    return f"- {branch or 'no branch'}, session {who}"
 
 
 def _main_tree(cwd: str) -> Path | None:

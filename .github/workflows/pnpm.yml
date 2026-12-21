@@ -100,10 +100,18 @@ jobs:
             echo "END"
           } >> "$GITHUB_OUTPUT"
 
+      # An artifact name may not hold a slash, a nested directory does (app/api).
+      - name: Artifact name
+        id: artifact
+        if: always() && (inputs.reports != '' || inputs.rapports != '')
+        env:
+          DIRECTORY: ${{ inputs.directory }}
+        run: echo "name=${DIRECTORY//\//-}-reports" >> "$GITHUB_OUTPUT"
+
       - name: Publish the reports
         if: always() && (inputs.reports != '' || inputs.rapports != '')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ inputs.directory }}-reports
+          name: ${{ steps.artifact.outputs.name }}
           path: ${{ steps.reports.outputs.paths }}
           if-no-files-found: ignore

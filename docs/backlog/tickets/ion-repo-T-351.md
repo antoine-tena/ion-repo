@@ -9,7 +9,9 @@
 
 The repos of `ion repo adopt` (decision 4) are laid out every way: monorepos, Procfiles, compose
 files, `package.json` scripts, Makefiles, Justfiles, devcontainers.
-- [ ] Detection from existing work first (doctrine 14): Railpack's and Nixpacks' providers, which
-  read how hundreds of stacks start, before any rule of ion-repo's own.
+- [x] Detection from existing work first (doctrine 14): the files Railpack's and Nixpacks' providers
+  read, rewritten in `dev/providers.py` for local servers; Procfiles, Justfiles, Makefiles,
+  devcontainers, monorepo folders, compose-only repos (feat/t351-dev-auto-detect, 2026-12-22).
 - [ ] Measured on a corpus of public repos: the share of repos whose servers come up with no question;
-  each miss a test.
+  each miss a test. Only synthetic repos so far (`tests/test_dev_providers.py`): clone some thirty
+  public repos in `~/.cache`, compare `dev_processes` to what each README says to run.
