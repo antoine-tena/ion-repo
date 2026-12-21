@@ -1,10 +1,28 @@
 #!/usr/bin/env python3
-"""PreToolUse (Bash): branch/trailer guard and rtk command rewrite in one Python process.
+"""PreToolUse (Bash): the branch guard then the rtk rewrite, in one Python process.
 
-Combines `branch_guard.py` (refusing `git commit` on protected/integration branches, a
-`Claude-Session:` line, or a `Co-Authored-By: Claude` line when `ai_trailers=never`) and
-`rtk.py` (routing Claude Code commands through `rtk`, except in auto/plan mode or for `git` in
-`.claude/worktrees/`), reading git config once per directory.
+**Branch guard.** Refuses a `git commit` on a main branch (main, master, and develop or the
+repo's `protected_branches` in its stead), a `Claude-Session:` line (a link nobody else can open),
+and a `Co-Authored-By: Claude` line on a machine set to `ion repo set ai_trailers=never`: once
+pushed to the integration branch, it cannot be erased. Two exceptions: the commit that creates the
+repo (no commit anywhere yet), the one `ion repo new` makes on main; the commit that concludes a
+merge in progress (MERGE_HEAD present). A repo where commits go straight to the main branch opts
+out with `git config ion-repo.branch-guard false` (`kiln.branch-guard false` before ion-repo
+0.4.15, `garde-branche.desactive true` before kiln 0.4).
+
+**rtk.** Routes the command through rtk, which condenses its output before it enters the context.
+Without rtk in the PATH, nothing. The rewrite comes from `rtk hook claude`, minus its permission
+decision (`allow`): the rewritten command goes through the usual permissions, like the original. A
+repo opts out with `git config ion-repo.rtk false` (`kiln.rtk false` before ion-repo 0.4.15,
+`rtk.desactive true` before kiln 0.4).
+
+- Claude Code only. Codex applies a rewrite only along with `allow`, and its rules then read the
+  rewritten command: one that forbids `git log` lets `rtk git log` through (measured on 0.177.4).
+- In a worktree of `.claude/worktrees/`, git commands stay as typed: Claude Code's worktree
+  isolation refuses any git it cannot read as targeting the worktree, and `rtk git …` is one.
+- In auto mode, and in plan mode which can use its classifier, commands stay as typed too: the
+  server-side classifier reviews a call before the hooks run, so a rewritten input gets no verdict
+  and nothing runs, along with the other calls of the same answer.
 """
 
 import contextlib
@@ -114,7 +132,11 @@ def unquoted(word: str) -> str:
 
 
 def check_branch_guard(call: agent_io.Call, flags_cache: dict[str, dict[str, str]]) -> None:
-    """Refuse commits on protected branches or with forbidden AI trailers."""
+    """Each subcommand (separated by ; && || | or a newline) is read in order: a `cd` changes the
+    current directory until the subshell it is in closes (`pushd` until its `popd` too), a
+    `git [-C dir] switch|checkout` changes the branch of its directory, a `git [-C dir] commit` at
+    the head of a subcommand is checked in its directory, on the branch reached by then. The text
+    "git commit" in an echo or a message does not count."""
     cmd, cwd = call.command, call.cwd
     targets = []
     branches: dict[str, str | None] = {}
