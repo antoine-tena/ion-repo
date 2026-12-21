@@ -58,13 +58,19 @@ def save(state: State) -> None:
         pass
 
 
-def should_check(command: str | None) -> bool:
+def is_interactive_terminal() -> bool:
     return (
-        command not in SILENT_COMMANDS
-        and sys.stdin.isatty()
+        sys.stdin.isatty()
         and sys.stdout.isatty()
         and not os.environ.get(CLAUDE_CODE_VARIABLE)
         and not environment(OPT_OUT_VARIABLE)
+    )
+
+
+def should_check(command: str | None) -> bool:
+    return (
+        command not in SILENT_COMMANDS
+        and is_interactive_terminal()
         and install_source() != "folder"
     )
 

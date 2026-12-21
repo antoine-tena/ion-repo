@@ -680,6 +680,11 @@ def _prepare_one(root: Path, *, allow_major: bool, push_on_failed_checks: bool) 
     )
 
 
+def merge_prepared(prepared: PreparedRepo) -> str:
+    """Merges a clean prepared repo into its integration branch and removes its worktree."""
+    return _merge_prepared(prepared)
+
+
 def _merge_prepared(prepared: PreparedRepo) -> str:
     """Merges a clean prepared repo into its integration branch and removes its worktree."""
     step(f"Merge {prepared.root.name} into {prepared.integration}")
