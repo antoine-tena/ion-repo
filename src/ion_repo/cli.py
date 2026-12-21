@@ -8,7 +8,7 @@ import sys
 import time
 from collections.abc import Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, NoReturn
+from typing import TYPE_CHECKING, NoReturn, TextIO, cast
 
 from ion_score import ui
 
@@ -190,6 +190,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--size", type=_size, choices=SIZES, help="size of the project (default: small)"
     )
     adopt_parser.add_argument("--template", help="template source (path or git URL)")
+    adopt_parser.add_argument(
+        "--agents",
+        type=lambda names: names.split(","),
+        metavar="AGENTS",
+        help="agents to lay the instructions for: claude, codex, cursor, gemini, copilot, or none",
+    )
     install_parser = commands.add_parser("install", help="set up this machine after a clone")
     install_parser.add_argument(
         "--machine",
@@ -355,9 +361,19 @@ def _dispatch_score(arguments: argparse.Namespace) -> None:
     from ion_score import cli as score_cli
 
     from ion_repo.dev.menu import is_interactive
+    from ion_repo.plain_roadmap import PlainOutput, checklist, without_claude
 
+    root = arguments.path.resolve()
+    out: TextIO = sys.stdout
+    if root.is_dir() and not arguments.json and without_claude(root):
+        if arguments.roadmap and not (arguments.rule or arguments.against or arguments.write):
+            from ion_score.score import score_repo
+
+            print("\n".join(checklist(score_repo(root))))
+            return
+        out = cast(TextIO, PlainOutput(sys.stdout))
     # Only a person at a terminal says yes: a script or a Claude session is never asked.
-    score_cli.run_score(arguments, input if is_interactive() else None, sys.stdout)
+    score_cli.run_score(arguments, input if is_interactive() else None, out)
 
 
 def _add_grid_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
@@ -575,6 +591,12 @@ def _add_new_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
     )
     new_parser.add_argument("--goal", help="north star of docs/backlog/")
     new_parser.add_argument("--language", choices=LANGUAGES, help="language of the team (en, fr)")
+    new_parser.add_argument(
+        "--agents",
+        type=lambda names: names.split(","),
+        metavar="AGENTS",
+        help="agents to lay the instructions for: claude, codex, cursor, gemini, copilot, or none",
+    )
     new_parser.add_argument("--prod-url", help="health probe of production (status line)")
     new_parser.add_argument(
         "--no-github",
@@ -727,6 +749,7 @@ def _new_project_request(arguments: argparse.Namespace) -> new.NewProjectRequest
             answers[renames.ANSWER_KEYS.get(key, key)] = settings._scalar(raw_value)
         if piece_data:
             piece_answers = settings.parse_piece_assignments(piece_data)
+    _answer_agents(answers, arguments)
     if not arguments.all_questions and not arguments.defaults:
         from ion_repo import questions
 
@@ -741,6 +764,24 @@ def _new_project_request(arguments: argparse.Namespace) -> new.NewProjectRequest
         defaults=arguments.defaults,
         piece_answers=piece_answers,
     )
+
+
+def _answer_agents(answers: dict[str, object], arguments: argparse.Namespace) -> None:
+    """The agents of the new repo: said here, otherwise the machine's (asked the first time).
+    Claude Code alone, the template's default, is left unsaid."""
+    from ion_repo.agents import CLAUDE_ALONE, agents_in, ensure_agents, parse_agents
+
+    if arguments.agents is not None:
+        agents = parse_agents(arguments.agents)
+    elif "agents" in answers:  # --data agents=[codex]
+        agents = agents_in(answers)
+    else:
+        config = load_config()
+        chosen = (config if arguments.defaults else ensure_agents(config)).agents
+        agents = CLAUDE_ALONE if chosen is None else chosen
+    answers.pop("agents", None)
+    if agents != CLAUDE_ALONE:
+        answers["agents"] = list(agents)
 
 
 def _ask_project_name() -> str:
@@ -863,9 +904,15 @@ def _dispatch_in_repo(arguments: argparse.Namespace, root: Path) -> None:
     command = arguments.command
     if command == "adopt":
         from ion_repo import adopt
+        from ion_repo.agents import ensure_agents
 
+        if arguments.agents is None:
+            ensure_agents(load_config())
         adopt.adopt_project(
-            root, size=arguments.size or adopt.DEFAULT_SIZE, template=arguments.template
+            root,
+            size=arguments.size or adopt.DEFAULT_SIZE,
+            template=arguments.template,
+            agents=arguments.agents,
         )
     elif command == "install":
         from ion_repo import install

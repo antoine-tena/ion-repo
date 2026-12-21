@@ -11,6 +11,7 @@ from pathlib import Path
 from ion_score import ui
 
 from ion_repo.adopted_names import HOOKS_FILE
+from ion_repo.agents import ensure_agents, uses_claude
 from ion_repo.config import UserConfig, ensure_system, load_config
 from ion_repo.dev.backing import start_backing_services
 from ion_repo.dev.processes import PNPM_LOCKFILE, pnpm_install_command
@@ -92,7 +93,7 @@ SYSTEM_HINTS: dict[str, dict[str, str]] = {
 
 
 def install_project(root: Path) -> None:
-    config = ensure_system(load_config())
+    config = ensure_agents(ensure_system(load_config()))
     stack = load_stack(root)
     _require_stack_tools(stack, config)
     ensure_hook_runner()
@@ -123,9 +124,15 @@ def install_project(root: Path) -> None:
     step("git guards (hooks) and status line")
     install_git_hooks(root)
     apply_statusline_settings(root)
-    ensure_trailers(ensure_palette(ensure_statusline(config)))
+    _set_up_claude(config)
     command_name = answers_if_any(root).get("name", "<command>")
     ui.success(f"Ready. {launch_hint(stack, command_name)}")
+
+
+def _set_up_claude(config: UserConfig) -> None:
+    """Claude Code's status line and trailers, for who uses it."""
+    if uses_claude(config):
+        ensure_trailers(ensure_palette(ensure_statusline(config)))
 
 
 def install_git_hooks(root: Path) -> None:
@@ -140,13 +147,15 @@ def install_git_hooks(root: Path) -> None:
 def install_machine() -> None:
     """ion-repo in every repo and every Claude session of the machine: the CLI as a uv tool, the
     ion-repo plugin at user scope, the machine settings. Only what is missing is done."""
-    config = ensure_system(load_config())
+    config = ensure_agents(ensure_system(load_config()))
     require_tools("uv")
     # A late tester's `kiln-cli` tool, its last release (v0.4.11), moves itself to `ion-repo`.
     if shutil.which("ion-repo") is None and shutil.which("kiln") is None:
         step("ion-repo command (uv tool)")
         run(["uv", "tool", "install", f"git+{ION_REPO_GIT_URL}"], Path.cwd())
-    if shutil.which("claude") is None:
+    if not uses_claude(config):
+        ui.note("Claude Code is not among your agents: its plugins and status line are left out.")
+    elif shutil.which("claude") is None:
         ui.note("Claude Code not found: install it, then ion repo install again for the plugins.")
     else:
         known = _json_file(KNOWN_MARKETPLACES)
@@ -170,7 +179,7 @@ def install_machine() -> None:
         if LEGACY_MARKETPLACE in known:
             step("kiln's catalogue of Claude Code plugins removed")
             run(["claude", "plugin", "marketplace", "remove", LEGACY_MARKETPLACE], Path.cwd())
-    ensure_trailers(ensure_palette(ensure_statusline(config)))
+    _set_up_claude(config)
     ui.success("ion-repo is set up on this machine. Check it: ion repo doctor")
 
 
