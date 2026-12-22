@@ -19,7 +19,7 @@ from pathlib import Path
 from ion_score import ui
 from ion_score.waivers import Waivers, load
 
-from ion_repo import adopted, rehearsal
+from ion_repo import adopted, palette, rehearsal
 from ion_repo.charter.config import CHARTER_FILE, LEGACY_CHARTER_FILE
 from ion_repo.check import run_checks
 from ion_repo.config import load_config
@@ -168,7 +168,7 @@ STATUS_COLUMNS = (
 
 def show_status(code_dir: Path) -> None:
     header = " ".join(f"{title:<{width}}" for title, width in STATUS_COLUMNS) + " stack"
-    print(" ", ui.paint(header.upper(), ui.STONE, bold=True))
+    print(" ", ui.paint(header.upper(), palette.TITLE, bold=True))
     edge = is_edge()
     with ThreadPoolExecutor(max_workers=32) as pool:
         latest_future = pool.submit(latest_release)

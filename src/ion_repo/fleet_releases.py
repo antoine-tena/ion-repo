@@ -8,7 +8,7 @@ from pathlib import Path
 from ion_score import ui
 from ion_score.waivers import Waivers, load
 
-from ion_repo import fleet
+from ion_repo import fleet, palette
 from ion_repo.shell import KilnError, capture
 from ion_repo.stack import answers_if_any
 from ion_repo.versions import release_version
@@ -39,7 +39,7 @@ class ReleaseStatus:
 def show_releases(code_dir: Path) -> None:
     """Lists every repo of the code folder with what it has to release and what blocks it."""
     header = " ".join(f"{title:<{width}}" for title, width in RELEASE_COLUMNS) + " blockers"
-    print(" ", ui.paint(header.upper(), ui.STONE, bold=True))
+    print(" ", ui.paint(header.upper(), palette.TITLE, bold=True))
     roots = [repo.root for repo in fleet.find_repos(code_dir)] + fleet.find_adopted(code_dir)
     ready_count = 0
     blocked_count = 0
