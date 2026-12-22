@@ -816,11 +816,30 @@ def test_settings_deny_excludes_env_examples(tmp_path: Path) -> None:
     project_dir = generate(tmp_path / "demo")
 
     deny = json.loads((project_dir / ".claude/settings.json").read_text())["permissions"]["deny"]
+    assert "Read(./.secrets/**)" in deny
     assert "Read(./.env.*)" not in deny
     assert "Read(./.env)" in deny
     assert "Read(./.env.local)" in deny
     assert "Read(./.env.production)" in deny
     assert "Read(./**/.env)" in deny
+    gitignore = (project_dir / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert ".secrets/" in gitignore
+    assert ".cache/" in gitignore
+
+
+def test_vscode_settings_excludes_python_and_stack_caches(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo", backend="django", frontend="nuxt")
+
+    vscode = json.loads((project_dir / ".vscode/settings.json").read_text(encoding="utf-8"))
+    exclude = vscode["files.exclude"]
+    assert exclude["**/.cache"] is True
+    assert exclude["**/__pycache__"] is True
+    assert exclude["**/.mypy_cache"] is True
+    assert exclude["**/.pytest_cache"] is True
+    assert exclude["**/.ruff_cache"] is True
+    assert exclude["**/.nuxt"] is True
+    assert exclude["**/.output"] is True
+    assert exclude["**/node_modules"] is True
 
 
 @pytest.fixture(scope="module")

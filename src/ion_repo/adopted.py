@@ -7,7 +7,7 @@ never reaches it before a release (antoine, 19 October 2026, ion-repo#T-04). `io
 moves those
 references, and nothing else, to the latest public release, once each input the repo passes
 (`with:`) is checked against the workflow it will call; a removed input stops it, untouched.
-On the `beta` channel, they move to ion-repo's `develop` instead, as a generated repo's do.
+On the `edge` channel, they move to ion-repo's `develop` instead, as a generated repo's do.
 """
 
 import re
@@ -28,10 +28,10 @@ from ion_repo.backlog import (
 )
 from ion_repo.ion_names import convert_ion_names
 from ion_repo.shell import KilnError, step
-from ion_repo.versions import is_beta, latest_release
+from ion_repo.versions import is_edge, latest_release
 
 WORKFLOW_DIR = Path(".github") / "workflows"
-BETA_REF = "develop"
+EDGE_REF = "develop"
 # `uses: antoine-tena/ion-repo/.github/workflows/charter.yml@v0.4.0`, a comment after it kept; or
 # pinned, `…/charter.yml@<sha> # v0.4.0` ([PINNED-ACTIONS]), where the comment holds the tag.
 ION_REPO_USES = re.compile(
@@ -115,13 +115,13 @@ def update_adopted(root: Path) -> None:
         _move_legacy_backlog(root)
     for line in convert_ion_names(root):
         ui.note(f"ion-repo: {line}.")
-    beta = is_beta()
+    edge = is_edge()
     step(
         "Adopted repo: ion-repo's workflows moved to "
-        + ("its develop (beta channel)" if beta else "the last public release")
+        + ("its develop (edge channel)" if edge else "the last public release")
     )
     before = quoted_refs(root)
-    changed = move_to_release(root, BETA_REF if beta else None)
+    changed = move_to_release(root, EDGE_REF if edge else None)
     if not changed:
         ui.success(f"already at {', '.join(sorted(before)) or 'no ion-repo workflow'}")
         return
