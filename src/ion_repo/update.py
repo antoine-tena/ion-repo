@@ -5,6 +5,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import textwrap
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -28,6 +29,7 @@ from ion_repo.backlog import (
 )
 from ion_repo.charter.seed import seed_new_ratchets
 from ion_repo.check import check_project
+from ion_repo.config import migrate_channel_setting
 from ion_repo.contract import generate_api_contract
 from ion_repo.craft_plugins import add_craft_plugins
 from ion_repo.deps import lock_dependencies, sync_dependencies, update_dependencies
@@ -51,6 +53,7 @@ from ion_repo.template import DEFAULT_TEMPLATE_SOURCE, template_revision
 from ion_repo.ticket_names import name_ticket_files
 from ion_repo.tickets import migrate as migrate_tickets
 from ion_repo.versions import (
+    ReleaseNotes,
     follows_candidates,
     latest_release,
     notes_between,
@@ -61,6 +64,9 @@ from ion_repo.versions import (
     upgrade_command,
 )
 
+# Several releases crossed at once: each one's note is cut to this width.
+SHORT_NOTE_LENGTH = 100
+BREAKING_MARKERS = ("**Breaking**", "**Cassant**")
 PROTECTED_BRANCHES = ("main", "master", "develop")
 UPDATE_BRANCH = "chore/ion-repo-update"
 UPDATE_WORKTREES_DIR = ".claude/worktrees"
@@ -91,6 +97,8 @@ def update_project(
     should_check: bool = True,
 ) -> None:
     require_tools("git", "uv")
+    if migrated := migrate_channel_setting():
+        ui.note(migrated)
     root = enter_update_worktree(root)
     if is_adopted(root):
         from ion_repo.adopted import update_adopted
@@ -404,16 +412,31 @@ def template_commit(root: Path) -> str:
     return str(read_answers(root).get("_commit", ""))
 
 
+def release_lines(notes: list[ReleaseNotes]) -> list[str]:
+    """One release: its whole entry. Several crossed at once: their breaking changes first, then
+    one short note per release (ion-repo#T-45)."""
+    if len(notes) == 1:
+        return [f"{notes[0].tag}  {notes[0].date}".rstrip(), *notes[0].lines]
+    breaking: list[str] = []
+    short: list[str] = []
+    for release in notes:
+        changes = [line.removeprefix("- ") for line in release.lines]
+        broken = [line for line in changes if line.startswith(BREAKING_MARKERS)]
+        breaking += [f"{release.tag}: {line}" for line in broken]
+        others = [line for line in changes if line not in broken]
+        note = textwrap.shorten(others[0], SHORT_NOTE_LENGTH, placeholder="…") if others else ""
+        more = f" (+{len(others) - 1} more)" if len(others) > 1 else ""
+        short.append(f"{release.tag}  {release.date}  {note}{more}".rstrip())
+    return [*breaking, "", *short] if breaking else short
+
+
 def show_release_notes(root: Path, previous: str, current: str) -> None:
     """Frame with what is new in each version passed, from ion-repo's changelog; what the repo must
     do after updating becomes a ticket of its backlog."""
     notes = notes_between(previous, current, read_changelog())
     if not notes:
         return
-    lines: list[str] = []
-    for release in notes:
-        lines += [f"{release.tag}  {release.date}".rstrip(), *release.lines, ""]
-    ui.panel(f"What's new in ion-repo: {previous or '?'} → {current}", lines[:-1])
+    ui.panel(f"What's new in ion-repo: {previous or '?'} → {current}", release_lines(notes))
     if ticket := add_after_update_ticket(root, notes, today=datetime.date.today().isoformat()):
         ui.note(f"to do right after this update: {ticket} in docs/backlog/tickets/")
 
