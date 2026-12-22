@@ -69,6 +69,7 @@ SETTABLE_KEYS = (
     "timezone",
     "worker",
     "agents",
+    "payments",
     "booking",
     "serena",
     "compact_window",

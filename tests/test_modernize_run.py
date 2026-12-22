@@ -3,8 +3,10 @@
 import json
 import subprocess
 import sys
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
+from typing import TypedDict, Unpack
 
 import pytest
 from ion_score.score import Finding
@@ -12,6 +14,7 @@ from modernize_repo import NAMED, RULE, Fakes, commit, git, make_repo
 
 from ion_repo import check
 from ion_repo.modernize import headless, log, run
+from ion_repo.modernize.report import Night
 from ion_repo.shell import KilnError
 
 BRANCH = "chore/modernize-bare-except"
@@ -36,7 +39,14 @@ def root(tmp_path: Path) -> Path:
     return make_repo(tmp_path)
 
 
-def _night(root: Path, tmp_path: Path, **options: object) -> run.Night:
+class Options(TypedDict, total=False):
+    item_minutes: int
+    night_minutes: int
+    dry_run: bool
+    clock: Callable[[], float]
+
+
+def _night(root: Path, tmp_path: Path, **options: Unpack[Options]) -> Night:
     return run.run(root, rule=RULE, report_path=tmp_path / "report.md", **options)
 
 

@@ -12,7 +12,7 @@ import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TypedDict
 
 from ion_score import facts, gap_report, ui
 from ion_score.versions import installed_version
@@ -27,6 +27,13 @@ NEVER = "never"
 NOT_STACKS = frozenset({"agent", "github"})
 
 Ask = Callable[[str], str]
+
+
+class State(TypedDict):
+    """What `propose` remembers between runs."""
+
+    never: bool
+    proposed: list[str]
 
 
 @dataclass(frozen=True)
@@ -185,7 +192,7 @@ def _gh(*args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.CompletedProcess(["gh", *args], 1, "", "timeout")
 
 
-def _read_state(path: Path) -> dict[str, Any]:
+def _read_state(path: Path) -> State:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         return {"never": bool(data["never"]), "proposed": list(data["proposed"])}
@@ -193,6 +200,6 @@ def _read_state(path: Path) -> dict[str, Any]:
         return {"never": False, "proposed": []}
 
 
-def _write_state(path: Path, state: dict[str, Any]) -> None:
+def _write_state(path: Path, state: State) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")

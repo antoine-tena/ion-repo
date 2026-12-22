@@ -367,6 +367,21 @@ agents:
   validator: >-
     {% for agent in agents %}{% if agent not in ['claude', 'codex', 'cursor', 'gemini', 'copilot'] %}Agents: claude, codex, cursor, gemini, copilot (an empty list for none).{% endif %}{% endfor %}
 
+# Optional payments module for a Django backend: Stripe and HelloAsso clients behind
+# `PAYMENT_PROVIDER`, integer-cent money helpers, verified webhooks routed through the `jobs`
+# Outbox and idempotent refunds. Off by default (`none`); later with `ion repo set payments=…`.
+payments:
+  type: str
+  help: Payments module (Stripe and HelloAsso behind PAYMENT_PROVIDER, through the Outbox)?
+  choices:
+    "None: no payments module": none
+    "Stripe (with HelloAsso in reserve)": stripe
+    "HelloAsso (with Stripe in reserve)": helloasso
+  default: none
+  when: "{{ backend == 'django' }}"
+  validator: >-
+    {% if payments != 'none' and backend != 'django' %}The payments module is only shipped for a Django backend.{% elif payments != 'none' and worker != 'none' %}The payments module uses the jobs Outbox: worker=none.{% endif %}
+
 # Reservations of a resource (a room, a person, a table) for a Django backend: the `booking` app
 # (`Resource`, `Booking`, `POST /api/bookings`), two overlapping slots of a resource refused by a
 # PostgreSQL exclusion constraint (409). Off by default; later with `ion repo set booking=true`.

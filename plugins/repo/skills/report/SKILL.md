@@ -42,6 +42,14 @@ Open and closed, issues and PRs; try two or three wordings, in French too (older
   generated repo receives (a new rule, file or dependency), or when the fix is unknown. In
   doubt, the issue first: a PR built on a choice not made yet gets redone.
 
+Not every thought is a defect. A question, an idea still to be shaped, a rule to add to the grid
+or to challenge, or something built with ion-repo goes to Discussions rather than the tracker:
+give the user the category's link and let them write it, or draft the text for them.
+- Questions: https://github.com/antoine-tena/ion-repo/discussions/new?category=q-a
+- Ideas: https://github.com/antoine-tena/ion-repo/discussions/new?category=ideas
+- The grid: https://github.com/antoine-tena/ion-repo/discussions/new?category=the-grid
+- Show and tell: https://github.com/antoine-tena/ion-repo/discussions/new?category=show-and-tell
+
 ## 4. Nothing private
 
 This repo may be private: leave out its code, its name, its file names and paths, its data and

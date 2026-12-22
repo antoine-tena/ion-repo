@@ -1,7 +1,7 @@
 # ion-repo#T-130 · Generated repos pass the whole grid
 - **Type**: improvement
 - **Priority**: 🟠 important
-- **Status**: todo
+- **Status**: todo — since 2026-12-22 the tests hold 100 for Django + Nuxt (4 sizes, 7 options) and for updated repos; left: the frozen templates' scores in the docs, P01's full matrix, T07
 - **Opened**: 2026-10-17
 - **Effort**: M · **Owner**: @antoine-tena · **Due**: —
 - **Origin**: vision of 17 October 2026 ("bring ion-repo's Django + Nuxt template to the top of the
@@ -9,11 +9,12 @@
 
 Fixing the grid in ion-repo fixes it everywhere at once; a ion-repo repo below 100 would make the whole
 pitch hollow.
-- [ ] `ion repo new` Django + Nuxt, at each size: 100 on the rules that apply; the end-to-end tests
+- [x] `ion repo new` Django + Nuxt, at each size: 100 on the rules that apply; the end-to-end tests
   fail when a template change lowers it.
 - [x] The template's gaps closed (from the 17 October audit: actions by SHA, cooldown,
   Debian 13, read-only containers): shipped in v0.4.4.
-- [ ] `ion repo update` takes an older generated repo to 100 (the converters of ion-repo#T-126).
+- [x] `ion repo update` takes an older generated repo to 100 (the converters of ion-repo#T-126):
+  asserted for the last promoted release and the last candidate, on four stacks.
 - [ ] The frozen templates (ion-repo#T-133) measured, their score in the docs.
 
 From the ion-repo score ideas of 24 October 2026:

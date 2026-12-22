@@ -32,17 +32,22 @@ import yaml
 
 from ion_repo.dev.ports import Ports
 from ion_repo.dev.providers import (
+    APP_SERVER,
     devcontainer_commands,
     dir_prefix,
+    laravel_server,
+    poe_task,
     provider_commands,
     task_runner_commands,
 )
+from ion_repo.dev.scripts import delegates_to, run_by_lines, without_variants
 from ion_repo.stack import (
     BACKEND_DIR,
     FRONTEND_DIR,
     PNPM_LENIENT_BUILDS,
     ROOT_DIR,
     Command,
+    Stack,
     load_stack,
 )
 
@@ -87,9 +92,7 @@ NPM_WITHOUT_LOCK = ("npm", "install")
 def dev_processes(root: Path) -> list[Command]:
     """The stack's servers, package scripts, task runners, providers and Procfiles."""
     stack = load_stack(root)
-    by_label = {
-        command.label: through_lock_manager(root, command) for command in stack.dev_commands()
-    }
+    by_label = {command.label: _server(root, stack, command) for command in stack.dev_commands()}
     served = {command.directory for command in by_label.values()}
     workspaces = root_workspaces(root)
     monorepo = monorepo_subdirs(root) - excluded_workspaces(root)
@@ -110,31 +113,86 @@ def dev_processes(root: Path) -> list[Command]:
         if directory in served:
             continue
         found = package_script_commands(root, directory)
+        if directory == ROOT_DIR:
+            found = _without_delegations(root, found, {c.directory for c in by_label.values()})
         # The root of a repo whose servers are already known holds tools (`make run`, a `ruff`
         # project), and a Procfile says how its folder runs: no guess in either.
-        is_known = (directory == ROOT_DIR and by_label) or procfile_commands(root, directory)
+        is_known = (directory == ROOT_DIR and by_label) or procfile_commands(
+            root, directory, with_production=False
+        )
         if not found and not is_known:
-            found = (
-                task_runner_commands(root, directory)
-                or devcontainer_commands(root, directory)
-                or provider_commands(root, directory, allow_static=not by_label)
-            )
+            # A dev task the repo declares wins over its `Procfile`, which is production's; a
+            # guess from the framework does not.
+            found = task_runner_commands(root, directory) or devcontainer_commands(root, directory)
+            if not found and not procfile_commands(root, directory):
+                found = provider_commands(root, directory, allow_static=not by_label)
         for command in found:
             by_label.setdefault(command.label, command)
+    by_label = _with_laravel(root, directories, by_label)
     for directory in directories:
-        # A `Procfile` is production's (`gunicorn`): only where nothing else runs the folder.
+        # A `Procfile` is production's (`gunicorn`): only where nothing else runs the folder,
+        # its `Procfile.dev` included.
         runs = any(command.directory == directory for command in by_label.values())
+        runs = runs or (root / directory / PROCFILE).is_file()
         for command in procfile_commands(root, directory, with_production=not runs):
             by_label[command.label] = command
     return list(by_label.values())
+
+
+def _server(root: Path, stack: Stack, command: Command) -> Command:
+    """A stack's server as this repo runs it: a Python backend through the poe task that serves it
+    (`uvicorn` where `manage.py` suggests `runserver`; a watcher or a worker replaces nothing), a
+    front through the manager of its lock."""
+    python_server = command.label == stack.backend and command.label in ("django", "fastapi")
+    if python_server and (task := poe_task(root / command.directory, APP_SERVER)):
+        return Command(command.label, command.directory, task[1])
+    return through_lock_manager(root, command)
+
+
+def _without_delegations(root: Path, commands: list[Command], served: set[str]) -> list[Command]:
+    """The root's scripts but those that only run a folder with its own server (`--filter web`)."""
+    folders = {directory: _package_name(root / directory) for directory in served - {ROOT_DIR}}
+    scripts = package_scripts(root)
+    return [
+        command
+        for command in commands
+        if not delegates_to(str(scripts.get(command.argv[-1])), folders)
+    ]
+
+
+def _package_name(folder: Path) -> str:
+    try:
+        return str(json.loads((folder / PACKAGE_FILE).read_text(encoding="utf-8")).get("name"))
+    except OSError, json.JSONDecodeError, AttributeError:
+        return ""
+
+
+def _with_laravel(
+    root: Path, directories: list[str], by_label: dict[str, Command]
+) -> dict[str, Command]:
+    """A Laravel app's asset scripts alone serve no page: its PHP server runs too. Composer's
+    `dev` script, when there is one, runs the server and those scripts itself."""
+    for directory in directories:
+        server = laravel_server(root / directory, directory)
+        if server is None or procfile_commands(root, directory, with_production=False):
+            continue
+        if server.argv[0] == "composer":
+            by_label = {
+                label: command
+                for label, command in by_label.items()
+                if command.directory != directory or command.argv[1:2] != ("run",)
+            }
+        others = {label: command for label, command in by_label.items() if label != server.label}
+        by_label = {server.label: server, **others}
+    return by_label
 
 
 def through_lock_manager(root: Path, command: Command) -> Command:
     """A stack server run by pnpm, in a folder whose lock another package manager wrote (an
     adopted npm repo), runs through that one: pnpm 11+ would first install over that lock, and
     stop on a dependency's build script (ERR_PNPM_IGNORED_BUILDS)."""
-    folder = root / command.directory
-    if command.argv[0] != "pnpm" or not any((folder / lock).is_file() for lock, _ in LOCK_MANAGERS):
+    folder = root / lock_directory(root, command.directory)
+    if command.argv[0] != "pnpm" or not _has_lock(folder):
         return command
     manager = package_manager(folder)
     if manager == "pnpm":
@@ -148,8 +206,8 @@ def runs_beyond_front(commands: list[Command], front_dir: str = FRONTEND_DIR) ->
 
 
 def procfile_commands(root: Path, directory: str, *, with_production: bool = True) -> list[Command]:
-    """The processes of a folder's `Procfile` (Heroku's, `release:` aside), then of its
-    `Procfile.dev`, which replaces a same name."""
+    """The processes of a folder's `Procfile.dev`, after those of its `Procfile` (Heroku's,
+    `release:` aside) when asked for, a same name replaced."""
     by_label: dict[str, Command] = {}
     files = ((HEROKU_PROCFILE, True), (PROCFILE, False))
     for filename, skip_release in files if with_production else files[1:]:
@@ -171,7 +229,11 @@ def package_script_commands(root: Path, directory: str) -> list[Command]:
     names = [
         name for name in scripts if name in DEV_SCRIPTS or name.startswith(DEV_SCRIPT_PREFIXES)
     ] or [name for name in scripts if name == FALLBACK_SCRIPT]
-    manager = package_manager(root / directory)
+    lines = [
+        command.argv[-1] for command in procfile_commands(root, directory, with_production=False)
+    ]
+    names = [name for name in without_variants(names, scripts) if not run_by_lines(name, lines)]
+    manager = package_manager(root / lock_directory(root, directory))
     prefix = dir_prefix(directory)
     return [
         Command(prefix + name.replace(":", "-"), directory, (manager, "run", name))
@@ -216,19 +278,20 @@ def _workspace_sets(root: Path) -> tuple[set[str], set[str]]:
                         excluded.append(item[1:])
                     else:
                         patterns.append(item)
-    matched = {
+    return _folders(root, patterns), _folders(root, excluded)
+
+
+def _folders(root: Path, patterns: list[str]) -> set[str]:
+    """The folders under the root the patterns match. `.`, which names the root itself
+    (Mastodon), and paths leading outside are not globbed: `glob` raises on them."""
+    cleaned = (pattern.removeprefix("./").rstrip("/") for pattern in patterns)
+    return {
         str(folder.relative_to(root))
-        for pattern in patterns
-        for folder in root.glob(pattern.rstrip("/"))
+        for pattern in cleaned
+        if pattern not in ("", ".") and not pattern.startswith(("/", ".."))
+        for folder in root.glob(pattern)
         if folder.is_dir() and folder != root
     }
-    ignored = {
-        str(folder.relative_to(root))
-        for pattern in excluded
-        for folder in root.glob(pattern.rstrip("/"))
-        if folder.is_dir()
-    }
-    return matched, ignored
 
 
 def monorepo_subdirs(root: Path) -> set[str]:
@@ -260,7 +323,8 @@ def node_installs(root: Path, commands: list[Command]) -> list[Command]:
     """The installs the commands' folders need: a `package.json` whose `node_modules/` is
     missing or older than its lock."""
     installs = []
-    for directory in dict.fromkeys(command.directory for command in commands):
+    folders = (lock_directory(root, command.directory) for command in commands)
+    for directory in dict.fromkeys(folders):
         folder = root / directory
         if not (folder / PACKAGE_FILE).is_file():
             continue
@@ -275,14 +339,24 @@ def node_installs(root: Path, commands: list[Command]) -> list[Command]:
     return installs
 
 
+def lock_directory(root: Path, directory: str) -> str:
+    """Where the folder's lock is: its own, else the root's when it is one of its workspaces."""
+    if directory == ROOT_DIR or _has_lock(root / directory) or not _has_lock(root):
+        return directory
+    return ROOT_DIR if directory in root_workspaces(root) else directory
+
+
+def _has_lock(folder: Path) -> bool:
+    return any((folder / lock).is_file() for lock, _ in LOCK_MANAGERS)
+
+
 def package_manager(directory: Path) -> str:
     return next((manager for lock, manager in LOCK_MANAGERS if (directory / lock).is_file()), "npm")
 
 
 def node_manager(directory: Path) -> str:
     """The manager of the folder's lock; pnpm, ion-repo's own, when there is none yet."""
-    has_lock = any((directory / lock).is_file() for lock, _ in LOCK_MANAGERS)
-    return package_manager(directory) if has_lock else "pnpm"
+    return package_manager(directory) if _has_lock(directory) else "pnpm"
 
 
 def pnpm_install_command(directory: Path) -> list[str]:
@@ -292,7 +366,7 @@ def pnpm_install_command(directory: Path) -> list[str]:
     fails with ERR_PNPM_NO_LOCKFILE: a plain pnpm install creates it."""
     if (directory / PNPM_LOCKFILE).is_file():
         return ["pnpm", "install", "--frozen-lockfile", PNPM_LENIENT_BUILDS]
-    if any((directory / lock).is_file() for lock, _ in LOCK_MANAGERS):
+    if _has_lock(directory):
         return list(NODE_INSTALLS[package_manager(directory)][0])
     return ["pnpm", "install", PNPM_LENIENT_BUILDS]
 

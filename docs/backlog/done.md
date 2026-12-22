@@ -7,6 +7,7 @@ The closed tickets of kiln, most recent first, one line each:
 Earlier months: [done/](done/).
 
 - **2026-12-22** · ion-repo#T-357 · Every agent, or none: the instructions laid for the agent the person uses — a repo works with Claude Code, Codex, Gemini or none; ion repo doctor and install ask nothing of Claude Code where it is not used (feat/t357-any-agent) · opened 2026-10-26
+- **2026-12-22** · ion-repo#T-351 · `ion repo dev` runs any repo without being told — detection measured on 34 public repos, 29 of the 31 documented ones detected (commands read, nothing run); each miss a test, `docs/dev-detection.md` (feat/t351-dev-corpus) · opened 2026-10-26
 - **2026-12-22** · ion-repo#T-423 · `/nuxt:preview` needs `@playwright/test`, which a generated site lacks — `/nuxt:preview` checked on a fresh Nuxt site: works from its own cache without touching the project; the skill says where the Playwright MCP writes (feat/t160-t423-front-smoke-preview) · opened 2026-11-02
 - **2026-12-22** · ion-repo#T-160 · A front with no backend ships a smoke test — a Nuxt, Next or Astro front with no backend ships a smoke test of its built site (the home page carries the title), run after `build` in the CI and by `ion repo check --tests` (feat/t160-t423-front-smoke-preview) · opened 2026-10-20
 - **2026-12-22** · ion-repo#T-153 · `statusline.ci locale`: a French value left in generated repos — `statusline.ci` says `local`, the former `locale` still read and converted by `ion repo update` (fix/t153-t385-t386-local-and-sessions) · opened 2026-10-20
