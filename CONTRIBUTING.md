@@ -84,6 +84,13 @@ ion-repo follows the [Contributor Covenant](CODE_OF_CONDUCT.md). Be kind and ass
 Harassment or personal attacks are not tolerated; report them privately to the maintainer,
 through [GitHub's private reporting](https://github.com/antoine-tena/ion-repo/security/advisories/new).
 
+## License
+
+Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in
+ion-repo by you is dual-licensed under [MIT](LICENSE-MIT) and [Apache-2.0](LICENSE-APACHE),
+without any additional terms or conditions. Contributions under `template/` are also made available
+to generated repositories under [MIT-0](https://spdx.org/licenses/MIT-0.html).
+
 ---
 
 ## En français
@@ -99,3 +106,6 @@ through [GitHub's private reporting](https://github.com/antoine-tena/ion-repo/se
 - Les PR visent `develop` ; `main` ne reçoit que les versions.
 - Contrôles : `uv run pytest -q`, `uv run ruff check`, `uv run ruff format --check`,
   `uv run mypy src tests`.
+- Licence : toute contribution soumise est placée sous double licence [MIT](LICENSE-MIT) et
+  [Apache-2.0](LICENSE-APACHE) (et sous [MIT-0](https://spdx.org/licenses/MIT-0.html) pour les
+  fichiers générés sous `template/`).

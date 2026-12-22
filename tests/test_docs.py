@@ -258,3 +258,18 @@ def test_the_docs_quote_the_release_they_describe() -> None:
     for name, text in docs().items():
         quoted = set(re.findall(r"antoine-tena/ion-repo/\S+?@v(\d+\.\d+\.\d+)", text))
         assert quoted <= {version}, f"{name} quotes ion-repo at {quoted}, the release is {version}"
+
+
+def test_ion_repo_is_dual_licensed_and_template_output_is_mit_zero() -> None:
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert pyproject["project"]["license"] == "MIT OR Apache-2.0"
+    assert pyproject["project"]["license-files"] == ["LICENSE-MIT", "LICENSE-APACHE"]
+    assert not (ROOT / "LICENSE").exists()
+    mit_text = (ROOT / "LICENSE-MIT").read_text(encoding="utf-8")
+    assert "NathanBarrachin" in mit_text
+    assert "HarshRajSinghania" in mit_text
+    assert "SakarPaisen" in mit_text
+    assert "Apache License" in (ROOT / "LICENSE-APACHE").read_text(encoding="utf-8")
+    for name in (*READMES, "CONTRIBUTING.md"):
+        text = (ROOT / name).read_text(encoding="utf-8")
+        assert "LICENSE-MIT" in text and "LICENSE-APACHE" in text and "MIT-0" in text, name
