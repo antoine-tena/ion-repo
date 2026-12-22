@@ -99,10 +99,10 @@ def test_kiln_update_in_an_adopted_repo_moves_the_tag_only(
     assert adopted.quoted_refs(repo) == {"v0.4.0"}
 
 
-def test_on_the_beta_channel_an_adopted_repo_follows_kilns_develop(
+def test_on_the_edge_channel_an_adopted_repo_follows_kilns_develop(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(adopted, "is_beta", lambda: True)
+    monkeypatch.setattr(adopted, "is_edge", lambda: True)
     monkeypatch.setattr(adopted, "_fetch", fetch)
 
     adopted.update_adopted(repo)

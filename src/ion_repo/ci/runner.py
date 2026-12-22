@@ -64,7 +64,10 @@ def run_local_ci(
     should_push: bool,
     should_keep: bool,
     is_cold: bool = False,
+    keeps_verdicts: bool = True,
 ) -> Verdict:
+    """Replays the CI of `revision`. `keeps_verdicts`: a job whose files did not change keeps its
+    green verdict (`verdict_cache`); never for an attempt of `ci --fix`, all of it replayed."""
     require_tools("git", "uv")
     require_container_engine()
     if orphan_count := remove_orphan_containers():
@@ -88,7 +91,9 @@ def run_local_ci(
             for plan in plans
             if is_cacheable(plan)
         }
-        cached_from = {} if is_cold else kept_verdicts(verdict_store, plans, hashes)
+        cached_from = (
+            {} if is_cold or not keeps_verdicts else kept_verdicts(verdict_store, plans, hashes)
+        )
         active_plans = [plan for plan in plans if plan.job.name not in cached_from]
         say(
             f"ion repo ci {sha[:SHORT_SHA]}: {len(active_plans)} jobs replayed, "
