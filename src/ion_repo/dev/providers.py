@@ -2,18 +2,20 @@
 
 When a folder is not served by `ion-repo`'s own stack or a `package.json` dev script, `ion repo
 dev` falls back to:
-1. `Justfile` / `Makefile` dev-server targets (`dev`, `run`, `serve`, `start`, `watch`),
+1. `Justfile` / `Makefile` dev-server targets (`dev`, `run`, `serve`, `start`, `watch`), else
+   a poe task of those names in `pyproject.toml` that starts a server,
 2. `.devcontainer/devcontainer.json` (`postStartCommand`, `postAttachCommand`), when the command
    starts a server: most of them prepare the container (`sudo`, `git config --global`), which must
    never run on the machine itself,
-3. Language/framework providers (Python, Deno, Node/Bun, Go, Rust, Ruby, PHP, Java, Elixir,
-   static HTML). A Go or Rust program counts only with a web library: a command-line tool is not
-   run for being runnable.
+3. Language/framework providers (.NET Aspire, Python, Deno, Node/Bun, Go, Rust, Ruby, PHP,
+   Java, Elixir, static HTML). A Go or Rust program counts only with a web library: a
+   command-line tool is not run for being runnable.
 """
 
 import contextlib
 import json
 import re
+import tomllib
 from pathlib import Path
 
 from ion_repo.stack import ROOT_DIR, Command
@@ -23,7 +25,8 @@ MAKEFILE_NAMES = ("Makefile", "makefile", "GNUmakefile")
 DEVCONTAINER_FILES = (".devcontainer/devcontainer.json", ".devcontainer.json")
 TASK_TARGETS = ("dev", "run", "serve", "start", "watch")
 
-_JUST_RECIPE = re.compile(r"^([A-Za-z0-9_-]+)(?:\s+[^:#=]*)?:(?!=)")
+# `@name:` is a recipe that does not echo its lines.
+_JUST_RECIPE = re.compile(r"^@?([A-Za-z0-9_-]+)(?:\s+[^:#=]*)?:(?!=)")
 _MAKE_TARGET = re.compile(r"^([A-Za-z0-9_-]+):(?!=)")
 _JSONC_COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.DOTALL)
 _JSONC_STRING = re.compile(r'"(?:\\.|[^"\\])*"')
@@ -44,6 +47,11 @@ _GO_WEB_LIBS = (
 _RUST_WEB_LIBS = ("axum", "actix-web", "rocket", "warp", "poem", "salvo", "tide", "hyper", "leptos")
 _STARTS_SERVER = re.compile(
     r"\b(dev|serve|server|start|watch|runserver|uvicorn|gunicorn|flask|http\.server)\b"
+)
+# What may stand in for a stack's own server: a program that serves the application. `runserver`
+# is left out: the stack runs it already, and `--port` knows how to move that one.
+APP_SERVER = re.compile(
+    r"\b(uvicorn|gunicorn|hypercorn|daphne|granian|runserver_plus|fastapi (dev|run))\b"
 )
 _PREPARES_CONTAINER = re.compile(r"\bsudo\b|\bapt(-get)?\b|\bgit config\b|--global\b|/workspaces?/")
 _GO_CMD_PRIORITY = ("server", "api", "web", "app")
@@ -69,7 +77,42 @@ def task_runner_commands(root: Path, directory: str) -> list[Command]:
             target = _first_target(path, pattern)
             if target is not None:
                 return [Command(f"{prefix}{target}", directory, (tool, target))]
+    if task := poe_task(folder):
+        return [Command(f"{prefix}{task[0]}", directory, task[1])]
     return []
+
+
+def poe_task(
+    folder: Path, runs: re.Pattern[str] = _STARTS_SERVER
+) -> tuple[str, tuple[str, ...]] | None:
+    """The first dev task of `[tool.poe.tasks]` whose line matches `runs`, with its command."""
+    try:
+        project = tomllib.loads((folder / "pyproject.toml").read_text(encoding="utf-8"))
+    except OSError, UnicodeDecodeError, tomllib.TOMLDecodeError:
+        return None
+    tool = project.get("tool", {})
+    poe = tool.get("poe", {}) if isinstance(tool, dict) else {}
+    tasks = poe.get("tasks", {}) if isinstance(poe, dict) else {}
+    for name in TASK_TARGETS:
+        task = tasks.get(name) if isinstance(tasks, dict) else None
+        line = (task.get("cmd") or task.get("shell")) if isinstance(task, dict) else task
+        if isinstance(line, str) and runs.search(line):
+            _, module_prefix = _python_runner(folder)
+            module = "poethepoet" if module_prefix[-1] == "-m" else "poe"
+            return name, (*module_prefix, module, name)
+    return None
+
+
+def laravel_server(folder: Path, directory: str) -> Command | None:
+    """A Laravel app's server: Composer's `dev` script when it has one, else `artisan serve`."""
+    if not (folder / "artisan").is_file():
+        return None
+    composer = _read_jsonc(folder / "composer.json")
+    scripts = composer.get("scripts") if isinstance(composer, dict) else None
+    dev = scripts.get("dev") if isinstance(scripts, dict) else None
+    has_dev = dev is not None and _starts_server(" ".join(dev if isinstance(dev, list) else [dev]))
+    argv = ("composer", "run", "dev") if has_dev else ("php", "artisan", "serve")
+    return Command(f"{dir_prefix(directory)}laravel", directory, argv)
 
 
 def _first_target(path: Path, pattern: re.Pattern[str]) -> str | None:
@@ -126,6 +169,7 @@ def provider_commands(root: Path, directory: str, *, allow_static: bool = True) 
     folder = root / directory
     prefix = dir_prefix(directory)
     detectors = [
+        _detect_aspire,
         _detect_python,
         _detect_deno,
         _detect_node_entry,
@@ -142,6 +186,12 @@ def provider_commands(root: Path, directory: str, *, allow_static: bool = True) 
         detected = detector(folder, directory, prefix)
         if detected:
             return detected
+    return []
+
+
+def _detect_aspire(folder: Path, directory: str, prefix: str) -> list[Command]:
+    if (folder / "aspire.config.json").is_file():
+        return [Command(f"{prefix}aspire", directory, ("aspire", "run"))]
     return []
 
 
@@ -171,10 +221,11 @@ def _detect_python(folder: Path, directory: str, prefix: str) -> list[Command]:
                 if rel != "app.py":
                     args = ("flask", "--app", rel, "run", "--debug")
                 return [Command(f"{prefix}flask", directory, (*module_prefix, *args))]
-    if "streamlit" in deps and (folder / "app.py").is_file():
-        return [
-            Command(f"{prefix}streamlit", directory, (*module_prefix, "streamlit", "run", "app.py"))
-        ]
+    if "streamlit" in deps:
+        for rel in ("streamlit_app.py", "app.py"):
+            if (folder / rel).is_file():
+                argv = (*module_prefix, "streamlit", "run", rel)
+                return [Command(f"{prefix}streamlit", directory, argv)]
     if any(lib in deps for lib in _PYTHON_WEB_LIBS):
         for rel in ("app.py", "main.py", "server.py"):
             if (folder / rel).is_file():
@@ -260,16 +311,23 @@ def _detect_go(folder: Path, directory: str, prefix: str) -> list[Command]:
         if not _go_serves(folder, folder / "main.go"):
             return []
         return [Command(f"{prefix}go", directory, ("go", "run", "."))]
-    cmd_dir = folder / "cmd"
-    if not cmd_dir.is_dir():
-        return []
-    mains = [p.parent.name for p in sorted(cmd_dir.glob("*/main.go")) if p.is_file()]
+    mains = [p.parent.name for p in sorted((folder / "cmd").glob("*/main.go")) if p.is_file()]
     if not mains:
+        # A program whose `main` is in another file of the folder (`hello.go`).
+        if any(_is_go_program(path) and _go_serves(folder, path) for path in folder.glob("*.go")):
+            return [Command(f"{prefix}go", directory, ("go", "run", "."))]
         return []
+    cmd_dir = folder / "cmd"
     chosen = next((name for name in _GO_CMD_PRIORITY if name in mains), mains[0])
     if chosen not in _GO_CMD_PRIORITY and not _go_serves(folder, cmd_dir / chosen / "main.go"):
         return []
     return [Command(f"{prefix}go", directory, ("go", "run", f"./cmd/{chosen}"))]
+
+
+def _is_go_program(path: Path) -> bool:
+    if path.name.endswith("_test.go") or _has_text(path, "//go:build ignore"):
+        return False
+    return _has_text(path, "package main") and _has_text(path, "\nfunc main()")
 
 
 def _go_serves(folder: Path, main: Path) -> bool:
@@ -298,8 +356,8 @@ def _detect_ruby(folder: Path, directory: str, prefix: str) -> list[Command]:
 
 
 def _detect_php(folder: Path, directory: str, prefix: str) -> list[Command]:
-    if (folder / "artisan").is_file():
-        return [Command(f"{prefix}laravel", directory, ("php", "artisan", "serve"))]
+    if server := laravel_server(folder, directory):
+        return [server]
     if (folder / "public" / "index.php").is_file():
         return [
             Command(

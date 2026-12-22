@@ -560,13 +560,26 @@ def test_machine_settings_are_parsed_and_checked() -> None:
         apply_machine(UserConfig(), ["system=windows"])
 
 
+def test_the_pace_of_update_reminders_is_a_machine_setting() -> None:
+    from ion_repo.config import UserConfig, load_config, save_config
+    from ion_repo.machine import apply_machine, only_machine_keys
+
+    assert only_machine_keys(["update-reminders=daily"])
+    updated = apply_machine(UserConfig(), ["update-reminders=daily"])
+    assert updated.update_reminders == "daily"
+    save_config(updated)
+    assert load_config().update_reminders == "daily"
+    with pytest.raises(KilnError, match="each, daily, weekly"):
+        apply_machine(UserConfig(), ["update_reminders=monthly"])
+
+
 def test_machine_keys_of_before_kiln_0_4_are_still_accepted() -> None:
     from ion_repo.config import UserConfig
     from ion_repo.machine import apply_machine
 
     updated = apply_machine(UserConfig(), ["systeme=wsl", "canal=interne", "equipe=a"])
 
-    assert (updated.system, updated.channel, updated.team) == ("wsl", "internal", ("a",))
+    assert (updated.system, updated.channel, updated.team) == ("wsl", "beta", ("a",))
 
 
 def test_machine_config_of_before_kiln_0_4_is_read(
@@ -582,8 +595,76 @@ def test_machine_config_of_before_kiln_0_4_is_read(
 
     config = load_config()
 
-    assert (config.system, config.channel, config.statusline) == ("wsl", "internal", "plain")
+    assert (config.system, config.channel, config.statusline) == ("wsl", "beta", "plain")
     assert config.code_dir == Path("/srv")
+
+
+@pytest.mark.parametrize(
+    ("initial", "expected", "migrated"),
+    [
+        ('channel = "internal"\n', "beta", True),
+        ('canal = "interne"\n', "beta", True),
+        ('channel = "beta"\n', "edge", True),
+        ('channel = "edge"\n', "edge", False),
+        ('system = "linux"\n', "public", False),
+    ],
+)
+def test_migrate_channel_setting_converts_legacy_channels_once(
+    initial: str, expected: str, migrated: bool
+) -> None:
+    from ion_repo.config import config_path, load_config, migrate_channel_setting
+
+    config_path().parent.mkdir(parents=True, exist_ok=True)
+    config_path().write_text(initial)
+
+    # Read under its new name from the first run, before any conversion is written.
+    assert load_config().channel == expected
+    note = migrate_channel_setting()
+
+    assert bool(note) is migrated
+    assert load_config().channel == expected
+    # A subsequent update never turns a newly chosen `beta` into `edge`.
+    if expected == "beta":
+        assert migrate_channel_setting() is None
+        assert load_config().channel == "beta"
+
+
+def test_saving_channel_beta_prevents_migration_to_edge() -> None:
+    from ion_repo.config import UserConfig, load_config, migrate_channel_setting, save_config
+    from ion_repo.machine import apply_machine
+
+    save_config(apply_machine(UserConfig(), ["channel=beta"]))
+
+    assert migrate_channel_setting() is None
+    assert load_config().channel == "beta"
+
+
+def test_show_machine_explains_channels_and_risks(capsys: pytest.CaptureFixture[str]) -> None:
+    from ion_repo.config import UserConfig
+    from ion_repo.machine import show_machine
+
+    show_machine(UserConfig())
+    out = capsys.readouterr().out
+
+    assert "public:" in out
+    assert "beta:" in out
+    assert "edge:" in out
+    assert "not yet soaked" in out
+    assert "linter-checked only" in out
+
+
+def test_channel_helpers_distinguish_public_beta_and_edge() -> None:
+    from ion_repo.config import UserConfig, save_config
+    from ion_repo.versions import follows_candidates, is_edge
+
+    for channel, candidates, edge in [
+        ("public", False, False),
+        ("beta", True, False),
+        ("edge", True, True),
+    ]:
+        save_config(UserConfig(channel=channel))
+        assert follows_candidates() is candidates
+        assert is_edge() is edge
 
 
 CHANGELOG = """# Nouveautés d'ion-repo
@@ -884,14 +965,14 @@ def test_a_tool_that_is_not_a_release_updates_no_repo(
     ("recorded", "expected"),
     [("v0.4.4-16-gf767dbf", "v0.4.4-16-gf767dbf"), ("v0.4.4-16-gf767dbf-dirty", None)],
 )
-def test_on_the_beta_channel_the_template_is_taken_at_the_tool_commit(
+def test_on_the_edge_channel_the_template_is_taken_at_the_tool_commit(
     monkeypatch: pytest.MonkeyPatch, recorded: str, expected: str | None
 ) -> None:
     monkeypatch.setattr(
         "ion_repo.versions._installed_distribution", lambda: _FakeDistribution("0.4.4", FOLDER)
     )
     monkeypatch.setattr("ion_repo.versions._recorded_build", lambda: recorded)
-    monkeypatch.setattr("ion_repo.template.is_beta", lambda: True)
+    monkeypatch.setattr("ion_repo.template.is_edge", lambda: True)
 
     if expected is None:
         with pytest.raises(KilnError, match="uncommitted changes"):
@@ -900,41 +981,41 @@ def test_on_the_beta_channel_the_template_is_taken_at_the_tool_commit(
         assert template_revision(DEFAULT_TEMPLATE_SOURCE) == expected
 
 
-def test_the_beta_channel_installs_the_checkout_of_the_code_directory(tmp_path: Path) -> None:
+def test_the_edge_channel_installs_the_checkout_of_the_code_directory(tmp_path: Path) -> None:
     from ion_repo.machine import apply_machine
-    from ion_repo.versions import beta_install_command
+    from ion_repo.versions import edge_install_command
 
-    assert apply_machine(UserConfig(), ["channel=beta"]).channel == "beta"
-    assert "@develop" in beta_install_command(tmp_path)
+    assert apply_machine(UserConfig(), ["channel=edge"]).channel == "edge"
+    assert "@develop" in edge_install_command(tmp_path)
     (tmp_path / "ion-repo/src/ion_repo").mkdir(parents=True)
     (tmp_path / "ion-repo/src/ion_repo/versions.py").write_text("")
     assert (
-        beta_install_command(tmp_path) == f"uv tool install --force --editable {tmp_path}/ion-repo"
+        edge_install_command(tmp_path) == f"uv tool install --force --editable {tmp_path}/ion-repo"
     )
 
 
-def test_the_beta_channel_finds_the_checkout_in_a_folder_of_the_code_directory(
+def test_the_edge_channel_finds_the_checkout_in_a_folder_of_the_code_directory(
     tmp_path: Path,
 ) -> None:
-    from ion_repo.versions import beta_install_command
+    from ion_repo.versions import edge_install_command
 
     (tmp_path / "tools/ion-repo/src/ion_repo").mkdir(parents=True)
     (tmp_path / "tools/ion-repo/src/ion_repo/versions.py").write_text("")
     expected = f"uv tool install --force --editable {tmp_path}/tools/ion-repo"
-    assert beta_install_command(tmp_path) == expected
+    assert edge_install_command(tmp_path) == expected
     (tmp_path / "kiln").symlink_to(tmp_path / "tools/ion-repo")
-    assert beta_install_command(tmp_path) == expected
+    assert edge_install_command(tmp_path) == expected
 
 
-def test_the_beta_channel_finds_the_checkout_in_a_tool_folder_of_a_family(
+def test_the_edge_channel_finds_the_checkout_in_a_tool_folder_of_a_family(
     tmp_path: Path,
 ) -> None:
-    from ion_repo.versions import beta_install_command
+    from ion_repo.versions import edge_install_command
 
     (tmp_path / "family/ion-repo/ion-repo/src/ion_repo").mkdir(parents=True)
     (tmp_path / "family/ion-repo/ion-repo/src/ion_repo/versions.py").write_text("")
     expected = f"uv tool install --force --editable {tmp_path}/family/ion-repo/ion-repo"
-    assert beta_install_command(tmp_path) == expected
+    assert edge_install_command(tmp_path) == expected
 
 
 def test_a_folder_install_is_what_it_was_built_from_not_the_folder_today(
@@ -1103,3 +1184,31 @@ def test_an_npm_folder_installs_with_npm_and_no_pnpm_lock(tmp_path: Path) -> Non
     # leaving the tree dirty (ion repo update --all then stopped on it).
     (tmp_path / "package-lock.json").write_text("{}\n")
     assert pnpm_install_command(tmp_path) == ["npm", "ci"]
+
+
+@pytest.mark.parametrize("frontend", ["nuxt", "next", "astro"])
+def test_a_front_alone_is_built_and_smoke_tested_only_with_tests(
+    tmp_path: Path, frontend: str
+) -> None:
+    stack = Stack(backend="none", frontend=frontend, has_podman=False)
+    front = tmp_path / "frontend"
+    front.mkdir()
+    (front / "package.json").write_text(
+        '{"scripts": {"lint": "l", "typecheck": "t", "build": "b", "test:smoke": "s"}}'
+    )
+
+    labels = [command.label for command in _check_commands(tmp_path, stack, with_tests=True)]
+    assert labels.index("frontend build") < labels.index("frontend test:smoke")
+    assert "frontend build" not in [c.label for c in _check_commands(tmp_path, stack)]
+
+
+def test_a_front_without_a_smoke_test_is_not_built_by_check(tmp_path: Path) -> None:
+    stack = Stack(backend="none", frontend="next", has_podman=False)
+    front = tmp_path / "frontend"
+    front.mkdir()
+    (front / "package.json").write_text('{"scripts": {"lint": "l", "build": "b"}}')
+
+    labels = [command.label for command in _check_commands(tmp_path, stack, with_tests=True)]
+
+    assert "frontend build" not in labels
+    assert "frontend test:smoke" not in labels

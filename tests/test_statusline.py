@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 
 from ion_repo.config import (
+    DEFAULT_PALETTE,
     STATUSLINE_PALETTES,
     UserConfig,
     config_path,
@@ -88,6 +89,15 @@ def test_frozen_repos_are_kept_by_the_machine_and_can_be_cleared() -> None:
     assert load_config().frozen_repos == ("kiln-rehearsal", "courses/old")
     assert only_machine_keys(["frozen_repos=kiln-rehearsal"])
     assert apply_machine(config, ["frozen_repos="]).frozen_repos == ()
+
+
+def test_reference_repo_is_kept_by_the_machine_and_can_be_cleared() -> None:
+    config = apply_machine(UserConfig(), ["reference_repo=/tmp/ref-repo"])
+    save_config(config)
+
+    assert load_config().reference_repo == Path("/tmp/ref-repo")
+    assert only_machine_keys(["reference_repo=/tmp/ref-repo"])
+    assert apply_machine(config, ["reference_repo="]).reference_repo is None
 
 
 def test_the_settings_of_before_ion_repo_0_4_14_move_to_their_new_place() -> None:
@@ -698,6 +708,12 @@ def test_levels_give_each_palette_its_four_colors(
     levels = json.loads(done.stdout)
 
     assert set(levels) == set(STATUSLINE_PALETTES)
+    assert levels["ion"] == {
+        "all well": "#8b92a3",
+        "to watch": "#79dfff",
+        "to handle": "#f79628",
+        "urgent": "#e84842",
+    }
     assert levels["stone-fire"] == {
         "all well": "#8c8c87",
         "to watch": "#ffe178",
@@ -1013,3 +1029,57 @@ def test_statusline_shows_cached_score_with_level(
     assert len(score_items) == 1
     assert score_items[0].text == "score 78"
     assert score_items[0].level == 1
+
+
+def test_update_converts_a_repo_still_saying_locale(tmp_path: Path) -> None:
+    """`ion repo update` rewrites the French value older versions left (ion-repo#T-153)."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run(["git", "-C", str(repo), "config", "statusline.ci", "locale"], check=True)
+    (repo / ".copier-answers.yml").write_text("ci_runner: local\n")
+
+    apply_statusline_settings(repo)
+
+    value = subprocess.run(
+        ["git", "-C", str(repo), "config", "--get", "statusline.ci"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    assert value == "local"
+
+
+def contrast(one: tuple[int, int, int], other: tuple[int, int, int]) -> float:
+    """WCAG contrast ratio of two sRGB colors."""
+
+    def luminance(color: tuple[int, int, int]) -> float:
+        red, green, blue = (
+            part / 12.92 if part <= 0.04045 else ((part + 0.055) / 1.055) ** 2.4
+            for part in (channel / 255 for channel in color)
+        )
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+    darker, lighter = sorted((luminance(one), luminance(other)))
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+@pytest.mark.parametrize("shade", ["dark", "light"])
+def test_the_default_palette_is_the_logo_s_and_its_levels_read(shade: str) -> None:
+    script = load_script()
+    assert script.chosen_palette({}) == DEFAULT_PALETTE == "ion"
+    strong, mid, _, pill, glow, fire, ember, text, band = script.PALETTES["ion"][shade]
+    terminal = {"dark": (0, 0, 0), "light": (255, 255, 255)}[shade]
+
+    for color in (strong, mid, glow, fire, ember, text):
+        assert min(contrast(color, terminal), contrast(color, band)) >= 4
+    assert contrast(pill, (255, 255, 255)) >= 4.5
+
+
+def test_the_chat_palette_keeps_its_grays_whatever_the_default() -> None:
+    script = load_script()
+    former = script.PALETTES["stone-fire"]["dark"]
+
+    chat = script.chat_palette("dark", {})["dark"]
+
+    assert (*chat[:3], *chat[6:]) == (*former[:3], *former[6:])

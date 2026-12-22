@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One status line for every folder, in ion-repo's colors (stone and fire).
+"""One status line for every folder, in the Ion logo's colors.
 
 The style is chosen per machine (`ion repo set statusline=…`, read in `~/.config/kiln/config.toml`):
 - `plain` (default): three lines, repo, session (model, gauges, duration), then the tasks
@@ -13,8 +13,8 @@ The names of before kiln 0.4.0 (`sobre`, `bandeau`, `classique`, `classique-fond
 `perso`) are still read. `--style <name>` forces a style; `--preview` draws it for a sample
 session, without colors, `--width` columns wide (64 by default): what a choice shows.
 
-The palette, stone and fire by default, is chosen the same way (`ion repo set
-statusline_palette=…`, twenty-eight palettes: one of a single hue each, `red`, `blue`…, the
+The palette, the Ion logo's by default, is chosen the same way (`ion repo set
+statusline_palette=…`, twenty-nine palettes: one of a single hue each, `red`, `blue`…, the
 terminal themes, and `chat`: the colors of the person and of Claude in the chat, after the theme;
 `rose` of before ion-repo 0.4.14 is read as `pink`); `--palette <name>` forces one. Each
 comes dark or light after Claude Code's theme (`/theme`), with color-blind safe levels under its
@@ -55,6 +55,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), "hoo
 import score_cache
 
 CACHE = os.path.expanduser("~/.cache/claude-statusline")
+# The usage samples (`keep_usage`): how long they are kept, how often written, in seconds.
+USAGE_HISTORY, USAGE_HEARTBEAT, USAGE_KEPT = 900, 60, 86_400
 T = TypeVar("T")
 STYLES = ("plain", "band", "classic", "classic-band")
 SILENT_STYLES = ("none", "custom")
@@ -80,6 +82,32 @@ CLAUDE_MARGIN = 4  # columns Claude Code keeps around the status line
 # (fire) and urgent (ember), the main text, the band.
 Palette = tuple[tuple[int, int, int], ...]
 FIXED_PALETTES: dict[str, dict[str, Palette]] = {
+    # The logo's violet on the pill and its cyan to watch (src/ion_repo/palette.py), grays leaning
+    # to blue; orange and red stay the signs of what is to handle and urgent.
+    "ion": {
+        "dark": (
+            (186, 191, 204),
+            (139, 146, 163),
+            (92, 98, 116),
+            (100, 70, 214),
+            (121, 223, 255),
+            (247, 150, 40),
+            (232, 72, 66),
+            (255, 255, 255),
+            (20, 22, 34),
+        ),
+        "light": (
+            (62, 68, 84),
+            (98, 105, 122),
+            (146, 152, 168),
+            (91, 57, 190),
+            (0, 112, 156),
+            (178, 86, 0),
+            (190, 35, 45),
+            (18, 20, 32),
+            (234, 238, 246),
+        ),
+    },
     "stone-fire": {
         "dark": (
             (185, 185, 180),
@@ -537,7 +565,8 @@ FIXED_PALETTES: dict[str, dict[str, Palette]] = {
         ),
     },
 }
-DEFAULT_PALETTE = "stone-fire"
+DEFAULT_PALETTE = "ion"
+CHAT_BASE = "stone-fire"  # the grays, red, text and band of the `chat` palette
 LEGACY_PALETTES = {"rose": "pink"}  # before ion-repo 0.4.14
 
 
@@ -608,7 +637,7 @@ HUE_RAMP = {
 
 class Palettes(dict):
     """The palettes by name; those of a single hue are drawn (oklch) when first read: a run
-    needs one of the twenty-eight."""
+    needs one of the twenty-nine."""
 
     def __getitem__(self, name: str) -> dict[str, Palette]:
         value = super().__getitem__(name)
@@ -730,7 +759,7 @@ def chat_palette(theme: str, overrides: dict) -> dict[str, Palette]:
             colors[key] = chosen
     person, claude = colors["professionalBlue"], colors["claude"]
     palettes = {}
-    for shade, base in PALETTES[DEFAULT_PALETTE].items():
+    for shade, base in PALETTES[CHAT_BASE].items():
         light, mid, faint, _, _, _, red, text, band = base
         palettes[shade] = (light, mid, faint, person, person, claude, red, text, band)
     return palettes
@@ -1719,7 +1748,11 @@ def session_name(sid: str, transcript_path: str = "") -> str:
     name = str(record.get("name") or "")
     if name and record.get("manual"):
         return name
-    return (renamed(sid, transcript_path) if transcript_path else "") or name
+    custom = renamed(sid, transcript_path) if transcript_path else ""
+    titles = record.get("titles")
+    if isinstance(titles, list) and custom in titles:  # ion-repo's own, maybe out of date
+        return name or custom
+    return custom or name
 
 
 def collect_session(status: Status, d: dict, main: str) -> None:
@@ -2064,6 +2097,42 @@ def sample_session() -> dict:
     }
 
 
+def keep_usage(d: dict, now: float) -> None:
+    """The session's samples of its 5-hour window, `[time, percent used]`, for the hook that tells
+    Claude the limit is near (`usage_pause.py`): hooks are not given the usage."""
+    session = str(d.get("session_id") or "")
+    limit = (d.get("rate_limits") or {}).get("five_hour") or {}
+    used, resets_at = limit.get("used_percentage"), limit.get("resets_at")
+    if not session or "/" in session or used is None or not resets_at:
+        return
+    state = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
+    folder = os.path.join(state, "ion-repo", "usage")
+    path = os.path.join(folder, f"{session}.json")
+    with contextlib.suppress(OSError, ValueError, KeyError, TypeError, IndexError):
+        kept: dict = {}
+        with contextlib.suppress(OSError, ValueError):
+            kept = json.loads(read(path))
+        samples = kept.get("samples") or []
+        if kept.get("resets_at") != resets_at:
+            samples = []
+        # Written when the figure moves, else once a minute: it says the line still runs.
+        if samples and samples[-1][1] == used and now - kept["at"] < USAGE_HEARTBEAT:
+            return
+        if not samples or samples[-1][1] != used:
+            recent = [one for one in samples if now - one[0] <= USAGE_HISTORY]
+            samples = [*recent, [now, used]]
+        os.makedirs(folder, exist_ok=True)
+        if not kept:
+            for name in os.listdir(folder):
+                old = os.path.join(folder, name)
+                if now - os.path.getmtime(old) > USAGE_KEPT:
+                    os.remove(old)
+        tmp = f"{path}.{os.getpid()}"
+        with open(tmp, "w", encoding="utf-8") as file:
+            json.dump({"at": now, "resets_at": resets_at, "samples": samples}, file)
+        os.replace(tmp, path)
+
+
 def main() -> None:
     if ARGS.scan:
         scan(ARGS.scan)
@@ -2098,6 +2167,7 @@ def main() -> None:
         open(os.path.join(CACHE, "input.json"), "w", encoding="utf-8") as last_input,
     ):
         json.dump(d, last_input, indent=1)
+    keep_usage(d, time.time())
     columns = ARGS.width or (terminal_columns() or FALLBACK_COLUMNS) - CLAUDE_MARGIN
     print("\n".join(render_session(d, style, columns)), end="")
 

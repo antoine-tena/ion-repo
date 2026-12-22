@@ -19,7 +19,7 @@ from typing import Any
 
 from ion_score import ui
 
-from ion_repo import config
+from ion_repo import config, quality_sheet
 from ion_repo.shell import environment
 from ion_repo.versions import (
     install_source,
@@ -58,13 +58,19 @@ def save(state: State) -> None:
         pass
 
 
-def should_check(command: str | None) -> bool:
+def is_interactive_terminal() -> bool:
     return (
-        command not in SILENT_COMMANDS
-        and sys.stdin.isatty()
+        sys.stdin.isatty()
         and sys.stdout.isatty()
         and not os.environ.get(CLAUDE_CODE_VARIABLE)
         and not environment(OPT_OUT_VARIABLE)
+    )
+
+
+def should_check(command: str | None) -> bool:
+    return (
+        command not in SILENT_COMMANDS
+        and is_interactive_terminal()
         and install_source() != "folder"
     )
 
@@ -74,12 +80,15 @@ def newer_release(state: State, now: float) -> str | None:
     if now - float(state.get("checked", 0)) >= CHECK_INTERVAL:
         state["checked"] = now
         state["latest"] = latest_release()
+        state.pop("new_rules", None)
     latest = state.get("latest")
     if not isinstance(latest, str):
         return None
     current, available = release_version(installed_version().split()[0]), release_version(latest)
     if current is None or available is None or available <= current:
         return None
+    if "new_rules" not in state:  # kept: said again offline
+        state["new_rules"] = quality_sheet.new_rules_in(latest)
     return latest
 
 
@@ -100,6 +109,8 @@ def offer(command: str | None, *, now: float | None = None) -> None:
     upgrade = upgrade_command(tag)
     print()
     ui.note(f"ion-repo {tag} is available (this machine has {installed_version()}).")
+    if added := state.get("new_rules"):
+        ui.note(f"{added} new rules since your version.")
     try:
         answer = input(f"Update now ({upgrade})? [Y/n] ").strip().lower()
     except EOFError, KeyboardInterrupt:

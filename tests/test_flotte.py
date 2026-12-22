@@ -235,7 +235,7 @@ def test_an_update_with_nothing_to_take_runs_no_check_and_leaves_no_branch(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     clone = _clone_with_develop(tmp_path)
-    monkeypatch.setattr(fleet, "_update_worktree", lambda worktree, **_: None)
+    monkeypatch.setattr(fleet, "update_worktree", lambda worktree, **_: None)
     monkeypatch.setattr(fleet, "run_checks", lambda root: pytest.fail("checks run"))
 
     assert fleet.update_one(clone, allow_major=False) == "already up to date"
@@ -253,7 +253,7 @@ def test_conflicts_of_the_template_are_reported_before_any_check(
     def conflicted_update(worktree: Path, **_: object) -> None:
         (worktree / "pnpm-workspace.yaml").write_text("<<<<<<< before updating\n")
 
-    monkeypatch.setattr(fleet, "_update_worktree", conflicted_update)
+    monkeypatch.setattr(fleet, "update_worktree", conflicted_update)
     monkeypatch.setattr(fleet, "conflicted_files", lambda root: ["pnpm-workspace.yaml"])
     # The checks would install from the conflicted pnpm-workspace.yaml, and fail on it.
     monkeypatch.setattr(fleet, "run_checks", lambda root: pytest.fail("checks run"))
@@ -322,7 +322,7 @@ def test_prepare_mode_merges_only_clean_repos_after_a_yes(
         return f"merged into {prepared.integration}"
 
     monkeypatch.setattr(fleet, "prepare_one", fake_prepare)
-    monkeypatch.setattr(fleet, "_merge_prepared", fake_merge)
+    monkeypatch.setattr(fleet, "merge_prepared", fake_merge)
 
     fleet.update_all(code_dir, allow_major=False, prepare=True, ask=lambda _: "y")
 
@@ -354,9 +354,7 @@ def test_prepare_mode_leaves_branches_untouched_without_yes(
             True,
         ),
     )
-    monkeypatch.setattr(
-        fleet, "_merge_prepared", lambda prepared: pytest.fail("merged without yes")
-    )
+    monkeypatch.setattr(fleet, "merge_prepared", lambda prepared: pytest.fail("merged without yes"))
 
     fleet.update_all(code_dir, allow_major=False, prepare=True, ask=lambda _: "n")
     assert "Nothing merged" in capfd.readouterr().out
@@ -375,7 +373,7 @@ def test_prepare_one_commits_without_merging_when_clean(
     def clean_update(worktree: Path, **_: object) -> None:
         (worktree / "updated.txt").write_text("ok\n")
 
-    monkeypatch.setattr(fleet, "_update_worktree", clean_update)
+    monkeypatch.setattr(fleet, "update_worktree", clean_update)
     monkeypatch.setattr(fleet, "run_checks", lambda root: [])
 
     prepared = fleet.prepare_one(clone, allow_major=False)
@@ -396,94 +394,3 @@ def test_prepare_one_commits_without_merging_when_clean(
         check=True,
     ).stdout.strip()
     assert origin_head != branch_head
-
-
-def _init_git(repo: Path, branch: str = "main") -> list[str]:
-    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
-    subprocess.run([*git, "add", "."], check=True)
-    subprocess.run([*git, "commit", "-q", "-m", "init"], check=True)
-    if branch != "main":
-        subprocess.run(["git", "-C", str(repo), "switch", "-q", "-c", branch], check=True)
-    return git
-
-
-def test_release_status_reports_ahead_tag_license_pypi_and_deploy(tmp_path: Path) -> None:
-    repo = make_repo(tmp_path / "ion-host", "https://github.com/antoine-tena/ion-repo.git")
-    (repo / ".copier-answers.yml").write_text(
-        "_commit: v0.4.13\n"
-        "_src_path: https://github.com/antoine-tena/ion-repo.git\n"
-        "license: MIT\n"
-        "pypi_name: ion-host\n"
-        "pypi_publish: true\n"
-        "claude_plugin: true\n"
-    )
-    (repo / ".github" / "workflows").mkdir(parents=True)
-    (repo / ".github" / "workflows" / "pypi.yml").write_text("name: pypi\n")
-    git = _init_git(repo)
-    subprocess.run(["git", "-C", str(repo), "tag", "v0.1.0"], check=True)
-    subprocess.run(["git", "-C", str(repo), "switch", "-q", "-c", "develop"], check=True)
-    (repo / "feat.txt").write_text("x\n")
-    subprocess.run([*git, "add", "feat.txt"], check=True)
-    subprocess.run([*git, "commit", "-q", "-m", "feat: one"], check=True)
-
-    info = fleet.release_status(repo)
-
-    assert info == fleet.ReleaseStatus(
-        ahead=1,
-        last_tag="v0.1.0",
-        license="MIT",
-        pypi_name="ion-host",
-        deployment="pypi, plugin",
-        blockers=(),
-    )
-
-
-def test_release_status_flags_pypi_without_license_and_dirty_tree(tmp_path: Path) -> None:
-    repo = make_repo(tmp_path / "ion-deal", "https://github.com/antoine-tena/ion-repo.git")
-    (repo / ".copier-answers.yml").write_text(
-        "_commit: v0.4.13\n"
-        "_src_path: https://github.com/antoine-tena/ion-repo.git\n"
-        "pypi_name: ion-deal\n"
-        "pypi_publish: true\n"
-    )
-    _init_git(repo)
-    (repo / "untracked.txt").write_text("wip\n")
-
-    info = fleet.release_status(repo)
-
-    assert info.ahead == 0
-    assert info.last_tag == "—"
-    assert info.license == "—"
-    assert "dirty tree" in info.blockers
-    assert "no license for PyPI" in info.blockers
-    assert "no pypi.yml" in info.blockers
-
-
-def test_show_releases_prints_summary(tmp_path: Path, capfd: pytest.CaptureFixture[str]) -> None:
-    code_dir = tmp_path / "code"
-    ready = make_repo(code_dir / "ready", "https://github.com/antoine-tena/ion-repo.git")
-    git = _init_git(ready)
-    subprocess.run(["git", "-C", str(ready), "switch", "-q", "-c", "develop"], check=True)
-    (ready / "a.txt").write_text("a\n")
-    subprocess.run([*git, "add", "a.txt"], check=True)
-    subprocess.run([*git, "commit", "-q", "-m", "feat: ready"], check=True)
-
-    blocked = make_repo(code_dir / "blocked", "https://github.com/antoine-tena/ion-repo.git")
-    (blocked / ".copier-answers.yml").write_text(
-        "_commit: v0.4.13\n"
-        "_src_path: https://github.com/antoine-tena/ion-repo.git\n"
-        "production: false\n"
-    )
-    git_b = _init_git(blocked)
-    subprocess.run(["git", "-C", str(blocked), "switch", "-q", "-c", "develop"], check=True)
-    (blocked / "b.txt").write_text("b\n")
-    subprocess.run([*git_b, "add", "b.txt"], check=True)
-    subprocess.run([*git_b, "commit", "-q", "-m", "feat: wip"], check=True)
-
-    fleet.show_releases(code_dir)
-
-    out = capfd.readouterr().out
-    assert "ready" in out
-    assert "blocked" in out
-    assert "1 ready to release" in out
-    assert "1 ahead but blocked" in out

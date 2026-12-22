@@ -13,21 +13,19 @@ import shlex
 import shutil
 import sys
 import time
-from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 from ion_score import ui
 
 from ion_repo import config
+from ion_repo.session_guess import guess_repo, iter_entries, repos_below
 from ion_repo.shell import KilnError
 
 CLAUDE_DIR = Path.home() / ".claude"
 RECENT_SECONDS = 5 * 60
 JOURNAL_NAME = "session-moves.jsonl"
 SESSION_VARIABLE = "CLAUDE_CODE_SESSION_ID"
-SKIPPED_DIRS = frozenset({"node_modules", ".venv", "venv", "__pycache__", "target", "dist"})
-PATH_KEYS = ("file_path", "path", "notebook_path")
-MAX_SCAN_DEPTH = 4
 
 
 def encode_project_path(path: Path) -> str:
@@ -44,7 +42,15 @@ def _home_relative(folder: Path) -> str:
 
 def _format_cd(folder: Path) -> str:
     text = _home_relative(folder)
-    return shlex.quote(text) if " " in text else text
+    if text.startswith("~/"):  # the `~` stays outside the quotes, or the shell keeps it as is
+        return "~/" + shlex.quote(text[2:])
+    return shlex.quote(text)
+
+
+def _claude_dir() -> Path:
+    """The account in use: `CLAUDE_CONFIG_DIR` when set, else `~/.claude`."""
+    chosen = os.environ.get("CLAUDE_CONFIG_DIR")
+    return Path(chosen) if chosen else CLAUDE_DIR
 
 
 def _running_sessions(claude_dir: Path) -> set[str]:
@@ -88,20 +94,22 @@ def _find_sources(
     projects_dir = claude_dir / "projects"
     launch_project = projects_dir / encode_project_path(launch_dir)
     primary = launch_project / f"{session_id}.jsonl"
-    found: list[Path] = [primary] if primary.is_file() else []
+    found = [primary] if primary.is_file() and launch_project != dst_project else []
     for candidate in sorted(projects_dir.glob(f"*/{session_id}.jsonl")):
         if candidate.parent == dst_project or candidate in found:
             continue
         if not found or _project_origin_missing(candidate):
             found.append(candidate)
-    if not found:
-        raise KilnError(f"Session {session_id} not found under {launch_project}.")
-    return found
+    if found:
+        return found
+    if (dst_project / f"{session_id}.jsonl").is_file():
+        raise KilnError(f"Session {session_id} is already filed there.")
+    raise KilnError(f"Session {session_id} not found under {launch_project}.")
 
 
 def _project_origin_missing(transcript: Path) -> bool:
     """True when the transcript's `cwd` matches its project folder and no longer exists on disk."""
-    for entry in _iter_entries(transcript):
+    for entry in iter_entries(transcript):
         cwd_value = entry.get("cwd")
         if isinstance(cwd_value, str) and cwd_value:
             origin = Path(cwd_value)
@@ -110,65 +118,31 @@ def _project_origin_missing(transcript: Path) -> bool:
     return False
 
 
-def _iter_entries(transcript: Path) -> list[dict[str, object]]:
-    entries: list[dict[str, object]] = []
-    for line in transcript.read_text(encoding="utf-8", errors="replace").splitlines():
-        if not line.strip():
-            continue
-        try:
-            data = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(data, dict):
-            entries.append(data)
-    return entries
-
-
-def _merge_jsonl(sources: list[Path], dst_jsonl: Path) -> tuple[bool, int, bytes]:
-    """Order parts chronologically (head first, tail appended): `(appended, offset, tail)`."""
-    dst_existed = dst_jsonl.is_file()
-    offset = dst_jsonl.stat().st_size if dst_existed else 0
-    if not dst_existed and len(sources) == 1:
+def _merge_jsonl(sources: list[Path], dst_jsonl: Path) -> list[tuple[str, int, int]]:
+    """Join the parts into `dst_jsonl`, oldest first; returns `(path, size, size joined)` of
+    each part, what `--undo` cuts the file back with."""
+    if not dst_jsonl.is_file() and len(sources) == 1:
         shutil.move(str(sources[0]), str(dst_jsonl))
-        return False, 0, b""
-    ordered = sorted(
-        [*([dst_jsonl] if dst_existed else []), *sources],
-        key=lambda p: p.stat().st_mtime,
-    )
-    if dst_existed and ordered[0] == dst_jsonl:
-        tail_bytes = _concat_parts(ordered[1:])
-        _append_bytes(dst_jsonl, tail_bytes)
-        for src in sources:
-            src.unlink()
-        return True, offset, tail_bytes
-    merged = _concat_parts(ordered)
-    dst_jsonl.write_bytes(merged)
+        return [(str(sources[0]), 0, 0)]
+    present = [dst_jsonl] if dst_jsonl.is_file() else []
+    parts: list[tuple[str, int, int]] = []
+    chunks: list[bytes] = []
+    for part in sorted([*present, *sources], key=lambda p: p.stat().st_mtime):
+        data = part.read_bytes()
+        joined = data + b"\n" if data and not data.endswith(b"\n") else data
+        parts.append((str(part), len(data), len(joined)))
+        chunks.append(joined)
+    partial = dst_jsonl.with_name(f"{dst_jsonl.name}.tmp")
+    partial.write_bytes(b"".join(chunks))
+    os.replace(partial, dst_jsonl)
     for src in sources:
         src.unlink()
-    return dst_existed, offset, merged
-
-
-def _concat_parts(parts: list[Path]) -> bytes:
-    chunks: list[bytes] = []
-    for part in parts:
-        data = part.read_bytes()
-        if data and not data.endswith(b"\n"):
-            data += b"\n"
-        chunks.append(data)
-    return b"".join(chunks)
-
-
-def _append_bytes(dst: Path, data: bytes) -> None:
-    if not data:
-        return
-    existing = dst.read_bytes()
-    prefix = b"\n" if existing and not existing.endswith(b"\n") else b""
-    with dst.open("ab") as handle:
-        handle.write(prefix + data)
+    return parts
 
 
 def _move_session_dir(src_dir: Path, dst_dir: Path) -> list[tuple[str, str]]:
-    """Move `<id>/` or merge its files into `dst_dir`. Returns moved `(src, dst)` pairs."""
+    """Move `<id>/` or merge its files into `dst_dir`, returning the moved `(src, dst)` pairs. A
+    file the destination already has stays where it was: nothing is overwritten or deleted."""
     if not src_dir.is_dir():
         return []
     if not dst_dir.exists():
@@ -176,34 +150,48 @@ def _move_session_dir(src_dir: Path, dst_dir: Path) -> list[tuple[str, str]]:
         return [(str(src_dir), str(dst_dir))]
     moved: list[tuple[str, str]] = []
     for item in sorted(src_dir.rglob("*")):
-        if not item.is_file():
-            continue
-        rel = item.relative_to(src_dir)
-        target = dst_dir / rel
-        if not target.exists():
+        target = dst_dir / item.relative_to(src_dir)
+        if item.is_file() and not target.exists():
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.move(str(item), str(target))
             moved.append((str(item), str(target)))
-    shutil.rmtree(src_dir, ignore_errors=True)
+    _remove_empty_folders(src_dir)
     return moved
 
 
-def _move_missing_memory(src_project: Path, dst_project: Path, transcripts: list[Path]) -> bool:
-    """Move `memory/` from `src_project` when its original folder no longer exists on disk."""
+def _remove_empty_folders(root: Path) -> None:
+    for folder in [*sorted(root.rglob("*"), reverse=True), root]:
+        if folder.is_dir() and not any(folder.iterdir()):
+            folder.rmdir()
+
+
+def _read_text(path: Path) -> str | None:
+    return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else None
+
+
+def _move_missing_memory(
+    src_project: Path, dst_project: Path, transcripts: list[Path]
+) -> dict[str, object]:
+    """Move `memory/` from `src_project` when its original folder no longer exists on disk;
+    returns what `--undo` needs: the files moved, and both indexes as they were."""
     src_mem = src_project / "memory"
     if not src_mem.is_dir() or not any(_project_origin_missing(t) for t in transcripts):
-        return False
+        return {}
     dst_mem = dst_project / "memory"
     dst_mem.mkdir(parents=True, exist_ok=True)
+    done: dict[str, object] = {}
+    moved: list[tuple[str, str]] = []
     for item in sorted(src_mem.iterdir()):
         if item.name == "MEMORY.md" and item.is_file():
-            _merge_memory_md(item, dst_mem / "MEMORY.md")
+            index = dst_mem / item.name
+            done["index"] = [str(item), _read_text(item), str(index), _read_text(index)]
+            _merge_memory_md(item, index)
             item.unlink()
         elif item.is_file() and not (dst_mem / item.name).exists():
             shutil.move(str(item), str(dst_mem / item.name))
-    if not any(src_mem.iterdir()):
-        src_mem.rmdir()
-    return True
+            moved.append((str(item), str(dst_mem / item.name)))
+    _remove_empty_folders(src_mem)
+    return {**done, "files": moved}
 
 
 def _merge_memory_md(src_md: Path, dst_md: Path) -> None:
@@ -239,7 +227,7 @@ def move_session(
     now: float | None = None,
 ) -> Path:
     """Move `session_id` from `launch_dir`'s project folder to `repo_arg`'s project folder."""
-    base = claude_dir or CLAUDE_DIR
+    base = claude_dir or _claude_dir()
     repo_path = _resolve_repo(launch_dir, repo_arg)
     dst_project = base / "projects" / encode_project_path(repo_path)
     sources = _find_sources(launch_dir, session_id, dst_project, base)
@@ -249,25 +237,65 @@ def move_session(
             f"  ion repo session move {session_id} {_format_cd(repo_path)}"
         )
     dst_project.mkdir(parents=True, exist_ok=True)
-    src_snapshots = [(str(s), s.read_bytes()) for s in sources]
-    memory_moved = any(_move_missing_memory(src.parent, dst_project, [src]) for src in sources)
-    appended, offset, _ = _merge_jsonl(sources, dst_project / f"{session_id}.jsonl")
+    dst_jsonl = dst_project / f"{session_id}.jsonl"
+    memories = [_move_missing_memory(src.parent, dst_project, [src]) for src in sources]
+    parts = _merge_jsonl(sources, dst_jsonl)
     moved_dirs: list[tuple[str, str]] = []
     for src in sources:
         moved_dirs.extend(_move_session_dir(src.parent / session_id, dst_project / session_id))
     _record_journal(
         {
             "session_id": session_id,
-            "dst_jsonl": str(dst_project / f"{session_id}.jsonl"),
-            "sources": [path for path, _ in src_snapshots],
-            "appended": appended,
-            "offset": offset,
+            "claude_dir": str(base),
+            "dst_jsonl": str(dst_jsonl),
+            "parts": parts,
             "moved_dirs": moved_dirs,
-            "memory_moved": memory_moved,
+            "memory": [memory for memory in memories if memory],
         }
     )
     print(f"cd {_format_cd(repo_path)} && claude --resume {session_id}")
-    return dst_project / f"{session_id}.jsonl"
+    return dst_jsonl
+
+
+def _split_back(dst_jsonl: Path, parts: list[list[object]]) -> None:
+    """Give each part its bytes back; what was written since the move goes to the last one."""
+    if len(parts) == 1:
+        source = Path(str(parts[0][0]))
+        source.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(dst_jsonl), str(source))
+        return
+    data, start = dst_jsonl.read_bytes(), 0
+    restored: dict[Path, bytes] = {}
+    for index, (path, size, joined) in enumerate(parts):
+        chunk = data[start : start + int(str(joined))]
+        start += int(str(joined))
+        added = data[start:] if index == len(parts) - 1 else b""
+        restored[Path(str(path))] = chunk if added else chunk[: int(str(size))]
+        restored[Path(str(path))] += added
+    if dst_jsonl not in restored:
+        dst_jsonl.unlink()
+    for path, content in restored.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+
+
+def _move_back(pairs: list[list[str]]) -> None:
+    for source, moved in reversed(pairs):
+        if Path(moved).exists() and not Path(source).exists():
+            Path(source).parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(moved, source)
+
+
+def _restore_memory(memory: dict[str, list[Any]]) -> None:
+    _move_back(memory.get("files", []))
+    if "index" in memory:
+        source, source_text, index, index_text = memory["index"]
+        Path(source).parent.mkdir(parents=True, exist_ok=True)
+        Path(source).write_text(source_text, encoding="utf-8")
+        if index_text is None:
+            Path(index).unlink(missing_ok=True)
+        else:
+            Path(index).write_text(index_text, encoding="utf-8")
 
 
 def undo_last_move() -> None:
@@ -279,117 +307,16 @@ def undo_last_move() -> None:
     if not lines:
         raise KilnError("No session moves to undo.")
     record = json.loads(lines.pop())
-    dst_jsonl = Path(record["dst_jsonl"])
-    sources = [Path(s) for s in record["sources"]]
-    if record.get("appended"):
-        if dst_jsonl.is_file():
-            data = dst_jsonl.read_bytes()
-            offset = int(record.get("offset", 0))
-            dst_jsonl.write_bytes(data[:offset])
-            if sources:
-                sources[0].parent.mkdir(parents=True, exist_ok=True)
-                sources[0].write_bytes(data[offset:].lstrip(b"\n"))
-    elif dst_jsonl.is_file() and sources:
-        sources[0].parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(dst_jsonl), str(sources[0]))
-    for src_str, dst_str in reversed(record.get("moved_dirs", [])):
-        dst_p, src_p = Path(dst_str), Path(src_str)
-        if dst_p.exists() and not src_p.exists():
-            src_p.parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(dst_p), str(src_p))
+    session_id, dst_jsonl = record["session_id"], Path(record["dst_jsonl"])
+    if _is_active(session_id, [], Path(record["claude_dir"]), time.time()):
+        raise KilnError(f"Session {session_id} is still active. Close it first, then undo.")
+    if dst_jsonl.is_file():
+        _split_back(dst_jsonl, record["parts"])
+    _move_back(record["moved_dirs"])
+    for memory in record["memory"]:
+        _restore_memory(memory)
     path.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
-    ui.success(f"Undid move of session {record['session_id']}.")
-
-
-def _repos_below(root: Path) -> list[Path]:
-    found: list[Path] = []
-    level = [root]
-    for _ in range(MAX_SCAN_DEPTH):
-        below: list[Path] = []
-        for folder in level:
-            if not folder.is_dir():
-                continue
-            for entry in sorted(folder.iterdir(), key=lambda p: p.name):
-                if entry.name.startswith(".") or entry.name in SKIPPED_DIRS or not entry.is_dir():
-                    continue
-                if (entry / ".git").exists():
-                    found.append(entry.resolve())
-                else:
-                    below.append(entry)
-        level = below
-    return found
-
-
-def _bash_paths(command: str, cwd: Path) -> list[Path]:
-    paths: list[Path] = []
-    for match in re.finditer(
-        r"(?:^|[;&|]\s*)(?:cd|git\s+-C)\s+([^\s;&|\"']+|\"[^\"]+\"|'[^']+')", command
-    ):
-        raw = match.group(1).strip("\"'")
-        paths.append(_normalize_path(raw, cwd))
-    for token in re.findall(r"(?:~|/)[A-Za-z0-9._/-]+", command):
-        paths.append(_normalize_path(token, cwd))
-    return paths
-
-
-def _normalize_path(raw: str, cwd: Path) -> Path:
-    expanded = Path(raw).expanduser()
-    if not expanded.is_absolute():
-        expanded = cwd / expanded
-    return expanded.resolve()
-
-
-def _remap_path(path: Path, path_map: Mapping[Path, Path], repos: list[Path]) -> Path:
-    for old, new in path_map.items():
-        if path == old or path.is_relative_to(old):
-            return new / path.relative_to(old)
-    if not path.exists():
-        matches = [repo for repo in repos if repo.name == path.name or path.name in repo.parts]
-        if len(matches) == 1:
-            return matches[0]
-    return path
-
-
-def _enclosing_repo(path: Path, repos: list[Path]) -> Path | None:
-    matching = [repo for repo in repos if path == repo or path.is_relative_to(repo)]
-    return max(matching, key=lambda r: len(r.parts)) if matching else None
-
-
-def guess_repo(
-    transcript: Path,
-    launch_dir: Path,
-    repos: list[Path],
-    *,
-    path_map: Mapping[Path, Path] | None = None,
-) -> Path | None:
-    """Return the unique repo in `repos` touched by `transcript`, or None if zero or multiple."""
-    mapping = {k.resolve(): v.resolve() for k, v in (path_map or {}).items()}
-    touched: set[Path] = set()
-    for entry in _iter_entries(transcript):
-        entry_cwd = Path(str(entry.get("cwd") or launch_dir))
-        if (repo := _enclosing_repo(_remap_path(entry_cwd, mapping, repos), repos)) is not None:
-            touched.add(repo)
-        msg = entry.get("message")
-        content = msg.get("content") if isinstance(msg, dict) else None
-        if not isinstance(content, list):
-            continue
-        for block in content:
-            if not isinstance(block, dict) or block.get("type") != "tool_use":
-                continue
-            tool_input = block.get("input") or {}
-            if not isinstance(tool_input, dict):
-                continue
-            candidates: list[Path] = []
-            for key in PATH_KEYS:
-                if isinstance(val := tool_input.get(key), str) and val:
-                    candidates.append(_normalize_path(val, entry_cwd))
-            if isinstance(cmd := tool_input.get("command"), str) and cmd:
-                candidates.extend(_bash_paths(cmd, entry_cwd))
-            for cand in candidates:
-                mapped = _remap_path(cand, mapping, repos)
-                if (repo := _enclosing_repo(mapped, repos)) is not None:
-                    touched.add(repo)
-    return next(iter(touched)) if len(touched) == 1 else None
+    ui.success(f"Undid move of session {session_id}.")
 
 
 def offer_moves(
@@ -400,13 +327,13 @@ def offer_moves(
     ask: object | None = None,
 ) -> list[tuple[str, Path]]:
     """Find sessions in `launch_dir` pointing into a single repo below and offer to move them."""
-    base = claude_dir or CLAUDE_DIR
+    base = claude_dir or _claude_dir()
     current_time = time.time() if now is None else now
     launch_project = base / "projects" / encode_project_path(launch_dir)
     if not launch_project.is_dir():
         ui.note(f"No sessions found for {launch_dir}.")
         return []
-    repos = _repos_below(launch_dir)
+    repos = repos_below(launch_dir)
     if not repos:
         ui.note(f"No repositories found below {launch_dir}.")
         return []
@@ -446,9 +373,9 @@ def run(cwd: Path, args: list[str], *, undo: bool = False) -> None:
         return
     if len(args) == 1:
         session_id = args[0]
-        launch_project = CLAUDE_DIR / "projects" / encode_project_path(cwd)
+        launch_project = _claude_dir() / "projects" / encode_project_path(cwd)
         transcript = launch_project / f"{session_id}.jsonl"
-        repos = _repos_below(cwd)
+        repos = repos_below(cwd)
         repo = guess_repo(transcript, cwd, repos) if transcript.is_file() else None
         if repo is None:
             raise KilnError("Usage: ion repo session move <id> <repo>")
