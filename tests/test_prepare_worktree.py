@@ -43,3 +43,16 @@ def test_worktree_copies_ignored_env_and_skips_tracked_example(
     )
     assert (created / "frontend" / ".vercel" / "project.json").read_text(encoding="utf-8") == "{}\n"
     assert capsys.readouterr().out.strip().splitlines()[-1] == str(created)
+
+
+def test_worktree_attaches_a_branch_that_already_exists(tmp_path: Path) -> None:
+    _git(tmp_path, "init", "-q", "-b", "develop")
+    _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "init")
+    _git(tmp_path, "branch", "feat/started")
+
+    created = worktree.create_worktree(tmp_path, "feat/started")
+
+    head = subprocess.run(
+        ["git", "branch", "--show-current"], cwd=created, capture_output=True, text=True, check=True
+    )
+    assert head.stdout.strip() == "feat/started"
