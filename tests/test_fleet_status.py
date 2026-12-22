@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from ion_repo import fleet
+from ion_repo.shell import capture
 
 ANSWERS = "_commit: v0.4.13\n_src_path: https://github.com/antoine-tena/ion-repo.git\n"
 
@@ -84,7 +85,6 @@ def test_one_git_call_per_repo_gives_branch_and_tree(
     detached = make_repo(tmp_path / "detached")
     git(detached, "switch", "-q", "--detach")
     calls: list[Path] = []
-    capture = fleet.capture
 
     def counted(command: list[str], root: Path) -> str:
         calls.append(root)
