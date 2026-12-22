@@ -99,6 +99,11 @@ class UserConfig:
     frozen_repos: tuple[str, ...] = ()
     # Reference repo measured read-only and after `ion repo fix` at `ion repo version cut`.
     reference_repo: Path | None = None
+    # What `ion repo new` asks once per machine: the language of the person's repos, whether they
+    # code, and what they know, box to level (`profile.py`; None: never asked, empty: declined).
+    language: str | None = None
+    developer: bool | None = None
+    profile: tuple[tuple[str, str], ...] | None = None
 
 
 def config_dir() -> Path:
@@ -155,6 +160,8 @@ def load_config() -> UserConfig:
     palette = values.get("statusline_palette")
     frozen = values.get("frozen_repos", [])
     reference = values.get("reference_repo")
+    developer = values.get("developer")
+    profile = values.get("profile")
     return UserConfig(
         system=values.get("system"),
         owner=values.get("owner"),
@@ -169,6 +176,11 @@ def load_config() -> UserConfig:
         update_reminders=values.get("update_reminders"),
         frozen_repos=tuple(str(repo) for repo in frozen) if isinstance(frozen, list) else (),
         reference_repo=Path(reference).expanduser() if reference else None,
+        language=values.get("language"),
+        developer=developer if isinstance(developer, bool) else None,
+        profile=tuple((box, str(level)) for box, level in profile.items())
+        if isinstance(profile, dict)
+        else None,
     )
 
 
@@ -211,6 +223,12 @@ def save_config(config: UserConfig) -> None:
         lines.append("frozen_repos = [" + ", ".join(f'"{r}"' for r in config.frozen_repos) + "]")
     if config.reference_repo:
         lines.append(f'reference_repo = "{config.reference_repo}"')
+    if config.language:
+        lines.append(f'language = "{config.language}"')
+    if config.developer is not None:
+        lines.append(f"developer = {str(config.developer).lower()}")
+    if config.profile is not None:  # a table: last, after every plain key
+        lines += ["", "[profile]", *(f'{box} = "{level}"' for box, level in config.profile)]
     path = config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines) + "\n")

@@ -1,7 +1,7 @@
 {%- if backend == 'cli' -%}
 ---
 name: run
-description: Run the `{{ name }}` command for the user ({{ description | replace('"', "'") | trim('.') }}). Use when the user asks for what {{ name }} does, or names it.
+description: Run the `{{ name }}` command for the user ({{ description | replace('"', "'") | replace(': ', ', ') | trim('.') }}). Use when the user asks for what {{ name }} does, or names it.
 argument-hint: "[arguments of {{ name }}]"
 ---
 
@@ -16,7 +16,7 @@ tool's real skills, one folder per verb (`skills/<verb>/SKILL.md`, `name` = the 
 {%- else -%}
 ---
 name: run
-description: Example skill of the {{ plugin_name }} plugin ({{ description | replace('"', "'") | trim('.') }}). Use when the user names {{ plugin_name }}.
+description: Example skill of the {{ plugin_name }} plugin ({{ description | replace('"', "'") | replace(': ', ', ') | trim('.') }}). Use when the user names {{ plugin_name }}.
 ---
 
 <!-- First skill of the plugin: replace it with the real ones, one folder per verb
