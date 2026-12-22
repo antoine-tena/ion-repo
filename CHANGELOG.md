@@ -7,6 +7,7 @@ releases a project crosses; `kiln version cut` drafts the entry of the release i
 entries before v0.4.0 quote kiln's former French names.
 
 ## Unreleased
+- ion-repo is now under `MIT OR Apache-2.0`, your choice; what it writes in your repo is yours, under MIT-0: no notice to keep.
 - **Breaking**: `ion repo new` in a terminal asks about your situation, not about tools: what it is for, who uses it, who works on it, what happens if it breaks (the size follows), private or open source; then a recap where a number changes its line. `--tailored` asks everything and replaces `--all-questions`, still read with a warning. Outside a terminal, with `--defaults`, or with the type, the size and the language given, nothing changes.
 - `ion repo set profile`: say once per machine what you know well, a little, or want to learn; the advised stack fits it, and Claude Code reads it in every session.
 - `ion repo new` in a repo that already holds code offers `ion repo adopt`.

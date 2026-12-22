@@ -352,6 +352,8 @@ def _license_name(root: Path, answers: dict[str, object]) -> str:
         return configured
     if (root / "LICENSE").is_file() or (root / "LICENSE.md").is_file():
         return "LICENSE"
+    if pair := sorted(path.name for path in root.glob("LICENSE-*")):
+        return " + ".join(pair)
     return "—"
 
 
