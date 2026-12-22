@@ -4,6 +4,34 @@
   "files.eol": "\n",
   "files.insertFinalNewline": true,
   "files.trimTrailingWhitespace": true,
+  "files.exclude": {
+    "**/.cache": true
+{%- if backend in ['django', 'fastapi', 'data', 'cli'] or frontend in ['streamlit', 'dash'] %},
+    "**/__pycache__": true,
+    "**/.mypy_cache": true,
+    "**/.pytest_cache": true,
+    "**/.ruff_cache": true
+{%- endif %}
+{%- if frontend in ['nuxt', 'next', 'astro', 'vite-react', 'tauri'] or fleet %},
+    "**/node_modules": true,
+    "**/.eslintcache": true
+{%- endif %}
+{%- if frontend == 'nuxt' %},
+    "**/.nuxt": true,
+    "**/.output": true,
+    "**/.nitro": true,
+    "**/.data": true
+{%- endif %}
+{%- if frontend == 'next' %},
+    "**/.next": true
+{%- endif %}
+{%- if frontend == 'astro' or fleet %},
+    "**/.astro": true
+{%- endif %}
+{%- if backend == 'java' or frontend == 'tauri' %},
+    "**/target": true
+{%- endif %}
+  },
   "search.exclude": {
     ".claude/worktrees": true
   },
