@@ -1239,14 +1239,14 @@ def _dispatch_waive(root: Path, arguments: argparse.Namespace) -> None:
 
 
 def _dispatch_fleet(arguments: argparse.Namespace) -> None:
-    from ion_repo import fleet
+    from ion_repo import fleet, fleet_releases
     from ion_repo.dev.menu import is_interactive
 
     code_dir = load_config().code_dir
     fleet.require_code_dir(code_dir)
     if arguments.command == "status":
         if arguments.releases:
-            fleet.show_releases(code_dir)
+            fleet_releases.show_releases(code_dir)
         else:
             fleet.show_status(code_dir)
     else:
