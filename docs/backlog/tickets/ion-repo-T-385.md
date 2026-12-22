@@ -1,7 +1,7 @@
 # ion-repo#T-385 · `ion repo session move`: a session filed under its repo afterwards
 - **Type**: improvement
 - **Priority**: 🟡 normal
-- **Status**: todo (branch fix/t153-t385-t386-local-and-sessions, 2026-12-22: two boxes left, see the end)
+- **Status**: todo (branch fix/t153-t385-t386-local-and-sessions, 2026-12-22: one box left, see the end)
 - **Opened**: 2026-10-30
 - **Effort**: S · **Owner**: — · **Due**: —
 - **Origin**: the user, 2026-10-30, after a session started in `~/code` created the repo
@@ -28,16 +28,10 @@ still being written. Filing it afterwards is the need, not avoiding the restart.
   append the tail to the head. The `memory/` of a project folder whose path no longer exists moves
   too (MEMORY.md lines merged). Project folder names start with `-`: shell tools take them for
   options, so work in Python or with `./`. Keep a journal of the moves to undo them.
-- [ ] Learned by moving the Ion family on 2026-10-31: a folder moved under open sessions also needs
-  its worktrees repaired (`git worktree repair`), editable tools reinstalled, `.venv` dropped, the
-  paths in `~/.claude` rewritten, a forward left at the old path. A symlink between project folders
-  makes one session appear twice: `ion learn digest <id>` then refuses it as ambiguous.
 
 Left (2026-12-22):
-- `cwd` left as it is: done and tested on made-up transcripts. `claude --resume <id>` from the
-  repo was not run: it needs a signed-in interactive session. A person moves one real closed
-  session and resumes it.
-- The 2026-10-31 lessons are about moving a folder, not a session: of them, only "no symlink
-  between project folders" concerns `session move` (none is made). Repairing worktrees,
-  reinstalling tools, dropping `.venv`, rewriting paths in `~/.claude` and the forward belong to a
-  folder move no command does yet: a ticket of its own, or out of this one.
+- `cwd` left as it is: done and tested on made-up transcripts. `--resume` from the repo was not
+  run: it needs a signed-in session. To try, with one closed session started above a repo, from
+  that starting folder: `ion repo session move <id> <repo>`, then `cd <repo> && claude --resume <id>`
+  (back with `ion repo session move --undo`).
+- The 2026-10-31 folder-move lessons are ion-repo#T-487.
