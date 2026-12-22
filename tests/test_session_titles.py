@@ -30,7 +30,7 @@ def _record(home: Path, **fields: object) -> Path:
     return path
 
 
-def _hook(script: str, payload: dict[str, str]) -> dict[str, Any]:
+def _hook(script: str, payload: dict[str, Any]) -> dict[str, Any]:
     done = subprocess.run(
         [sys.executable, str(PLUGIN / "hooks" / script)],
         input=json.dumps({"session_id": SID, **payload}),
@@ -103,3 +103,44 @@ def test_our_own_title_does_not_stop_the_next_name(home: Path) -> None:
         patch.setenv("CLAUDE_CODE_SESSION_ID", SID)
         assert pause.auto_name(repo, "tax rates", branch="feat/tax", claude_dir=claude) == record
     assert json.loads(record.read_text(encoding="utf-8"))["titles"] == ["cart totals"]
+
+
+@pytest.mark.parametrize(
+    "command", ["ion repo worktree feat/tax", "cd /x && ion-repo worktree 'feat/tax'"]
+)
+def test_a_subagent_s_worktree_leaves_the_parent_s_name_and_title(
+    home: Path, monkeypatch: pytest.MonkeyPatch, command: str
+) -> None:
+    record = _record(home, name="cart totals", titles=["cart totals"])
+    before = record.read_text(encoding="utf-8")
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", SID)
+    repo = home / "repo"
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    call = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(repo)}
+
+    _hook("pre_bash.py", {**call, "agent_id": "agent-1"})
+
+    assert pause.auto_name(repo, "tax", branch="feat/tax", claude_dir=home) is None
+    assert record.read_text(encoding="utf-8") == before
+    assert _hook("first_prompt.py", {"session_title": "cart totals"}) == {}
+
+    _hook("pre_bash.py", call)  # the session itself then takes that branch
+
+    assert pause.auto_name(repo, "tax", branch="feat/tax", claude_dir=home) == record
+
+
+def test_a_ticket_started_by_a_subagent_names_nobody(home: Path) -> None:
+    repo = home / "repo"
+    subprocess.run(["git", "init", "-q", "-b", "feat/tax", str(repo)], check=True)
+    ticket = repo / "docs" / "backlog" / "tickets" / "shop-T-13.md"
+    ticket.parent.mkdir(parents=True)
+    ticket.write_text(
+        "# shop#T-13 · Tax\n- **Status**: in progress — branch feat/tax\n", encoding="utf-8"
+    )
+    edit = {"tool_name": "Edit", "tool_input": {"file_path": str(ticket)}, "cwd": str(repo)}
+    record = home / "state" / "ion-repo" / "sessions" / f"{SID}.json"
+
+    _hook("check_file.py", {**edit, "agent_id": "agent-1"})
+    assert not record.exists()
+    _hook("check_file.py", edit)
+    assert json.loads(record.read_text(encoding="utf-8"))["name"] == "shop#T-13: Tax"

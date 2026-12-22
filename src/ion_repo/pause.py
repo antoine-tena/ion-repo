@@ -97,6 +97,9 @@ def auto_name(
     if not current_branch or current_branch in SHARED_BRANCHES:
         return None
     sessions = config.state_dir() / SESSIONS_DIR
+    # Asked for by a subagent, which has this session id (noted by the PreToolUse hook).
+    if (sessions / f"{session}.subagent-branches" / current_branch.replace("/", "-")).exists():
+        return None
     path = sessions / f"{session}.json"
     existing = _read_session(path)
     # A record written before `manual` existed carries the person's name too.

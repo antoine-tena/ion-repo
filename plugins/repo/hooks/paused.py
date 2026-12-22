@@ -8,6 +8,7 @@ One file per session in `~/.local/state/ion-repo/sessions/<id>.json`, written by
 
 import datetime
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -17,6 +18,9 @@ import reminders
 SESSIONS_DIR = reminders.ION_REPO_STATE / "sessions"
 CLAUDE_DIR = Path.home() / ".claude"
 SHARED_BRANCHES = {"main", "master", "develop", "trunk"}
+WORKTREE_COMMAND = re.compile(
+    r"\bion(?:-repo| repo)\s+worktree\s+(?:-\S+\s+)*[\"']?([^\s\"';&|<>]+)"
+)
 
 
 def _read_record(path: Path) -> dict[str, object]:
@@ -74,6 +78,26 @@ def _titles(record: dict[str, object]) -> list[str]:
     """The titles ion-repo gave the session in Claude Code: any other one is the person's."""
     titles = record.get("titles")
     return [str(one) for one in titles] if isinstance(titles, list) else []
+
+
+def note_worktree(payload: dict) -> None:
+    """A subagent has its parent's session id, and `ion repo worktree` cannot tell them apart:
+    the PreToolUse hook can (`agent_id`), and notes the branches a subagent asks for, which
+    then name nobody (`ion_repo.pause.auto_name`). A file per branch: subagents run together."""
+    session_id = str(payload.get("session_id") or "")
+    command = str((payload.get("tool_input") or {}).get("command") or "")
+    if not session_id or "/" in session_id:
+        return
+    for branch in WORKTREE_COMMAND.findall(command):
+        note = SESSIONS_DIR / f"{session_id}.subagent-branches" / branch.replace("/", "-")
+        try:
+            if payload.get("agent_id"):
+                note.parent.mkdir(parents=True, exist_ok=True)
+                note.touch()
+            else:
+                note.unlink(missing_ok=True)
+        except OSError:
+            pass  # a name is never worth a refused command
 
 
 def title_to_set(payload: dict) -> str:

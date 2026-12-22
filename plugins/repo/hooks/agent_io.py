@@ -25,6 +25,7 @@ class Call(NamedTuple):
     result: str  # what agy's tool returned, after it ran
     session_id: str = ""
     transcript_path: str = ""
+    agent_id: str = ""  # set inside a Claude Code subagent
 
 
 def agent_of(payload: dict[str, Any]) -> str:
@@ -57,6 +58,7 @@ def parse(payload: dict[str, Any]) -> Call:
         "",
         str(payload.get("session_id") or ""),
         str(payload.get("transcript_path") or ""),
+        str(payload.get("agent_id") or ""),
     )
 
 

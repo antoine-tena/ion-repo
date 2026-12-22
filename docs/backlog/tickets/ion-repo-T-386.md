@@ -32,5 +32,7 @@ Done on 2026-12-22: the titles given are noted in the session's record (`titles`
 `custom-title` Claude Code writes from them still counts as ion-repo's. Tested with the payloads
 the documentation gives, not in a live Claude Code session.
 
-Decided: ion-repo keeps its own file. An agent that creates a worktree shares its parent's session id,
-so the parent takes the name of the last branch created.
+Decided: ion-repo keeps its own file. A subagent shares its parent's session id and names
+nobody: the hooks see its `agent_id` (a command it runs does not). `PreToolUse` notes the branch
+of its `ion repo worktree`, which `auto_name` then skips; `PostToolUse` skips the tickets it
+starts. Not seen: a worktree command hidden in a script file, or run with the plugin off.
