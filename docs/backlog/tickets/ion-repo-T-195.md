@@ -1,7 +1,7 @@
 # ion-repo#T-195 · Fixes that close and stay closed: `ion repo score --fix`, a fix block per rule
 - **Type**: improvement
 - **Priority**: 🟡 normal
-- **Status**: in progress — branch feat/t176-t195-fix-options, since 2026-12-22; code done in ion-score (same branch name, 7c28e5e, `ion repo check` green); waits for the next ion-score release
+- **Status**: in progress — branch feat/t176-t195-fix-options, since 2026-12-22; code done in ion-score (same branch name, 2e54d17, `ion repo check` green); waits for the next ion-score release
 - **Opened**: 2026-10-25
 - **Effort**: M · **Owner**: — · **Due**: —
 - **Origin**: ion-repo score ideas of 24 October 2026 (Mature tools as detectors, Rule format v2 and
