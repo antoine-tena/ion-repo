@@ -2,7 +2,7 @@
 
 PostgreSQL enforces non-overlapping `[starts_at, ends_at)` ranges per resource via a GiST
 `ExclusionConstraint` on `tstzrange(starts_at, ends_at, '[)')` and the resource column. The
-app's migration must enable `BtreeGistExtension()` before creating the constraint.
+app's migration must create the `btree_gist` extension before the constraint, with `RunSQL`.
 """
 
 from django.contrib.postgres.constraints import ExclusionConstraint

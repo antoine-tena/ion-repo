@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, NoReturn
 
 from ion_score import ui
 
-from ion_repo import banner, renames, tool_update
+from ion_repo import banner, renames, repo_update, telemetry, tool_update
 from ion_repo.config import load_config
 from ion_repo.shell import KilnError, repo_root
 from ion_repo.versions import installed_version
@@ -51,6 +51,7 @@ COMMAND_GROUPS = (
             "backlog",
             "session",
             "worktree",
+            "cleanup",
             "pause",
             "token",
             "frame",
@@ -80,6 +81,8 @@ LEGACY_OPTIONS = {
         "--statut": "--status",
     },
     "set": {"--poste": "--global"},
+    # Copier's raw questionnaire, before ion-repo#T-184.
+    "new": {"--all-questions": "--tailored"},
 }
 NO_RECAP_COMMANDS = frozenset(
     {
@@ -95,6 +98,7 @@ NO_RECAP_COMMANDS = frozenset(
         "pause",
         "token",
         "worktree",
+        "cleanup",
         "open",
         "frame",
         "eval-skills",
@@ -286,6 +290,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_pause_command(commands)
     _add_token_command(commands)
     _add_worktree_command(commands)
+    _add_cleanup_command(commands)
     _add_open_command(commands)
     _add_frame_command(commands)
     _add_eval_skills_command(commands)
@@ -580,6 +585,21 @@ def _add_worktree_command(commands: argparse._SubParsersAction[_KilnParser]) -> 
     worktree_parser.add_argument("branch", help="branch name (e.g. feat/my-feature)")
 
 
+def _add_cleanup_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
+    cleanup_parser = commands.add_parser(
+        "cleanup", help="classify worktrees and branches, remove safe ones, or undo"
+    )
+    cleanup_parser.add_argument(
+        "--dry-run", action="store_true", help="classify without removing anything"
+    )
+    cleanup_parser.add_argument(
+        "--undo",
+        action="store_true",
+        help="restore worktrees and branches removed by the last cleanup",
+    )
+    cleanup_parser.add_argument("--json", action="store_true", help="output the report as JSON")
+
+
 def _add_open_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
     open_parser = commands.add_parser(
         "open", help="open a page, file or folder on the person's desktop (WSL included)"
@@ -719,7 +739,9 @@ def _add_new_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
     new_parser.add_argument("--no-install", action="store_true", help="install nothing")
     new_parser.add_argument("--template", help="template source (path or git URL)")
     new_parser.add_argument(
-        "--all-questions", action="store_true", help="ask every question of the template"
+        "--tailored",
+        action="store_true",
+        help="every question: your profile, the project, its risks, ion-repo's settings",
     )
     new_parser.add_argument(
         "--defaults",
@@ -886,20 +908,43 @@ def _new_project_request(arguments: argparse.Namespace) -> new.NewProjectRequest
             answers[renames.ANSWER_KEYS.get(key, key)] = settings._scalar(raw_value)
         if piece_data:
             piece_answers = settings.parse_piece_assignments(piece_data)
-    if not arguments.all_questions and not arguments.defaults:
-        from ion_repo import questions
+    from ion_repo import interview
 
-        answers = questions.ask_essentials(answers)
+    plan = interview.interview(answers, tailored=arguments.tailored, defaults=arguments.defaults)
     return new.NewProjectRequest(
         destination=directory,
-        answers=answers,
+        answers=plan.answers,
         template=arguments.template,
         should_install=not arguments.no_install,
         should_publish=not arguments.no_github,
-        all_questions=arguments.all_questions,
         defaults=arguments.defaults,
         piece_answers=piece_answers,
+        context=plan.context,
+        is_open_source=plan.is_open_source,
     )
+
+
+def _adopts_instead(arguments: argparse.Namespace) -> bool:
+    """A folder that already holds code: `ion repo adopt` offered, in a terminal, before any
+    question. Elsewhere `ion repo new` refuses the folder, as it always did."""
+    directory: Path | None = arguments.directory
+    if directory is None or arguments.defaults or not sys.stdin.isatty():
+        return False
+    if not directory.is_dir() or not any(directory.iterdir()):
+        return False
+    if not (directory / ".git").exists():
+        raise KilnError(
+            f"{directory} already holds files: commit them in a git repo, then ion repo adopt there"
+        )
+    from ion_repo import adopt
+    from ion_repo.prompting import Prompter
+
+    question = f"{directory} already holds code. Bring it to ion-repo's level (ion repo adopt)?"
+    if not Prompter().confirm(question, default=True):
+        raise KilnError(f"{directory} already exists and is not empty")
+    size = arguments.size or adopt.DEFAULT_SIZE
+    adopt.adopt_project(directory.resolve(), size=size, template=arguments.template)
+    return True
 
 
 def _ask_project_name() -> str:
@@ -935,6 +980,8 @@ def dispatch(arguments: argparse.Namespace) -> list[str]:
     if arguments.command == "new":
         from ion_repo import new
 
+        if _adopts_instead(arguments):
+            return []
         request = _new_project_request(arguments)
         return new.next_steps(request, new.create_project(request))
     if arguments.command == "doctor":
@@ -972,6 +1019,15 @@ def dispatch(arguments: argparse.Namespace) -> list[str]:
         from ion_repo import worktree
 
         worktree.create_worktree(Path.cwd(), arguments.branch)
+    elif arguments.command == "cleanup":
+        from ion_repo import cleanup
+
+        cleanup.cleanup(
+            Path.cwd(),
+            dry_run=arguments.dry_run,
+            undo=arguments.undo,
+            as_json=arguments.json,
+        )
     elif arguments.command == "open":
         from ion_repo import desktop
 
@@ -1355,9 +1411,12 @@ def main() -> None:
                 show_home(parser)
                 return
             arguments = parser.parse_args(modernize(raw_args))
+            if not _is_report(arguments):
+                telemetry.ensure_telemetry(load_config())
             started = time.monotonic()
             try:
-                steps = dispatch(arguments)
+                with telemetry.recorded(arguments.command):
+                    steps = dispatch(arguments)
             except KilnError:
                 _recap(arguments, started, succeeded=False)
                 raise
@@ -1366,6 +1425,7 @@ def main() -> None:
                 ui.panel("Next steps", steps)
             if not _is_report(arguments):
                 tool_update.offer(arguments.command)
+                repo_update.offer(arguments.command)
         except KilnError as error:
             if ui.is_styled(sys.stderr):
                 ui.error(str(error))

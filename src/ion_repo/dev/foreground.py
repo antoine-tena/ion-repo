@@ -19,12 +19,13 @@ from typing import IO
 
 from ion_score import ui
 
+from ion_repo import palette
 from ion_repo.dev.ports import Ports
 from ion_repo.dev.processes import runs_beyond_front, signal_group, spawn
 from ion_repo.stack import Command, load_stack
 
 # Color of each process's prefix, in launch order.
-PREFIX_COLORS = (ui.FIRE, ui.MOSS, ui.GLOW, ui.CHEEK)
+PREFIX_COLORS = (palette.VIOLET, ui.MOSS, ui.GLOW, ui.CHEEK)
 STOP_SECONDS = 10
 _print_lock = threading.Lock()
 
