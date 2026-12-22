@@ -11,7 +11,7 @@ import yaml
 from ion_score.score import Finding, Report
 from test_template import ANSWERS, TEMPLATE_DIR, generate
 
-from ion_repo import adopt, agents, cli, doctor, new, plain_roadmap, questions, update
+from ion_repo import adopt, agents, cli, doctor, new, plain_roadmap, update
 from ion_repo.config import AGENTS, UserConfig, load_config, save_config
 from ion_repo.instructions import CLAUDE_POINTER, GEMINI_POINTER
 from ion_repo.machine import apply_machine
@@ -373,7 +373,6 @@ def test_a_new_repo_takes_the_machine_s_agents(
         return cli._new_project_request(arguments).answers.get("agents")
 
     monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
-    monkeypatch.setattr(questions, "ask_essentials", lambda answers: answers)
 
     assert asked() is None
     save_config(UserConfig(agents=("codex",)))
