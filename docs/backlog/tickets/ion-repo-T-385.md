@@ -1,7 +1,7 @@
 # ion-repo#T-385 · `ion repo session move`: a session filed under its repo afterwards
 - **Type**: improvement
 - **Priority**: 🟡 normal
-- **Status**: todo (branch fix/t153-t385-t386-local-and-sessions, 2026-12-22: one box left, see the end)
+- **Status**: todo — since 2026-12-22 the command, its undo and its guess are on develop; left: `--resume` tried from the repo, see the end
 - **Opened**: 2026-10-30
 - **Effort**: S · **Owner**: — · **Due**: —
 - **Origin**: the user, 2026-10-30, after a session started in `~/code` created the repo

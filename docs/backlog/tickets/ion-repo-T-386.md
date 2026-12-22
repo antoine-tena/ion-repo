@@ -1,7 +1,7 @@
 # ion-repo#T-386 · Sessions named on their own: at the branch, then at the ticket
 - **Type**: improvement
 - **Priority**: 🟡 normal
-- **Status**: todo (done here on 2026-12-22, ion-learn's box left)
+- **Status**: todo — since 2026-12-22 the names and Claude Code's title are on develop; left: ion-learn's box, in its repo
 - **Opened**: 2026-10-30
 - **Effort**: S · **Owner**: — · **Due**: —
 - **Origin**: the user, 2026-10-30: which Ion tool should rename Claude sessions? ion-repo, not
