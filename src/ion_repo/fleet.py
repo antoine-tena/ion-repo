@@ -68,6 +68,13 @@ class PreparedRepo:
     integration: str
     outcome: str
     is_clean: bool
+    # Where an update left on its branch stopped, for the next `--prepare` run (fleet_prepare).
+    stage: str = ""
+
+
+# `stage`: the template's conflicts stopped the update, or it is whole and was checked.
+STOPPED_AT_CONFLICTS = "conflicts"
+PREPARED = "prepared"
 
 
 # A repo with this file at its root stays out of the commands over all repos: a witness that must
@@ -158,27 +165,6 @@ STATUS_COLUMNS = (
     ("waived", 6),
 )
 
-RELEASE_COLUMNS = (
-    ("repo", 30),
-    ("ahead", 7),
-    ("tag", 12),
-    ("license", 9),
-    ("pypi", 16),
-    ("deploy", 14),
-)
-
-
-@dataclass(frozen=True)
-class ReleaseStatus:
-    """Release readiness of one repo of the code folder."""
-
-    ahead: int | None
-    last_tag: str
-    license: str
-    pypi_name: str
-    deployment: str
-    blockers: tuple[str, ...]
-
 
 def show_status(code_dir: Path) -> None:
     header = " ".join(f"{title:<{width}}" for title, width in STATUS_COLUMNS) + " stack"
@@ -227,10 +213,14 @@ def _format_adopted_state(refs: set[str], public: str | None) -> str:
 
 
 def _inspect_repo(root: Path) -> _RepoSnapshot:
+    # Branch and tree in one git call: header lines start with `# `, the others are changes.
+    command = ["git", "status", "--porcelain=v2", "--branch", "--no-ahead-behind"]
+    lines = capture(command, root).splitlines()
+    heads = [line.removeprefix("# branch.head ") for line in lines if "# branch.head " in line]
     return _RepoSnapshot(
         waivers=load(root),
-        branch=capture(["git", "branch", "--show-current"], root),
-        is_dirty=bool(capture(["git", "status", "--porcelain"], root)),
+        branch="".join(head for head in heads if head != "(detached)"),
+        is_dirty=any(not line.startswith("# ") for line in lines),
         stack=load_stack(root),
         size=answers_if_any(root).get("size", "?"),
     )
@@ -270,159 +260,6 @@ def _waiver_count(waivers: Waivers) -> str:
     return f"{len(waivers.actives)}{' !' if waivers.errors else ''}"
 
 
-def show_releases(code_dir: Path) -> None:
-    """Lists every repo of the code folder with what it has to release and what blocks it."""
-    header = " ".join(f"{title:<{width}}" for title, width in RELEASE_COLUMNS) + " blockers"
-    print(" ", ui.paint(header.upper(), palette.TITLE, bold=True))
-    roots = [repo.root for repo in find_repos(code_dir)] + find_adopted(code_dir)
-    ready_count = 0
-    blocked_count = 0
-    for root in roots:
-        info = release_status(root)
-        if info.ahead:
-            if info.blockers:
-                blocked_count += 1
-            else:
-                ready_count += 1
-        _print_release_status(code_dir, root, info)
-    if ready_count or blocked_count:
-        parts = []
-        if ready_count:
-            parts.append(ui.paint(f"{ready_count} ready to release", ui.MOSS))
-        if blocked_count:
-            parts.append(ui.paint(f"{blocked_count} ahead but blocked", ui.FIRE))
-        print(f"\n  {', '.join(parts)}")
-
-
-def release_status(root: Path) -> ReleaseStatus:
-    """Computes commits ahead of `main`, last tag, license, `pypi_name`, deployment and blockers."""
-    answers = answers_if_any(root)
-    waivers = load(root)
-    is_dirty = bool(capture(["git", "status", "--porcelain"], root))
-    main_ref = _resolve_ref(root, "refs/heads/main", "refs/remotes/origin/main")
-    integration = integration_branch(root)
-    target_ref = _resolve_ref(
-        root, f"refs/heads/{integration}", f"refs/remotes/origin/{integration}", "HEAD"
-    )
-    ahead = _commits_ahead(root, main_ref, target_ref)
-    tags = capture(["git", "tag", "--sort=-v:refname"], root).splitlines()
-    last_tag = tags[0] if tags else "—"
-    license_name = _license_name(root, answers)
-    pypi_name = str(answers.get("pypi_name") or "")
-    deployment = _deployment_summary(root, answers)
-    blockers = _release_blockers(
-        root,
-        answers,
-        main_ref=main_ref,
-        is_dirty=is_dirty,
-        waivers=waivers,
-        license_name=license_name,
-    )
-    return ReleaseStatus(
-        ahead=ahead,
-        last_tag=last_tag,
-        license=license_name,
-        pypi_name=pypi_name,
-        deployment=deployment,
-        blockers=tuple(blockers),
-    )
-
-
-def _resolve_ref(root: Path, *candidates: str) -> str | None:
-    for ref in candidates:
-        if _has_ref(root, ref):
-            return ref
-    return None
-
-
-def _commits_ahead(root: Path, main_ref: str | None, target_ref: str | None) -> int | None:
-    if main_ref is None or target_ref is None:
-        return None
-    if main_ref == target_ref:
-        return 0
-    try:
-        return int(capture(["git", "rev-list", "--count", f"{main_ref}..{target_ref}"], root))
-    except KilnError, ValueError:
-        return None
-
-
-def _license_name(root: Path, answers: dict[str, object]) -> str:
-    configured = str(answers.get("license") or "")
-    if configured:
-        return configured
-    if (root / "LICENSE").is_file() or (root / "LICENSE.md").is_file():
-        return "LICENSE"
-    if pair := sorted(path.name for path in root.glob("LICENSE-*")):
-        return " + ".join(pair)
-    return "—"
-
-
-def _deployment_summary(root: Path, answers: dict[str, object]) -> str:
-    if answers.get("production") is False:
-        return "no prod"
-    targets: list[str] = []
-    if answers.get("deploy") == "vps" or (root / "scripts/ops/deploy-backend.sh").is_file():
-        targets.append("vps")
-    if (
-        answers.get("frontend_deploy") == "vercel"
-        or (root / "scripts/ops/deploy-frontend.sh").is_file()
-    ):
-        targets.append("vercel")
-    if answers.get("pypi_publish") is True:
-        targets.append("pypi")
-    if answers.get("claude_plugin") is True:
-        targets.append("plugin")
-    return ", ".join(targets) if targets else "—"
-
-
-def _release_blockers(
-    root: Path,
-    answers: dict[str, object],
-    *,
-    main_ref: str | None,
-    is_dirty: bool,
-    waivers: Waivers,
-    license_name: str,
-) -> list[str]:
-    blockers: list[str] = []
-    if answers.get("production") is False:
-        blockers.append("production=false")
-    if main_ref is None:
-        blockers.append("no main")
-    if is_dirty:
-        blockers.append("dirty tree")
-    if waivers.errors:
-        blockers.append("expired waiver")
-    if answers.get("pypi_publish") is True:
-        if license_name == "—":
-            blockers.append("no license for PyPI")
-        if not (root / ".github/workflows/pypi.yml").is_file():
-            blockers.append("no pypi.yml")
-    return blockers
-
-
-def _print_release_status(code_dir: Path, root: Path, info: ReleaseStatus) -> None:
-    if info.ahead is None:
-        ahead_text, ahead_color = "—", ui.STONE
-    elif info.ahead == 0:
-        ahead_text, ahead_color = "0", ui.STONE
-    else:
-        ahead_text = f"+{info.ahead}"
-        ahead_color = ui.FIRE if info.blockers else ui.MOSS
-    pypi_text = info.pypi_name or "—"
-    blockers_text = ", ".join(info.blockers) if info.blockers else "—"
-    print(
-        " ",
-        ui.paint(f"{root.relative_to(code_dir)!s:<30}", bold=True),
-        ui.paint(f"{ahead_text:<7}", ahead_color),
-        ui.paint(f"{info.last_tag:<12}", ui.STONE_LIGHT if info.last_tag != "—" else ui.STONE),
-        ui.paint(f"{info.license:<9}", ui.STONE_LIGHT if info.license != "—" else ui.STONE),
-        ui.paint(f"{pypi_text:<16}", ui.STONE_LIGHT if info.pypi_name else ui.STONE),
-        ui.paint(f"{info.deployment:<14}", ui.STONE),
-        ui.paint(blockers_text, ui.FIRE if info.blockers else ui.STONE),
-    )
-
-
 def update_all(
     code_dir: Path,
     *,
@@ -442,7 +279,9 @@ def update_all(
     roots = [repo.root for repo in find_repos(code_dir)] + find_adopted(code_dir)
     frozen = {code_dir / repo for repo in load_config().frozen_repos}
     if prepare:
-        _prepare_and_merge_all(
+        from ion_repo import fleet_prepare
+
+        fleet_prepare.prepare_and_merge_all(
             code_dir,
             roots,
             frozen,
@@ -461,7 +300,7 @@ def update_all(
         return update_one(root, allow_major=allow_major)
 
     started = time.monotonic()
-    _, _, left = _run_fleet(code_dir, roots, work, verbose=verbose)
+    _, _, left = run_fleet(code_dir, roots, work, verbose=verbose)
     if verbose:
         return
     total = ui.format_duration(time.monotonic() - started)
@@ -471,7 +310,7 @@ def update_all(
         ui.success(f"{len(roots)} repos updated in {total}")
 
 
-def _run_fleet(
+def run_fleet(
     code_dir: Path,
     roots: list[Path],
     work: Callable[[Path], str],
@@ -503,93 +342,6 @@ def _run_fleet(
             left += 1
             print(ui.paint(f"    log: {log}", ui.STONE_DARK), flush=True)
     return logs, width, left
-
-
-def _prepare_and_merge_all(
-    code_dir: Path,
-    roots: list[Path],
-    frozen: set[Path],
-    *,
-    allow_major: bool,
-    assume_yes: bool,
-    verbose: bool,
-    ask: Callable[[str], str] | None,
-) -> None:
-    clean: list[PreparedRepo] = []
-
-    def work(root: Path) -> str:
-        if root in frozen:
-            return FROZEN_OUTCOME
-        prepared = prepare_one(root, allow_major=allow_major)
-        if prepared.is_clean:
-            clean.append(prepared)
-        return prepared.outcome
-
-    started = time.monotonic()
-    logs, width, left = _run_fleet(code_dir, roots, work, verbose=verbose)
-    total = ui.format_duration(time.monotonic() - started)
-    if not clean:
-        if left:
-            ui.note(
-                f"\n{left} of {len(roots)} repos to finish by hand ({total}): each log says why"
-            )
-        else:
-            ui.success(f"{len(roots)} repos checked in {total}: nothing to merge")
-        return
-    ready_names = ", ".join(str(p.root.relative_to(code_dir)) for p in clean)
-    ui.note(f"\n{len(clean)} clean repos ready to merge: {ready_names}")
-    if left:
-        ui.note(f"{left} of {len(roots)} repos left on their branch (conflicts or failed checks)")
-    if not _confirm_merge(len(clean), assume_yes=assume_yes, ask=ask):
-        return
-    merge_left = _merge_clean_repos(code_dir, clean, logs=logs, width=width, verbose=verbose)
-    merged = len(clean) - merge_left
-    if left or merge_left:
-        ui.note(f"\n{merged} merged, {left + merge_left} of {len(roots)} repos to finish by hand")
-    else:
-        ui.success(f"{merged} repos merged ({len(roots)} checked)")
-
-
-def _confirm_merge(count: int, *, assume_yes: bool, ask: Callable[[str], str] | None) -> bool:
-    if assume_yes:
-        return True
-    if ask is None:
-        ui.note(
-            "Not merged, nobody to ask: clean repos stay on their branch "
-            "(re-run with --yes, or answer yes at a terminal)."
-        )
-        return False
-    try:
-        answer = ask(f"Merge {count} clean repos? [y/N] ").strip().lower()
-    except EOFError, KeyboardInterrupt:
-        answer = ""
-        print()
-    if answer not in ("y", "yes", "o", "oui"):
-        ui.note("Nothing merged: prepared branches and worktrees are kept.")
-        return False
-    return True
-
-
-def _merge_clean_repos(
-    code_dir: Path,
-    clean: list[PreparedRepo],
-    *,
-    logs: Path | None,
-    width: int,
-    verbose: bool,
-) -> int:
-    by_root = {prepared.root: prepared for prepared in clean}
-    if not verbose:
-        print()
-    _, _, merge_left = _run_fleet(
-        code_dir,
-        [prepared.root for prepared in clean],
-        lambda root: merge_prepared(by_root[root]),
-        verbose=verbose,
-        logs=logs,
-        suffix="-merge",
-    )
-    return merge_left
 
 
 def run_logged(label: str, log: Path, work: Callable[[], str]) -> str:
@@ -642,18 +394,19 @@ def _prepare_one(root: Path, *, allow_major: bool, push_on_failed_checks: bool) 
     worktree = root / WORKTREES_DIR / branch.replace("/", "-")
     try:
         _create_worktree(root, worktree, branch, integration)
-        _update_worktree(worktree, allow_major=allow_major)
+        update_worktree(worktree, allow_major=allow_major)
         # Checked only once the update is whole and changed something: the checks read the
         # conflicted files (pnpm-workspace.yaml), and a repo with nothing to take has no branch.
         conflicted = conflicted_files(worktree)
         if conflicted:
             outcome = f"conflicts to resolve ({', '.join(conflicted)}) in {worktree}"
-            return PreparedRepo(root, worktree, branch, integration, outcome, False)
+            return PreparedRepo(
+                root, worktree, branch, integration, outcome, False, STOPPED_AT_CONFLICTS
+            )
         if not capture(["git", "status", "--porcelain"], worktree):
             _remove_worktree(root, worktree, branch=branch)
             return PreparedRepo(root, worktree, branch, integration, "already up to date", False)
-        failed_checks = run_checks(worktree)
-        commit_in_batches(worktree)
+        failed_checks = check_and_commit(worktree)
         if failed_checks:
             if push_on_failed_checks:
                 run(["git", "push", "-q", "-u", "origin", branch], worktree)
@@ -666,10 +419,10 @@ def _prepare_one(root: Path, *, allow_major: bool, push_on_failed_checks: bool) 
                     f"failed checks ({', '.join(failed_checks)}): branch {branch}, "
                     f"worktree {worktree}"
                 )
-            return PreparedRepo(root, worktree, branch, integration, outcome, False)
+            return PreparedRepo(root, worktree, branch, integration, outcome, False, PREPARED)
     except KilnError as error:
         try:
-            cleared = _clear_stale_worktree(root, worktree, branch, integration)
+            cleared = clear_stale_worktree(root, worktree, branch, integration)
         except KilnError:
             cleared = False
         outcome = (
@@ -683,7 +436,15 @@ def _prepare_one(root: Path, *, allow_major: bool, push_on_failed_checks: bool) 
         integration,
         f"ready to merge into {integration} (branch {branch})",
         True,
+        PREPARED,
     )
+
+
+def check_and_commit(worktree: Path) -> list[str]:
+    """Checks the updated worktree, then commits; returns the checks that failed."""
+    failed_checks = run_checks(worktree)
+    commit_in_batches(worktree)
+    return failed_checks
 
 
 def merge_prepared(prepared: PreparedRepo) -> str:
@@ -707,12 +468,13 @@ def update_one(root: Path, *, allow_major: bool) -> str:
     return merge_prepared(prepared)
 
 
-def _update_worktree(worktree: Path, *, allow_major: bool) -> None:
-    """Installs, then updates the template and dependencies."""
+def update_worktree(worktree: Path, *, allow_major: bool, template: bool = True) -> None:
+    """Installs, then updates the template and dependencies; without `template`, only what
+    follows it (conversions, dependencies), once its conflicts are settled."""
     install_project(worktree)
     update_project(
         worktree,
-        should_update_template=True,
+        should_update_template=template,
         should_update_deps=True,
         allow_major=allow_major,
         should_check=False,
@@ -748,33 +510,26 @@ def _has_ref(root: Path, reference: str) -> bool:
     return found.returncode == 0
 
 
-def _clear_stale_worktree(root: Path, worktree: Path, branch: str, integration: str) -> bool:
+def clear_stale_worktree(root: Path, worktree: Path, branch: str, integration: str) -> bool:
     """Removes the worktree and branch of an update that left nothing (no change, no commit of
-    its own), so that the next one starts afresh; never a changed worktree. Returns true if
+    its own), so that the next one starts afresh; never a worktree holding work. Returns true if
     nothing is left."""
+    if worktree.exists() and capture(["git", "status", "--porcelain"], worktree):
+        return False
+    exists = _has_ref(root, f"refs/heads/{branch}")
+    if exists and capture(["git", "rev-list", f"origin/{integration}..{branch}"], root):
+        return False
     if worktree.exists():
-        if capture(["git", "status", "--porcelain"], worktree):
-            return False
         run(["git", "worktree", "remove", str(worktree)], root)
     run(["git", "worktree", "prune"], root)
-    exists = subprocess.run(
-        ["git", "rev-parse", "-q", "--verify", f"refs/heads/{branch}"],
-        cwd=root,
-        check=False,
-        capture_output=True,
-    )
-    if exists.returncode != 0:
-        return True
-    own_commits = capture(["git", "rev-list", f"origin/{integration}..{branch}"], root)
-    if own_commits:
-        return False
-    run(["git", "branch", "-q", "-D", branch], root)
+    if exists:
+        run(["git", "branch", "-q", "-D", branch], root)
     return True
 
 
 def _create_worktree(root: Path, worktree: Path, branch: str, integration: str) -> None:
     run(["git", "fetch", "-q", "origin", integration], root)
-    if not _clear_stale_worktree(root, worktree, branch, integration):
+    if not clear_stale_worktree(root, worktree, branch, integration):
         raise KilnError(
             f"a previous update left work in {worktree} (branch {branch}):"
             " merge or remove it, then run again"
@@ -837,19 +592,20 @@ def _commit(worktree: Path, paths: list[str], message: str) -> None:
 
 
 def _merge_into_integration(worktree: Path, branch: str, integration: str) -> None:
-    """Merge commit on top of the published integration branch, pushed as is ([MERGE])."""
+    """Merge commit on top of the published integration branch, pushed as is ([MERGE]). On
+    failure the worktree goes back to its branch, without a merge in progress."""
     run(["git", "fetch", "-q", "origin", integration], worktree)
     run(["git", "switch", "-q", "--detach", f"origin/{integration}"], worktree)
-    run(
-        [
-            "git",
-            "merge",
-            "-q",
-            "--no-ff",
-            branch,
-            "-m",
-            f"Merge branch '{branch}' into {integration}",
-        ],
-        worktree,
-    )
-    run(["git", "push", "-q", "origin", f"HEAD:{integration}"], worktree)
+    message = f"Merge branch '{branch}' into {integration}"
+    try:
+        run(["git", "merge", "-q", "--no-ff", branch, "-m", message], worktree)
+        run(["git", "push", "-q", "origin", f"HEAD:{integration}"], worktree)
+    except KilnError:
+        abort_merge(worktree)
+        run(["git", "switch", "-q", branch], worktree)
+        raise
+
+
+def abort_merge(worktree: Path) -> None:
+    """Drops the merge in progress in `worktree`, if any."""
+    subprocess.run(["git", "merge", "--abort"], cwd=worktree, capture_output=True, check=False)
