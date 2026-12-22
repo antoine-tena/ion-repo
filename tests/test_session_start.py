@@ -43,6 +43,9 @@ def hook(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     monkeypatch.setattr(module, "kiln_repo", lambda cwd: (tmp_path / "myapp", "8e6427b"))
     monkeypatch.setattr(module, "installed_kiln", lambda: ("git", "ancien"))
     monkeypatch.setattr(module, "fetch_changelog", lambda tag: CHANGELOG)
+    monkeypatch.setattr(module, "machine_settings", dict)
+    monkeypatch.setattr(module, "kiln_checkout", lambda: None)
+    monkeypatch.setattr(module, "changes_template", lambda commit, tag: True)
     return module
 
 
@@ -93,7 +96,10 @@ def test_releases_order_by_number_not_by_text() -> None:
     assert not hook.is_repo_late("v0.4.0", "v0.4.0")
 
 
-def test_refusals_push_the_question_back_further_and_further(hook: ModuleType) -> None:
+def test_refusals_push_the_question_back_further_and_further(
+    hook: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(hook, "machine_settings", lambda: {"update_reminders": "each"})
     state: dict[str, Any] = {}
     asked_at = []
     for session in range(1, 110):
@@ -513,6 +519,12 @@ def test_a_red_local_ci_is_read_from_its_git_note(tmp_path: Path, setting: str) 
 
     assert hook.red_ci(repo) == ""  # never replayed: nothing to say
     note = ["notes", "--ref=refs/notes/ci", "add", "-f", "-m"]
+    subprocess.run(
+        [*git, *note, "ion-repo ci: failure\nbackend: tests", "origin/develop"], check=True
+    )
+    assert hook.red_ci(repo).startswith("The CI of `develop` is red: `ion repo ci` failed")
+    subprocess.run([*git, *note, "ion-repo ci: success", "origin/develop"], check=True)
+    assert hook.red_ci(repo) == ""
     subprocess.run([*git, *note, "kiln ci: failure\nbackend: tests", "origin/develop"], check=True)
     assert hook.red_ci(repo).startswith("The CI of `develop` is red: `ion repo ci` failed")
     subprocess.run([*git, *note, "kiln ci: success", "origin/develop"], check=True)
@@ -670,11 +682,51 @@ def test_a_paused_session_is_listed_at_the_next_start_then_leaves_the_list(
 
     assert hook.paused_sessions({"source": "resume", "session_id": "aaa"}) == ""
     assert "cart: totals" not in hook.paused_sessions({"source": "startup", "session_id": "new"})
+    assert paused.session_name("aaa", claude_dir=tmp_path) == "cart: totals"  # its name stays
 
     subprocess.run(["git", "switch", "-q", "-c", "main"], cwd=repo, check=True)
     subprocess.run(["git", "branch", "-q", "-D", "feat/cart"], cwd=repo, check=True)
     assert hook.paused_sessions({"source": "startup", "session_id": "new"}) == ""
     assert list(sessions.iterdir()) == []
+
+
+def test_active_auto_named_session_is_kept_but_not_listed_as_paused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hook = load_hook()
+    paused = sys.modules["paused"]
+    sessions = tmp_path / "sessions"
+    monkeypatch.setattr(paused, "SESSIONS_DIR", sessions)
+    repo = tmp_path / "shop"
+    repo.mkdir()
+    for command in (
+        ["init", "-q", "-b", "feat/cart"],
+        ["commit", "-q", "--allow-empty", "-m", "a"],
+    ):
+        subprocess.run(["git", *command], cwd=repo, check=True)
+
+    paused.auto_name("active-1", "shop#T-13: Cart", repo, "feat/cart", claude_dir=tmp_path)
+    assert (sessions / "active-1.json").is_file()
+    assert hook.paused_sessions({"source": "startup", "session_id": "new"}) == ""
+    assert (sessions / "active-1.json").is_file()
+
+
+def test_other_sessions_shows_session_name_when_present(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    others, claude, repo = _other_sessions(monkeypatch, tmp_path)
+    paused = sys.modules["paused"]
+    sessions = tmp_path / "sessions"
+    monkeypatch.setattr(paused, "SESSIONS_DIR", sessions)
+    _session(claude, "aaa", repo, pid=os.getpid(), age=60, branch="feat/cart")
+    sessions.mkdir()
+    (sessions / "aaa.json").write_text(
+        json.dumps({"id": "aaa", "name": "shop#T-13: Cart", "manual": False}),
+        encoding="utf-8",
+    )
+
+    told = others.context(str(repo), "mine", now=1_000_000)
+    assert "session shop#T-13: Cart (aaa)" in told
 
 
 def test_pause_needs_a_claude_code_session(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -738,6 +790,42 @@ def test_a_running_session_at_work_in_a_worktree_of_the_repo_is_told(
     assert "[OTHER-SESSION]" in told
     assert "feat/cart" in told
     assert "aaa" in told
+    assert "(same worktree)" not in told
+
+
+def test_a_running_session_in_the_same_worktree_is_named_and_warned(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    others, claude, repo = _other_sessions(monkeypatch, tmp_path)
+    sub = repo / "src"
+    sub.mkdir()
+    _session(claude, "aaa", sub, pid=os.getpid(), age=60, branch="develop")
+    other_wt = repo / ".claude" / "worktrees" / "cart"
+    _session(claude, "bbb", other_wt, pid=os.getppid(), age=60, branch="feat/cart")
+
+    told = others.context(str(repo), "mine", now=1_000_000)
+
+    assert "same worktree" in told
+    assert "session aaa (same worktree)" in told
+    assert "session bbb (same worktree)" not in told
+    assert "do not edit here" in told
+
+
+def test_two_sessions_in_the_same_real_worktree_are_warned(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    others, claude, repo = _other_sessions(monkeypatch, tmp_path)
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "init"], check=True)
+    wt = tmp_path / "external-wt"
+    subprocess.run([*git, "worktree", "add", "-q", "-b", "feat/ui", str(wt)], check=True)
+    sub = wt / "app"
+    sub.mkdir()
+    _session(claude, "aaa", sub, pid=os.getpid(), age=60, branch="feat/ui")
+
+    told = others.context(str(wt), "mine", now=1_000_000)
+
+    assert "session aaa (same worktree)" in told
 
 
 def test_a_session_written_under_two_launch_folders_is_told_once(
@@ -832,3 +920,244 @@ def test_on_the_beta_channel_a_tag_outside_develop_never_makes_the_repo_late(
     assert not hook.is_repo_late("v0.4.15-106-gfb15db0", "v0.4.16-rc.1")
     subprocess.run([*git, "merge", "-q", "release"], check=True)
     assert hook.is_repo_late("v0.4.15-106-gfb15db0", "v0.4.16-rc.1")
+
+
+def test_score_notice_shows_cached_score_in_one_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import score_cache
+
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    repo = tmp_path / "app"
+    repo.mkdir()
+    subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True)
+    hook = load_hook()
+    monkeypatch.setattr(score_cache, "refresh_async", lambda *a, **kw: None)
+
+    assert hook.score_notice({"source": "startup", "cwd": str(repo)}) == ""
+
+    cache_file = Path(score_cache.cache_path(str(repo)))
+    cache_file.parent.mkdir(parents=True, exist_ok=True)
+    cache_file.write_text("87\n")
+
+    assert hook.score_notice({"source": "startup", "cwd": str(repo)}) == "ion-repo score: 87/100"
+    assert hook.score_notice({"source": "resume", "cwd": str(repo)}) == ""
+
+
+def test_rule_changes_are_told_once_after_an_update_in_at_most_three_lines(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hook = load_hook()
+    repo = tmp_path / "myapp"
+    repo.mkdir()
+    rules_dir = tmp_path / "rules"
+    rules_dir.mkdir()
+    (rules_dir / "MODEL-TRACED.toml").write_text(
+        'id = "MODEL-TRACED"\nsince = "0.4.17"\n'
+        'title = "A committed trained model carries a manifest"\n',
+        encoding="utf-8",
+    )
+    (rules_dir / "OLD-RULE.toml").write_text(
+        'id = "OLD-RULE"\nsince = "0.4.10"\ntitle = "Old rule"\n',
+        encoding="utf-8",
+    )
+    changelog = (
+        "# Changes\n\n"
+        "## v0.4.17 — 2026-12-10\n"
+        "- **Breaking**: the backlog is a folder, `docs/backlog/`.\n"
+        "- Constants: the [CONSTANTS] naming rule and its counters in the charter.\n"
+        "- **After updating**: set the budgets of the constant-* ratchets.\n"
+        "- Unrelated fix in `ion repo dev`.\n\n"
+        "## v0.4.16 — 2026-11-10\n"
+        "- Earlier fix.\n"
+    )
+    version = "v0.4.16"
+    monkeypatch.setattr(hook, "kiln_repo", lambda cwd: (repo, version))
+    monkeypatch.setattr(hook, "SEEN_VERSIONS_PATH", tmp_path / "seen.json")
+
+    payload = {"source": "startup", "cwd": str(repo)}
+    # First session at v0.4.16: records version silently, nothing to report.
+    assert (
+        hook.rule_changes_context(payload, changelog=lambda _: changelog, rules_dir=rules_dir) == ""
+    )
+
+    # Repo updates to v0.4.17: next session is told once, in at most 3 lines.
+    version = "v0.4.17"
+    said = hook.rule_changes_context(payload, changelog=lambda _: changelog, rules_dir=rules_dir)
+    assert "v0.4.16 → v0.4.17" in said
+    assert "[CONSTANTS]" in said
+    assert "MODEL-TRACED" in said
+    assert "After updating" not in said
+    assert "OLD-RULE" not in said
+    assert len(said.splitlines()) <= 3
+
+    # Subsequent session at v0.4.17: silent ("says, once").
+    assert (
+        hook.rule_changes_context(payload, changelog=lambda _: changelog, rules_dir=rules_dir) == ""
+    )
+
+
+def test_rule_changes_caps_output_at_three_lines_when_many_rules_changed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hook = load_hook()
+    repo = tmp_path / "myapp"
+    repo.mkdir()
+    rules_dir = tmp_path / "rules"
+    rules_dir.mkdir()
+    for idx in range(5):
+        (rules_dir / f"R{idx}.toml").write_text(
+            f'id = "RULE-{idx}"\nsince = "0.4.17"\ntitle = "Title {idx}"\n',
+            encoding="utf-8",
+        )
+    seen_path = tmp_path / "seen.json"
+    seen_path.write_text(json.dumps({str(repo): "v0.4.16"}), encoding="utf-8")
+    monkeypatch.setattr(hook, "SEEN_VERSIONS_PATH", seen_path)
+    monkeypatch.setattr(hook, "kiln_repo", lambda cwd: (repo, "v0.4.17"))
+
+    said = hook.rule_changes_context(
+        {"source": "startup", "cwd": str(repo)},
+        changelog=lambda _: "",
+        rules_dir=rules_dir,
+    )
+    lines = said.splitlines()
+    assert len(lines) == 3
+    assert "(+2 more)" in lines[2]
+
+
+def test_rule_changes_silent_on_resume_or_when_no_rules_changed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hook = load_hook()
+    repo = tmp_path / "myapp"
+    repo.mkdir()
+    rules_dir = tmp_path / "rules"
+    rules_dir.mkdir()
+    seen_path = tmp_path / "seen.json"
+    seen_path.write_text(json.dumps({str(repo): "v0.4.16"}), encoding="utf-8")
+    monkeypatch.setattr(hook, "SEEN_VERSIONS_PATH", seen_path)
+    monkeypatch.setattr(hook, "kiln_repo", lambda cwd: (repo, "v0.4.17"))
+
+    # Non-startup source: silent and does not consume the update notice.
+    assert (
+        hook.rule_changes_context(
+            {"source": "resume", "cwd": str(repo)},
+            changelog=lambda _: "## v0.4.17\n- Charter rule added.\n",
+            rules_dir=rules_dir,
+        )
+        == ""
+    )
+    # Startup with no rule changes in changelog or grid: silent.
+    assert (
+        hook.rule_changes_context(
+            {"source": "startup", "cwd": str(repo)},
+            changelog=lambda _: "## v0.4.17\n- Faster dev server.\n",
+            rules_dir=rules_dir,
+        )
+        == ""
+    )
+
+
+DAY = 24 * 60 * 60
+
+
+@pytest.mark.parametrize(("pace", "days"), [(None, 7), ("weekly", 7), ("daily", 1), ("each", 0)])
+def test_the_question_is_spaced_by_the_chosen_pace(
+    hook: ModuleType, monkeypatch: pytest.MonkeyPatch, pace: str | None, days: int
+) -> None:
+    settings = {"update_reminders": pace} if pace else {}
+    monkeypatch.setattr(hook, "machine_settings", lambda: settings)
+    state: dict[str, Any] = {}
+    start = 1_000_000_000
+    assert hook.offer(".", state, release=released(), now=start)
+
+    if days:
+        assert hook.offer(".", state, release=released(), now=start + days * DAY - 1) is None
+    assert hook.offer(".", state, release=released(), now=start + days * DAY)
+
+
+def test_the_time_of_the_last_question_survives_a_reload(hook: ModuleType) -> None:
+    state: dict[str, Any] = {}
+    hook.offer(".", state, release=released(), now=1_000_000_000)
+
+    assert hook.reminders.migrate(state)["questions"]["tool"]["asked"] == 1_000_000_000
+
+
+@pytest.mark.parametrize(
+    ("changelog", "template", "asked"),
+    [
+        ("## v0.4.1 — d\n- A plugin skill.\n", False, False),
+        ("## v0.4.1 — d\n- A CI job.\n", True, True),
+        ("## v0.4.1 — d\n- **Breaking**: a command is gone.\n", False, True),
+        ("## v0.4.1 — d\n- **After updating**: set it.\n", False, True),
+        ("", False, True),
+    ],
+)
+def test_a_release_that_brings_the_repo_nothing_is_not_asked(
+    hook: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    changelog: str,
+    template: bool,
+    asked: bool,
+) -> None:
+    monkeypatch.setattr(hook, "kiln_repo", lambda cwd: (Path("myapp"), "v0.4.0"))
+    monkeypatch.setattr(hook, "installed_kiln", lambda: ("git", "nouveau"))
+    monkeypatch.setattr(hook, "changes_template", lambda commit, tag: template)
+    state: dict[str, Any] = {}
+
+    found = hook.offer(".", state, release=released("v0.4.1"), changelog=lambda tag: changelog)
+
+    assert (found is not None) is asked
+    assert ("asked" in state["questions"]["myapp"]) is asked
+
+
+@pytest.mark.parametrize(
+    ("changed", "expected"),
+    [(["plugins/repo/skills/a/SKILL.md", "src/x.py"], False), (["template/a.jinja"], True)],
+)
+def test_the_template_change_is_read_from_the_compare_of_github(
+    monkeypatch: pytest.MonkeyPatch, changed: list[str], expected: bool
+) -> None:
+    module = load_hook()
+    seen: list[str] = []
+
+    def urlopen(url: str, timeout: int) -> io.BytesIO:
+        seen.append(url)
+        return io.BytesIO(json.dumps({"files": [{"filename": n} for n in changed]}).encode())
+
+    monkeypatch.setattr(module, "kiln_checkout", lambda: None)
+    monkeypatch.setattr(module.urllib.request, "urlopen", urlopen)
+
+    assert module.changes_template("v0.4.0-3-gabc1234", "v0.4.1") is expected
+    assert seen[0].endswith("/compare/abc1234...v0.4.1")
+
+
+def test_without_network_the_template_is_taken_as_changed(monkeypatch: pytest.MonkeyPatch) -> None:
+    module = load_hook()
+
+    def urlopen(url: str, timeout: int) -> io.BytesIO:
+        raise OSError("offline")
+
+    monkeypatch.setattr(module, "kiln_checkout", lambda: None)
+    monkeypatch.setattr(module.urllib.request, "urlopen", urlopen)
+
+    assert module.changes_template("v0.4.0", "v0.4.1")
+
+
+def test_a_silent_release_is_judged_once(hook: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Its changelog and template are read over the network: once, then kept in the state."""
+    monkeypatch.setattr(hook, "kiln_repo", lambda cwd: (Path("myapp"), "v0.4.0"))
+    monkeypatch.setattr(hook, "installed_kiln", lambda: ("git", "nouveau"))
+    monkeypatch.setattr(hook, "changes_template", lambda commit, tag: False)
+    read: list[str] = []
+
+    def changelog(tag: str) -> str:
+        read.append(tag)
+        return "## v0.4.1 — d\n- A plugin skill.\n"
+
+    state: dict[str, Any] = {}
+    for _ in range(2):
+        assert hook.offer(".", state, release=released("v0.4.1"), changelog=changelog) is None
+        state = hook.reminders.migrate(state)
+
+    assert read == ["v0.4.1"]

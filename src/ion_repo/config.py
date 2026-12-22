@@ -72,6 +72,10 @@ DEFAULT_PALETTE = "stone-fire"
 # disclosed by default, as the AI policies of several large open-source projects ask.
 DISCLOSE_TRAILERS, NO_TRAILERS = "disclose", "never"
 TRAILER_CHOICES = (DISCLOSE_TRAILERS, NO_TRAILERS)
+# How often session start may ask again whether to update: the question is spaced, never the
+# updates (ion-repo#T-45).
+UPDATE_PACES = ("each", "daily", "weekly")
+DEFAULT_UPDATE_PACE = "weekly"
 SYSTEM_LABELS = {"linux": "Linux", "wsl": "Windows (WSL)", "macos": "macOS"}
 
 
@@ -85,9 +89,12 @@ class UserConfig:
     statusline: str | None = None  # None: not chosen yet (ion repo install sets it)
     statusline_palette: str | None = None  # None: not chosen yet (ion repo install asks)
     ai_trailers: str | None = None  # None: not chosen yet (ion repo install asks)
+    update_reminders: str | None = None  # None: weekly
     # Repos of the code folder `ion repo update --all` leaves as they are (a witness repo kept at an
     # old release on purpose), by their path in it.
     frozen_repos: tuple[str, ...] = ()
+    # Reference repo measured read-only and after `ion repo fix` at `ion repo version cut`.
+    reference_repo: Path | None = None
 
 
 def config_dir() -> Path:
@@ -143,6 +150,7 @@ def load_config() -> UserConfig:
     statusline = values.get("statusline")
     palette = values.get("statusline_palette")
     frozen = values.get("frozen_repos", [])
+    reference = values.get("reference_repo")
     return UserConfig(
         system=values.get("system"),
         owner=values.get("owner"),
@@ -154,7 +162,9 @@ def load_config() -> UserConfig:
         if palette
         else None,
         ai_trailers=values.get("ai_trailers"),
+        update_reminders=values.get("update_reminders"),
         frozen_repos=tuple(str(repo) for repo in frozen) if isinstance(frozen, list) else (),
+        reference_repo=Path(reference).expanduser() if reference else None,
     )
 
 
@@ -182,8 +192,12 @@ def save_config(config: UserConfig) -> None:
         lines.append(f'statusline_palette = "{config.statusline_palette}"')
     if config.ai_trailers:
         lines.append(f'ai_trailers = "{config.ai_trailers}"')
+    if config.update_reminders:
+        lines.append(f'update_reminders = "{config.update_reminders}"')
     if config.frozen_repos:
         lines.append("frozen_repos = [" + ", ".join(f'"{r}"' for r in config.frozen_repos) + "]")
+    if config.reference_repo:
+        lines.append(f'reference_repo = "{config.reference_repo}"')
     path = config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines) + "\n")

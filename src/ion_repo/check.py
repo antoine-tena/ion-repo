@@ -15,7 +15,6 @@ session shares. Without such a job, they get the databases of the compose file.
 import configparser
 import datetime
 import os
-import shutil
 import subprocess
 import time
 import tomllib
@@ -74,9 +73,11 @@ def run_checks(root: Path, with_tests: bool = False, changed: list[str] | None =
         if moved_from(root / directory / ".venv") is not None:
             step(f"{directory}: venv moved, packages reinstalled")
             run(sync_command(root / directory / ".venv"), root / directory)
+    commands = _check_commands(root, stack, with_tests, changed)
+    if commands:
+        step("Checks")
     run_log = Run()
-    for command in _check_commands(root, stack, with_tests, changed):
-        step(f"Check: {command.label}")
+    for command in commands:
         started = time.monotonic()
         outputs: list[str] = []
         if _run_check(root, command, outputs if with_tests else None) != 0:
@@ -96,12 +97,15 @@ def run_checks(root: Path, with_tests: bool = False, changed: list[str] | None =
 def _say_how_to_start_databases(root: Path, with_tests: bool) -> None:
     """The `.env` just written may name a database of the compose file, which only a check
     running the tests on it starts."""
+    from ion_repo.shell import compose_label, container_engine
+
     compose = compose_file(root)
     if compose is None or not (services := backing_services(compose)):
         return
-    if with_tests and shutil.which("podman") and _needs_compose_databases(root):
+    engine = container_engine()
+    if with_tests and engine is not None and _needs_compose_databases(root):
         return
-    command = f"podman-compose -f {compose.name} up -d {' '.join(services)}"
+    command = f"{compose_label(engine or 'podman')} -f {compose.name} up -d {' '.join(services)}"
     ui.note(f"its databases are not started: {command} (or ion repo dev)")
 
 
@@ -172,6 +176,11 @@ def _ci_django_job(root: Path, directory: str) -> Plan | None:
             if directory in plan.python_dirs:
                 return plan
     return None
+
+
+def has_checks(root: Path) -> bool:
+    """Whether `ion repo check --tests` would run anything here."""
+    return bool(_check_commands(root, load_stack(root), with_tests=True))
 
 
 def _check_commands(
