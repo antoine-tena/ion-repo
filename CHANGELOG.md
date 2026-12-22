@@ -8,6 +8,7 @@ entries before v0.4.0 quote kiln's former French names.
 
 ## Unreleased
 - Nuxt: `experimentalMinChunkSize` leaves `nuxt.config.ts`: Vite 8 refuses this Rollup option, which only made `nuxt typecheck` fail.
+- `ion repo dev` finds more of what a repo runs (workspaces, poe tasks, Laravel, .NET Aspire) and never starts a server twice.
 - Docs: short guides in `docs/`, from the first score to the updates, a page per theme of the Ion standard, and ion-repo compared with its neighbours.
 - `ion repo set --global telemetry=on|off`: opt-in command counts, off by default. Nothing is asked nor sent yet: [Telemetry](docs/telemetry.md).
 - ion-repo is now under `MIT OR Apache-2.0`, your choice; what it writes in your repo is yours, under MIT-0: no notice to keep.

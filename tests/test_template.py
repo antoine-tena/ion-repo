@@ -1540,6 +1540,55 @@ def test_astro_without_backend_keeps_no_backend_constants(tmp_path: Path) -> Non
     assert "BACKEND_DOWN" in app_constants
 
 
+def test_a_django_backend_leaves_payments_off_by_default(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo", backend="django", frontend="none")
+    backend = project_dir / "backend"
+
+    assert not (backend / "payments").exists()
+    assert "stripe" not in (backend / "pyproject.toml").read_text()
+    assert "PAYMENT_PROVIDER" not in (backend / "config/settings.py").read_text()
+    assert "payments_router" not in (backend / "config/api.py").read_text()
+
+
+@pytest.mark.parametrize("provider", ["stripe", "helloasso"])
+def test_a_django_backend_with_payments_ships_provider_switch_outbox_and_refunds(
+    tmp_path: Path, provider: str
+) -> None:
+    project_dir = generate(tmp_path / "demo", backend="django", frontend="none", payments=provider)
+    backend = project_dir / "backend"
+
+    settings = (backend / "config/settings.py").read_text()
+    assert '"payments",' in settings
+    assert f'config("PAYMENT_PROVIDER", default="{provider}")' in settings
+    assert "PAYMENT_PROVIDER=" in (backend / ".env.example").read_text()
+    assert "stripe>=" in (backend / "pyproject.toml").read_text()
+    assert 'api.add_router("/payments", payments_router)' in (backend / "config/api.py").read_text()
+    for module in (
+        "models",
+        "money",
+        "stripe_client",
+        "helloasso_client",
+        "webhooks",
+        "api",
+        "refunds",
+        "helloasso_refunds",
+        "jobs_handlers",
+    ):
+        assert (backend / f"payments/{module}.py").is_file()
+    assert (backend / "payments/migrations/0001_initial.py").is_file()
+    for test in ("money", "clients", "webhooks", "refunds"):
+        assert (backend / f"tests/test_payments_{test}.py").is_file()
+    charter = tomllib.loads((project_dir / "charter.toml").read_text())
+    assert "payments" in charter["types"]["packages"]
+
+
+def test_payments_refuses_celery_worker(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="jobs Outbox"):
+        generate(
+            tmp_path / "demo", backend="django", frontend="none", worker="celery", payments="stripe"
+        )
+
+
 @pytest.mark.parametrize("frontend", ["nuxt", "next", "astro"])
 def test_a_front_alone_ships_a_smoke_test_that_ci_runs_after_the_build(
     tmp_path: Path, frontend: str

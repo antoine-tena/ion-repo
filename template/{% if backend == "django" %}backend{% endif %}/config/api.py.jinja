@@ -10,6 +10,9 @@ from booking.api import router as booking_router
 {% endif -%}
 from config.errors import AppError, build_error_payload
 from config.health import is_database_reachable
+{%- if (payments | default('none')) != 'none' %}
+from payments.api import router as payments_router
+{%- endif %}
 
 HEALTH_STATUS_OK = "ok"
 HEALTH_STATUS_UNAVAILABLE = "unavailable"
@@ -56,6 +59,9 @@ def get_readiness(request: HttpRequest) -> Status[HealthResponse]:
 
 
 api.add_router("/", health_router)
+{%- if (payments | default('none')) != 'none' %}
+api.add_router("/payments", payments_router)
+{%- endif %}
 {%- if booking | default(false) %}
 api.add_router("/", booking_router)
 {%- endif %}
