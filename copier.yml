@@ -38,6 +38,8 @@ _skip_if_exists:
   - frontend/vitest.config.ts
   - frontend/test/unit/constants.spec.ts
   - frontend/test/nuxt/app.nuxt.spec.ts
+  # A front alone: the smoke test of its built site, the project's once written.
+  - frontend/test/smoke.test.mjs
   - frontend/public/favicon.ico
   - frontend/public/favicon.svg
   - frontend/src-tauri/icons/32x32.png
@@ -342,6 +344,18 @@ worker:
   default: "{{ 'celery' if size == 'large' else 'none' }}"
   when: "{{ backend == 'django' }}"
 
+# Reservations of a resource (a room, a person, a table) for a Django backend: the `booking` app
+# (`Resource`, `Booking`, `POST /api/bookings`), two overlapping slots of a resource refused by a
+# PostgreSQL exclusion constraint (409). Off by default; later with `ion repo set booking=true`.
+booking:
+  type: bool
+  help: Booking app (reservations, double bookings refused by PostgreSQL)? Later with `ion repo set booking=true`.
+  default: false
+  when: "{{ backend == 'django' }}"
+  # The exclusion constraint exists only in PostgreSQL, which the containers bring.
+  validator: >-
+    {% if booking and not podman %}The booking app needs PostgreSQL: podman=true.{% endif %}
+
 # Serena (plugin serena@ion-repo): read-only symbol navigation, so that Claude Code reads a function
 # rather than a whole file. Pays off on a big codebase (thousands of files); elsewhere its index
 # and tool definitions cost more than they bring.
@@ -487,6 +501,18 @@ protected_branches:
   type: yaml
   default: "[]"
   when: "{{ protected_branches | length > 0 }}"
+
+# Claude Code's Stop hook (`stop_check.py`, ion-repo plugin): what a session added to the files it
+# edited comes back to Claude before it says "done". `bans`: the charter's bans alone; `all`: its
+# ratchets too.
+stop_check:
+  type: str
+  help: Findings that stop Claude from calling a task done (charter, files it edited)?
+  choices:
+    "All: the charter's bans and its ratchets": all
+    "Bans alone": bans
+    "Off": "off"
+  default: all
 
 # Claude Code's status line (ion-repo plugin): settings set as `git config statusline.*` by
 # `ion repo install`, `ion repo new` and `ion repo set`, never by hand.

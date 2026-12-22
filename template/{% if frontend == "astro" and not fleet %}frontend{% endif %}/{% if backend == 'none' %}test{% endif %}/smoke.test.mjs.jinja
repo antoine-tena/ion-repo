@@ -1,0 +1,18 @@
+// Smoke test of the built site: the home page carries the site title. Run after `pnpm build`
+// (`pnpm test:smoke`); Node's own runner, no dependency.
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import test from 'node:test'
+
+const SITE_TITLE = {{ title | tojson }}
+const HOME_PAGE = new URL('../dist/index.html', import.meta.url)
+const ENTITIES = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&#x27;': "'" }
+
+function titleOf(html) {
+  const raw = /<title[^>]*>([^<]*)<\/title>/.exec(html)?.[1] ?? ''
+  return raw.replace(/&(?:amp|lt|gt|quot|#39|#x27);/g, (entity) => ENTITIES[entity])
+}
+
+test('the home page carries the site title', async () => {
+  assert.equal(titleOf(await readFile(HOME_PAGE, 'utf8')), SITE_TITLE)
+})

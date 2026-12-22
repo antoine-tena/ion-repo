@@ -1,4 +1,4 @@
-# The README's first demo: `kiln new`, its three questions, `kiln check --all --tests` on the
+# The README's first demo: `kiln new`, its quick door, `kiln check --all --tests` on the
 # new repo, then `kiln score` at 100/100.
 # Replay it from kiln's root before each release candidate (needs vhs, ttyd and ffmpeg):
 #
@@ -33,14 +33,33 @@ Show
 Sleep 1.5s
 Enter
 Sleep 3s
-Type "1"
-Sleep 600ms
+# The quick door, then the profile left for later.
 Enter
-Sleep 2.2s
-Type "2"
+Sleep 1.5s
+Type "n"
 Sleep 600ms
 Enter
 Sleep 2s
+Type "1"
+Sleep 600ms
+Enter
+Sleep 1.5s
+Type "Book the rooms of a village hall"
+Sleep 600ms
+Enter
+Sleep 1.5s
+# Who uses it, who works on it, if it breaks, private: the default of each.
+Enter
+Sleep 1.5s
+Enter
+Sleep 1.5s
+Enter
+Sleep 1.5s
+Enter
+Sleep 1.5s
+# The language, then the recap.
+Enter
+Sleep 5s
 Enter
 Sleep 9s
 Hide

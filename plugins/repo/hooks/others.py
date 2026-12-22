@@ -2,9 +2,13 @@
 sessions do
 not build on each other's half-done work unknowingly.
 
+The same facts guard a worktree entered mid-session (`worktree_enter.py`, ion-repo#T-441) and are
+listed before a prompt is written (`/repo:prompt`, `python3 others.py`).
+
 A session counts when it is still running (Claude Code's `~/.claude/sessions/<pid>.json`) and its
 transcript (`~/.claude/projects/<launch folder>/<id>.jsonl`) was written in the last minutes with a
-`cwd` in the repo or its worktrees, wherever it was launched from.
+`cwd` in the repo or its worktrees, wherever it was launched from and whatever the account
+(`~/.claude-*` beside `~/.claude`).
 """
 
 import json
@@ -20,9 +24,15 @@ RECENT_SECONDS = 10 * 60
 TAIL_BYTES = 256 * 1024
 
 
+def claude_dirs() -> list[Path]:
+    """`~/.claude`, then those of the machine's other accounts (`CLAUDE_CONFIG_DIR=~/.claude-…`)."""
+    others = sorted(CLAUDE_DIR.parent.glob(f"{CLAUDE_DIR.name}-*"))
+    return [CLAUDE_DIR, *(folder for folder in others if (folder / "sessions").is_dir())]
+
+
 def context(cwd: str, current: str, now: float | None = None) -> str:
     """The instruction for Claude, empty when the session is alone on its repo."""
-    root = _main_tree(cwd)
+    root = main_tree(cwd)
     if root is None:
         return ""
     current_tree = _worktree_root(cwd)
@@ -47,8 +57,26 @@ def context(cwd: str, current: str, now: float | None = None) -> str:
     )
 
 
+def working_in(root: Path, tree: Path, current: str, now: float | None = None) -> str:
+    """The other sessions at work in the worktree `tree` of `root`, one line each; empty for
+    none."""
+    found = _working_on(root, tree, current, time.time() if now is None else now)
+    return "\n".join(_format_session(branch, name, False) for branch, name, same in found if same)
+
+
+def listing(cwd: str, current: str) -> str:
+    """Every other session still open on the repo, however long since its last turn."""
+    root = main_tree(cwd)
+    if root is None:
+        return "not a git repository"
+    found = _working_on(root, None, current, time.time(), recent=float("inf"))
+    lines = "\n".join(_format_session(*one) for one in found)
+    return lines or f"no other session open on {root.name}"
+
+
 def _format_session(branch: str, session_id: str, same_worktree: bool) -> str:
-    label = paused.session_name(session_id, claude_dir=CLAUDE_DIR)
+    names = (paused.session_name(session_id, claude_dir=folder) for folder in claude_dirs())
+    label = next(filter(None, names), "")
     who = f"{label} ({session_id})" if label else session_id
     return f"- {branch or 'no branch'}, session {who}{' (same worktree)' if same_worktree else ''}"
 
@@ -64,7 +92,7 @@ def _git_path(cwd: str, flag: str) -> Path | None:
     return Path(found.stdout.strip()) if found.returncode == 0 else None
 
 
-def _main_tree(cwd: str) -> Path | None:
+def main_tree(cwd: str) -> Path | None:
     """The main tree of the repo, also from one of its worktrees."""
     common = _git_path(cwd, "--git-common-dir")
     return common.parent if common is not None else None
@@ -92,17 +120,24 @@ def _session_worktree(place: Path, root: Path) -> Path | None:
 
 
 def _working_on(
-    root: Path, current_tree: Path | None, current: str, now: float
+    root: Path,
+    current_tree: Path | None,
+    current: str,
+    now: float,
+    recent: float = RECENT_SECONDS,
 ) -> list[tuple[str, str, bool]]:
     running = _running_sessions()
     found: dict[str, tuple[float, str, bool]] = {}
-    for transcript in (CLAUDE_DIR / "projects").glob("*/*.jsonl"):
+    transcripts = (
+        path for folder in claude_dirs() for path in (folder / "projects").glob("*/*.jsonl")
+    )
+    for transcript in transcripts:
         name = transcript.stem
         if name == current or name not in running:
             continue
         try:
             written = transcript.stat().st_mtime
-            if now - written > RECENT_SECONDS or written <= found.get(name, (0.0, "", False))[0]:
+            if now - written > recent or written <= found.get(name, (0.0, "", False))[0]:
                 continue
             place = _last_place(transcript)
         except OSError:
@@ -122,7 +157,8 @@ def _working_on(
 
 def _running_sessions() -> set[str]:
     running = set()
-    for record in (CLAUDE_DIR / "sessions").glob("*.json"):
+    records = (path for folder in claude_dirs() for path in (folder / "sessions").glob("*.json"))
+    for record in records:
         try:
             session = json.loads(record.read_text(encoding="utf-8"))["sessionId"]
             os.kill(int(record.stem), 0)
@@ -149,3 +185,7 @@ def _last_place(transcript: Path) -> tuple[str, str] | None:
         if isinstance(entry, dict) and entry.get("cwd"):
             return entry["cwd"], entry.get("gitBranch") or ""
     return None
+
+
+if __name__ == "__main__":
+    print(listing(os.getcwd(), os.environ.get("CLAUDE_CODE_SESSION_ID", "")))

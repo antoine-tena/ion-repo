@@ -6,12 +6,13 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import TypedDict, Unpack
 
 import pytest
 
 from ion_repo import cli
 from ion_repo.ci import fix, runner
-from ion_repo.ci.verdict import SUCCESS_LINE
+from ion_repo.ci.verdict import SUCCESS_LINE, JobOutcome
 from ion_repo.shell import KilnError
 
 CI_WORKFLOW = """
@@ -52,6 +53,19 @@ def _git(directory: Path, *arguments: str) -> str:
     return completed.stdout.strip()
 
 
+class Call(TypedDict):
+    """What the fake `claude` recorded of one call."""
+
+    argv: list[str]
+    prompt: str
+    cwd: str
+
+
+class Bounds(TypedDict, total=False):
+    max_attempts: int
+    budget_usd: float
+
+
 class Bench:
     def __init__(self, repo: Path, tools: Path) -> None:
         self.repo, self.tools = repo, tools
@@ -60,14 +74,14 @@ class Bench:
         (self.tools / "plan.json").write_text(json.dumps(list(turns)))
 
     @property
-    def calls(self) -> list[dict[str, object]]:
+    def calls(self) -> list[Call]:
         path = self.tools / "calls.json"
         return json.loads(path.read_text()) if path.exists() else []
 
     def branches(self) -> list[str]:
         return _git(self.repo, "branch", "--format=%(refname:short)").splitlines()
 
-    def run(self, **bounds: object) -> bool:
+    def run(self, **bounds: Unpack[Bounds]) -> bool:
         return fix.fix_ci(self.repo, "HEAD", fix.Attempts(**bounds), should_push=False)
 
 
@@ -131,13 +145,12 @@ def test_claude_is_bounded_and_given_the_failure(bench: Bench) -> None:
 
     call = bench.calls[0]
     argv = call["argv"]
-    assert isinstance(argv, list)
     assert argv[argv.index("--max-budget-usd") + 1] == "1.50"
     assert argv[argv.index("--tools") + 1] == "Read,Edit,Write,Glob,Grep"
     assert argv[argv.index("--permission-mode") + 1] == "acceptEdits"
     assert "--print" in argv and "--dangerously-skip-permissions" not in argv
-    assert 'Failed job "value"' in str(call["prompt"])
-    assert "grep -qx good value.txt" in str(call["prompt"])
+    assert 'Failed job "value"' in call["prompt"]
+    assert "grep -qx good value.txt" in call["prompt"]
     assert call["cwd"] != str(bench.repo)
 
 
@@ -249,7 +262,7 @@ def test_a_rust_file_that_held_tests_is_said(bench: Bench) -> None:
 
 def test_a_deleted_test_and_a_lowered_setting_are_said() -> None:
     message = fix.commit_message(
-        [fix.JobOutcome("back", False, "pytest")],
+        [JobOutcome("back", False, "pytest")],
         [("D", "backend/tests/test_money.py"), ("M", "backend/pyproject.toml"), ("M", "a.py")],
         "",
         "2/3",
@@ -293,7 +306,7 @@ def test_an_earlier_run_s_branch_is_never_overwritten(bench: Bench) -> None:
 
 
 @pytest.mark.parametrize("bounds", [{"max_attempts": 0}, {"max_attempts": 11}, {"budget_usd": 0}])
-def test_bounds_are_checked(bench: Bench, bounds: dict[str, object]) -> None:
+def test_bounds_are_checked(bench: Bench, bounds: Bounds) -> None:
     with pytest.raises(KilnError, match=r"--(attempts|budget)"):
         bench.run(**bounds)
 

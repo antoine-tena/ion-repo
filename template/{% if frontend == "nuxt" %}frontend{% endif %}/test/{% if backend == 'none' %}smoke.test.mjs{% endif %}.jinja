@@ -1,0 +1,55 @@
+// Smoke test of the built site: the home page the server renders carries the site title. Run after `pnpm build`
+// (`pnpm test:smoke`); Node's own runner, no dependency.
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { createServer } from 'node:net'
+import test from 'node:test'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { fileURLToPath } from 'node:url'
+
+const SITE_TITLE = {{ title | tojson }}
+const SERVER = fileURLToPath(new URL('../.output/server/index.mjs', import.meta.url))
+const HOST = '127.0.0.1'
+const START_ATTEMPTS = 300
+const ATTEMPT_DELAY_MS = 100
+const ENTITIES = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&#x27;': "'" }
+
+function titleOf(html) {
+  const raw = /<title[^>]*>([^<]*)<\/title>/.exec(html)?.[1] ?? ''
+  return raw.replace(/&(?:amp|lt|gt|quot|#39|#x27);/g, (entity) => ENTITIES[entity])
+}
+
+async function freePort() {
+  const probe = createServer().listen(0, HOST)
+  await once(probe, 'listening')
+  const { port } = probe.address()
+  probe.close()
+  await once(probe, 'close')
+  return port
+}
+
+async function homePage(url, server) {
+  for (let attempt = 0; attempt < START_ATTEMPTS; attempt += 1) {
+    assert.equal(server.exitCode, null, 'the server stopped: was the site built (`pnpm build`)?')
+    try {
+      return await fetch(url)
+    } catch {
+      await sleep(ATTEMPT_DELAY_MS) // not listening yet
+    }
+  }
+  assert.fail(`no answer from ${url}`)
+}
+
+test('the home page carries the site title', async () => {
+  const port = await freePort()
+  const env = { ...process.env, HOST, PORT: String(port), NITRO_HOST: HOST, NITRO_PORT: String(port) }
+  const server = spawn(process.execPath, [SERVER], { env, stdio: ['ignore', 'ignore', 'inherit'] })
+  try {
+    const response = await homePage(`http://${HOST}:${port}/`, server)
+    assert.equal(response.status, 200)
+    assert.equal(titleOf(await response.text()), SITE_TITLE)
+  } finally {
+    server.kill()
+  }
+})

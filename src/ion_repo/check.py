@@ -48,7 +48,7 @@ from ion_repo.ledger import Run, append_run, flaky_tests, run_teeing, seconds_sh
 from ion_repo.quarantine import quarantine_problems
 from ion_repo.shell import KilnError, run, run_status, step
 from ion_repo.sites import affected_sites, site_command
-from ion_repo.stack import Command, Stack, load_stack, named
+from ion_repo.stack import PNPM_SMOKE_SCRIPT, Command, Stack, load_stack, named
 
 MYPY_SCOPE_KEYS = ("files", "packages", "modules")
 
@@ -209,7 +209,7 @@ def _check_commands(
             if scoped is None:
                 continue
             command = scoped
-        elif not _touches(changed, command.directory):
+        elif not _touches(changed, command.directory) or _builds_for_no_smoke_test(root, command):
             continue
         if typed_directory is not None and command.label == f"{named(typed_directory)} mypy":
             command = Command(command.label, ".", ("charter", "types"))
@@ -220,6 +220,12 @@ def _check_commands(
             command = _as_mypy_is_set(root, command)
         commands.append(through_lock_manager(root, command))
     return commands
+
+
+def _builds_for_no_smoke_test(root: Path, command: Command) -> bool:
+    """The front is built for its smoke test alone: a repo without one is not built."""
+    scripts = package_scripts(root / command.directory)
+    return command.argv == ("pnpm", "build") and PNPM_SMOKE_SCRIPT not in scripts
 
 
 def _as_mypy_is_set(root: Path, command: Command) -> Command:
