@@ -1,4 +1,8 @@
+import os
+import re
+import shutil
 import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -84,3 +88,42 @@ def test_worktree_attaches_a_branch_that_already_exists(tmp_path: Path) -> None:
         ["git", "branch", "--show-current"], cwd=created, capture_output=True, text=True, check=True
     )
     assert head.stdout.strip() == "feat/started"
+
+
+def test_worktree_survives_a_fetch_that_lost_the_race(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _git(tmp_path, "init", "-q", "--bare", "-b", "develop", "remote.git")
+    _git(tmp_path, "init", "-q", "-b", "develop", "repo")
+    repo = tmp_path / "repo"
+    _git(repo, "commit", "-q", "--allow-empty", "-m", "init")
+    _git(repo, "remote", "add", "origin", str(tmp_path / "remote.git"))
+    _git(repo, "push", "-q", "origin", "develop")
+    # A `git` that loses the first fetch of the ref, as git does to one of two fetching at once.
+    shim = tmp_path / "bin" / "git"
+    shim.parent.mkdir()
+    lost = tmp_path / "lost"
+    shim.write_text(
+        f'#!/bin/sh\nif [ "$1" = fetch ] && [ ! -e {lost} ]; then : > {lost}; exit 1; fi\n'
+        f'exec {shutil.which("git")} "$@"\n',
+        encoding="utf-8",
+    )
+    shim.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{shim.parent}{os.pathsep}{os.environ['PATH']}")
+
+    assert worktree.create_worktree(repo, "feat/race").is_dir()
+    assert lost.exists()
+
+
+def test_the_wheel_ships_every_script_the_preparation_calls() -> None:
+    root = Path(__file__).resolve().parents[1]
+    project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    included = project["tool"]["hatch"]["build"]["targets"]["wheel"]["force-include"]
+    scripts = root / "plugins" / "repo" / "scripts"
+    needed = {"prepare-worktree.sh"}
+    for name in ("prepare-worktree.sh", "warm-caches.sh"):
+        text = (scripts / name).read_text(encoding="utf-8")
+        needed.update(re.findall(r'\$\(dirname "\$0"\)/([\w.-]+)', text))
+
+    assert "offset-env.py" in needed
+    assert {f"plugins/repo/scripts/{name}" for name in needed} <= set(included)

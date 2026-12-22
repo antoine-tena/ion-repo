@@ -76,6 +76,9 @@ DEFAULT_PALETTE = "ion"
 # disclosed by default, as the AI policies of several large open-source projects ask.
 DISCLOSE_TRAILERS, NO_TRAILERS = "disclose", "never"
 TRAILER_CHOICES = (DISCLOSE_TRAILERS, NO_TRAILERS)
+# The coding agents ion-repo lays instructions for (`agents.py`).
+CLAUDE = "claude"
+AGENTS = (CLAUDE, "codex", "cursor", "gemini", "copilot")
 TELEMETRY_ON, TELEMETRY_OFF = "on", "off"
 TELEMETRY_CHOICES = (TELEMETRY_ON, TELEMETRY_OFF)
 # How often session start may ask again whether to update: the question is spaced, never the
@@ -95,6 +98,8 @@ class UserConfig:
     statusline: str | None = None  # None: not chosen yet (ion repo install sets it)
     statusline_palette: str | None = None  # None: not chosen yet (ion repo install asks)
     ai_trailers: str | None = None  # None: not chosen yet (ion repo install asks)
+    # None: not chosen yet (ion repo install asks), Claude Code; empty: no agent
+    agents: tuple[str, ...] | None = None
     telemetry: str | None = None  # None: not asked yet; "on" or "off" (opt-in)
     update_reminders: str | None = None  # None: weekly
     # Repos of the code folder `ion repo update --all` leaves as they are (a witness repo kept at an
@@ -162,6 +167,7 @@ def load_config() -> UserConfig:
     statusline = values.get("statusline")
     palette = values.get("statusline_palette")
     frozen = values.get("frozen_repos", [])
+    agents = values.get("agents")
     reference = values.get("reference_repo")
     developer = values.get("developer")
     profile = values.get("profile")
@@ -176,6 +182,7 @@ def load_config() -> UserConfig:
         if palette
         else None,
         ai_trailers=values.get("ai_trailers"),
+        agents=tuple(a for a in AGENTS if a in agents) if isinstance(agents, list) else None,
         telemetry=values.get("telemetry") if values.get("telemetry") in TELEMETRY_CHOICES else None,
         update_reminders=values.get("update_reminders"),
         frozen_repos=tuple(str(repo) for repo in frozen) if isinstance(frozen, list) else (),
@@ -221,6 +228,8 @@ def save_config(config: UserConfig) -> None:
         lines.append(f'statusline_palette = "{config.statusline_palette}"')
     if config.ai_trailers:
         lines.append(f'ai_trailers = "{config.ai_trailers}"')
+    if config.agents is not None:
+        lines.append("agents = [" + ", ".join(f'"{agent}"' for agent in config.agents) + "]")
     if config.telemetry in TELEMETRY_CHOICES:
         lines.append(f'telemetry = "{config.telemetry}"')
     if config.update_reminders:
