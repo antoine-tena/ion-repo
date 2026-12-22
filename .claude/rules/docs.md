@@ -2,7 +2,9 @@
 paths:
   - "README*.md"
   - "ROADMAP*.md"
-  - "docs/reference*.md"
+  - "docs/*.md"
+  - "docs/standard/**"
+  - "scripts/standard_pages.py"
   - "docs/assets/**"
   - "scripts/screenshots.py"
   - "scripts/social_preview.py"
@@ -22,6 +24,10 @@ if:
   longer cites it;
 - the reference misses a command, an option, a `ion repo set` setting, a plugin, a skill, a
   hook or a reusable workflow;
+- a guide of `docs/` (getting started, score, fix…, `comparison.md`) cites a command, an option or a
+  page that doesn't exist, or is missing from the index `docs/README.md`;
+- the pages of the Ion standard (`docs/standard/`) differ from what `scripts/standard_pages.py` draws
+  from ion-score's rule files (rerun it when ion-score moves in `uv.lock`);
 - the README cites a command that doesn't exist or doesn't link to its reference;
 - an image of `docs/assets/` differs from what `scripts/screenshots.py` draws from ion-repo's real
   outputs (the welcome screen, `ion repo standard`, a rule, `ion repo update`'s note, a release's diagram in

@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import subprocess
+import threading
 from collections.abc import Iterator
 from dataclasses import replace
 from datetime import datetime
@@ -14,7 +15,7 @@ import yaml
 
 from ion_repo.ci import cache, execution, runner
 from ion_repo.ci.execution import Workspace, run_job
-from ion_repo.ci.jobs import BACK_LANE, DEFAULTS, PLANNERS, Services, Step, plan_job
+from ion_repo.ci.jobs import BACK_LANE, DEFAULTS, PLANNERS, Plan, Services, Step, plan_job
 from ion_repo.ci.progress import (
     Estimator,
     Progress,
@@ -984,3 +985,48 @@ def test_show_running_status_when_idle(
 
     assert not show_running_status(repo)
     assert "no ion repo ci running" in capsys.readouterr().out
+
+
+def test_the_sbom_job_is_replayed_apart_from_the_tested_environment() -> None:
+    plan = plan_job(
+        parse_job("sbom", {"uses": "antoine-tena/ion-repo/.github/workflows/sbom.yml@v1"})
+    )
+    assert [(step.label, step.directory) for step in plan.steps] == [
+        ("Backend SBOM", "backend"),
+        ("Front SBOM", "frontend"),
+    ]
+    assert "UV_PROJECT_ENVIRONMENT" in plan.steps[0].command
+    assert plan.is_informative and not plan.python_dirs and not plan.pnpm_dirs
+    back_only = plan_job(Job("sbom", "sbom", {"frontend": ""}))
+    assert [step.label for step in back_only.steps] == ["Backend SBOM"]
+
+
+def test_a_red_informative_job_leaves_the_verdict_green(tmp_path: Path) -> None:
+    workspace = Workspace(tmp_path, tmp_path, "ion-repo-ci-test")
+    plan = Plan(Job("sbom", "sbom"), (Step("Backend SBOM", "false"),), is_informative=True)
+    red = run_job(plan, workspace)
+    verdict = Verdict("0" * 40, (red,), (), datetime.now().astimezone(), 1)
+    assert not red.is_success and verdict.is_success
+    assert "sbom FAILED (Backend SBOM), informative" in verdict.render()
+
+
+def test_progress_line_is_printed_while_a_step_goes_on(tmp_path: Path) -> None:
+    printed = threading.Event()
+    lines: list[str] = []
+
+    def report(line: str) -> None:
+        lines.append(line)
+        printed.set()
+
+    progress = Progress(
+        tmp_path / "demo.progress",
+        "0" * 40,
+        total=4,
+        on_report=report,
+        heartbeat_seconds=0.05,
+    )
+    try:
+        assert printed.wait(timeout=5)
+    finally:
+        progress.close()
+    assert lines[0] == "0 % · 0/4 steps (first run)"

@@ -37,6 +37,8 @@ from unittest import mock
 from ion_repo import banner, cli
 
 home = Path(os.environ["ION_REPO_DEMO_HOME"])
+# `ion repo new` keeps the language and the profile it asks: never in the recorder's own settings.
+os.environ |= {"XDG_CONFIG_HOME": str(home / "config"), "XDG_STATE_HOME": str(home / "state")}
 mock.patch.object(banner, "installed_version", lambda: "").start()
 mock.patch.object(banner, "_home_relative", lambda path: f"~/{path.relative_to(home)}").start()
 sys.argv[0] = "ion-repo"

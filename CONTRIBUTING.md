@@ -73,10 +73,18 @@ uv run pytest -q                 # renders every stack combination, ~20 s on all
 - Code, comments, messages and docs are in English (a few older comments are still in French).
 - A change updates the docs in its branch: [`docs/reference.md`](docs/reference.md) for what it adds,
   the README when what ion-repo is for changes. Images come from
-  `uv run python scripts/screenshots.py`; `tests/test_docs.py` fails when one is out of date.
+  `uv run python scripts/screenshots.py`, the pages of [`docs/standard/`](docs/standard/README.md)
+  from `uv run python scripts/standard_pages.py`; `tests/test_docs.py` fails when one is out of date.
 
 ## Code of conduct
 
 ion-repo follows the [Contributor Covenant](CODE_OF_CONDUCT.md). Be kind and assume good intent.
 Harassment or personal attacks are not tolerated; report them privately to the maintainer,
 through [GitHub's private reporting](https://github.com/antoine-tena/ion-repo/security/advisories/new).
+
+## License
+
+Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in
+ion-repo by you is dual-licensed under [MIT](LICENSE-MIT) and [Apache-2.0](LICENSE-APACHE),
+without any additional terms or conditions. Contributions under `template/` are also made available
+to generated repositories under [MIT-0](https://spdx.org/licenses/MIT-0.html).

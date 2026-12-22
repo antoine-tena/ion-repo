@@ -16,6 +16,7 @@ from pathlib import Path
 from ion_score import facts, gap_report, ui
 from ion_score.versions import installed_version
 
+from ion_repo import palette
 from ion_repo.modernize import log, standard
 from ion_repo.shell import KilnError
 
@@ -122,7 +123,9 @@ def _never_labels(root: Path) -> bool:
 def _consent(lines: list[str], ask: Ask | None, yes: bool, never_scope: str) -> str:
     """The answer: yes, no or NEVER. Without a terminal nothing leaves: the lines are shown,
     to be sent with `--yes` once the person has said yes to them."""
-    ui.write_line(f"\n  {ui.paint('Tell ion-repo?', ui.FIRE, bold=True)} This only would leave:")
+    ui.write_line(
+        f"\n  {ui.paint('Tell ion-repo?', palette.TITLE, bold=True)} This only would leave:"
+    )
     for line in lines:
         ui.write_line(ui.paint(f"    {line}", ui.STONE_LIGHT))
     if yes:

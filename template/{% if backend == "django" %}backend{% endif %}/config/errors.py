@@ -39,7 +39,7 @@ class AppError(Exception):
 
 
 class ConflictError(AppError):
-    """Refusal (HTTP 409) when a resource state or database constraint rejects a concurrent write."""
+    """Refusal (HTTP 409): a resource state or a database constraint rejects a concurrent write."""
 
     status_code = HTTP_CONFLICT
     code = "CONFLICT"
