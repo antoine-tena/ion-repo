@@ -16,14 +16,13 @@ paths:
 
 antoine's request: the README, "the best in the world", fully up to date from one release to the
 next. It shows ion-repo in few words and real images (like uv, ruff, Bun); the reference
-(`docs/reference.md`, `docs/reference.fr.md`) holds everything else. `tests/test_docs.py` fails
+(`docs/reference.md`) holds everything else. `tests/test_docs.py` fails
 if:
-- the roadmap (`ROADMAP.md`, `ROADMAP.fr.md`) no longer shows the backlog's plan, or a README no
+- the roadmap (`ROADMAP.md`) no longer shows the backlog's plan, or the README no
   longer cites it;
-- a language's reference misses a command, an option, a `ion repo set` setting, a plugin, a skill, a
+- the reference misses a command, an option, a `ion repo set` setting, a plugin, a skill, a
   hook or a reusable workflow;
-- a README cites a command that doesn't exist, doesn't link to its reference, or no longer
-  follows the other language (same sections, bullets, images, tables);
+- the README cites a command that doesn't exist or doesn't link to its reference;
 - an image of `docs/assets/` differs from what `scripts/screenshots.py` draws from ion-repo's real
   outputs (the welcome screen, `ion repo standard`, a rule, `ion repo update`'s note, a release's diagram in
   light and dark);
@@ -35,7 +34,7 @@ if:
   opened in bold or with an emoji, a salesman's word (*seamless*, *powerful*…).
 
 `ion repo version cut` moves the cited version forward, and refuses to tag the first candidate of a
-release whose README and reference didn't change in either language (unless
+release whose README and reference didn't change (unless
 `<!-- readme: unchanged, why -->` in its entry). Images are looked at in a real browser before
 they're committed (`textLength` and spaces only render right there).
 

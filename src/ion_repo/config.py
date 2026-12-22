@@ -24,10 +24,13 @@ LEGACY_CONFIG_RELATIVE_PATH = Path("kiln") / "config.toml"  # before ion-repo 0.
 DEFAULT_CODE_DIR = Path.home() / "code"
 
 SYSTEMS = ("linux", "wsl", "macos")
-# Release channel: `public` (promoted releases), `internal` (candidates included) or `beta`
+# Release channel: `public` (promoted releases), `beta` (candidates included) or `edge`
 # (the tool runs ion-repo's `develop`, read live from the checkout of the code directory).
-PUBLIC_CHANNEL, INTERNAL_CHANNEL, BETA_CHANNEL = "public", "internal", "beta"
-CHANNELS = (PUBLIC_CHANNEL, INTERNAL_CHANNEL, BETA_CHANNEL)
+PUBLIC_CHANNEL, BETA_CHANNEL, EDGE_CHANNEL = "public", "beta", "edge"
+CHANNELS = (PUBLIC_CHANNEL, BETA_CHANNEL, EDGE_CHANNEL)
+# Written with the settings since `beta` means the candidates: without this key, a file's `beta` is
+# the one of before ion-repo 0.4.18, today's `edge` (ion-repo#T-356).
+CHANNEL_NAMES_KEY, CHANNEL_NAMES = "channel_names", 2
 # Claude Code's status line: an ion-repo style, none, or the user's own (`custom`).
 STATUSLINE_STYLES = ("plain", "band", "classic", "classic-band")
 NO_STATUSLINE, CUSTOM_STATUSLINE = "none", "custom"
@@ -75,6 +78,10 @@ TRAILER_CHOICES = (DISCLOSE_TRAILERS, NO_TRAILERS)
 # The coding agents ion-repo lays instructions for (`agents.py`).
 CLAUDE = "claude"
 AGENTS = (CLAUDE, "codex", "cursor", "gemini", "copilot")
+# How often session start may ask again whether to update: the question is spaced, never the
+# updates (ion-repo#T-45).
+UPDATE_PACES = ("each", "daily", "weekly")
+DEFAULT_UPDATE_PACE = "weekly"
 SYSTEM_LABELS = {"linux": "Linux", "wsl": "Windows (WSL)", "macos": "macOS"}
 
 
@@ -90,9 +97,12 @@ class UserConfig:
     ai_trailers: str | None = None  # None: not chosen yet (ion repo install asks)
     # None: not chosen yet (ion repo install asks), Claude Code; empty: no agent
     agents: tuple[str, ...] | None = None
+    update_reminders: str | None = None  # None: weekly
     # Repos of the code folder `ion repo update --all` leaves as they are (a witness repo kept at an
     # old release on purpose), by their path in it.
     frozen_repos: tuple[str, ...] = ()
+    # Reference repo measured read-only and after `ion repo fix` at `ion repo version cut`.
+    reference_repo: Path | None = None
 
 
 def config_dir() -> Path:
@@ -149,20 +159,31 @@ def load_config() -> UserConfig:
     palette = values.get("statusline_palette")
     frozen = values.get("frozen_repos", [])
     agents = values.get("agents")
+    reference = values.get("reference_repo")
     return UserConfig(
         system=values.get("system"),
         owner=values.get("owner"),
         team=tuple(str(login) for login in team) if isinstance(team, list) else (),
         code_dir=Path(values.get("code_dir", str(DEFAULT_CODE_DIR))).expanduser(),
-        channel=renames.machine_value("channel", str(values.get("channel", PUBLIC_CHANNEL))),
+        channel=_channel(values),
         statusline=renames.machine_value("statusline", str(statusline)) if statusline else None,
         statusline_palette=renames.machine_value("statusline_palette", str(palette))
         if palette
         else None,
         ai_trailers=values.get("ai_trailers"),
         agents=tuple(a for a in AGENTS if a in agents) if isinstance(agents, list) else None,
+        update_reminders=values.get("update_reminders"),
         frozen_repos=tuple(str(repo) for repo in frozen) if isinstance(frozen, list) else (),
+        reference_repo=Path(reference).expanduser() if reference else None,
     )
+
+
+def _channel(values: dict[str, Any]) -> str:
+    """The channel under today's names: `internal` is now `beta`, and the former `beta` `edge`."""
+    written = str(values.get("channel", PUBLIC_CHANNEL))
+    if written == BETA_CHANNEL and CHANNEL_NAMES_KEY not in values:
+        return EDGE_CHANNEL
+    return renames.machine_value("channel", written)
 
 
 def machine_settings(values: dict[str, Any]) -> dict[str, Any]:
@@ -183,6 +204,7 @@ def save_config(config: UserConfig) -> None:
     lines.append(f'code_dir = "{config.code_dir}"')
     if config.channel != PUBLIC_CHANNEL:
         lines.append(f'channel = "{config.channel}"')
+        lines.append(f"{CHANNEL_NAMES_KEY} = {CHANNEL_NAMES}")
     if config.statusline:
         lines.append(f'statusline = "{config.statusline}"')
     if config.statusline_palette:
@@ -191,11 +213,29 @@ def save_config(config: UserConfig) -> None:
         lines.append(f'ai_trailers = "{config.ai_trailers}"')
     if config.agents is not None:
         lines.append("agents = [" + ", ".join(f'"{agent}"' for agent in config.agents) + "]")
+    if config.update_reminders:
+        lines.append(f'update_reminders = "{config.update_reminders}"')
     if config.frozen_repos:
         lines.append("frozen_repos = [" + ", ".join(f'"{r}"' for r in config.frozen_repos) + "]")
+    if config.reference_repo:
+        lines.append(f'reference_repo = "{config.reference_repo}"')
     path = config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines) + "\n")
+
+
+def migrate_channel_setting() -> str | None:
+    """Writes the channel under today's name; what changed, or None."""
+    move_legacy_config()
+    path = config_path()
+    if not path.exists():
+        return None
+    written = machine_settings(tomllib.loads(path.read_text())).get("channel", PUBLIC_CHANNEL)
+    config = load_config()
+    if config.channel == written:
+        return None
+    save_config(config)
+    return f"channel: {written} is now called {config.channel}"
 
 
 def detect_system() -> str:

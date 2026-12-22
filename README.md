@@ -14,7 +14,7 @@ Make Claude Code build production-grade repos, bring yours up to that grade, and
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/antoine-tena/ion-repo/badge)](https://scorecard.dev/viewer/?uri=github.com/antoine-tena/ion-repo)
 [![License: MIT](https://img.shields.io/badge/license-MIT-4c4c4c.svg)](LICENSE)
 
-[**Reference**](docs/reference.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Français](README.fr.md)
+[**Reference**](docs/reference.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
 *ion-repo is one of the tools of the Ion family: the tools that walk each project from its birth to its light.*
 
@@ -53,7 +53,7 @@ ion-repo itself calls no AI and needs no API key.
   and `/repo:modernize` works through it, each gap proven closed by `ion repo score --rule`.
   [ion-repo-bot](docs/reference.md) brings the fixes as a weekly pull request, in one
   copy-paste.
-- Skills for worktrees, merges, releases and reviews; hooks that keep Claude off `main` and
+- Skills for worktrees (`ion repo worktree`, `ion repo cleanup` with `--undo`), merges, releases and reviews; hooks that keep Claude off `main` and
   `develop`; a status line that shows CI, tickets and production; an end-of-work report, the
   `debrief` output style, that gives the real git state, what is broken and what comes next
   (alone, without the rest: `claude plugin install debrief@ion-repo`).

@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, NoReturn, TextIO, cast
 
 from ion_score import ui
 
-from ion_repo import banner, renames, tool_update
+from ion_repo import banner, renames, repo_update, tool_update
 from ion_repo.config import load_config
 from ion_repo.shell import KilnError, repo_root
 from ion_repo.versions import installed_version
@@ -42,6 +42,7 @@ COMMAND_GROUPS = (
             "dev",
             "open",
             "check",
+            "test",
             "preview",
             "clones",
             "ci",
@@ -50,6 +51,7 @@ COMMAND_GROUPS = (
             "backlog",
             "session",
             "worktree",
+            "cleanup",
             "pause",
             "token",
             "frame",
@@ -57,7 +59,7 @@ COMMAND_GROUPS = (
             "completion",
         ),
     ),
-    ("The Ion standard", ("standard", "score", "fix", "bot")),
+    ("The Ion standard", ("standard", "score", "fix", "modernize", "bot")),
     ("All repos", ("status", "update --all", "version")),
 )
 FLEET_UPDATE_ROLE = "update every ion-repo repo, merged straight away"
@@ -94,12 +96,15 @@ NO_RECAP_COMMANDS = frozenset(
         "pause",
         "token",
         "worktree",
+        "cleanup",
         "open",
         "frame",
         "eval-skills",
+        "modernize",
         "bot",
         "clones",
         "preview",
+        "test",
     }
 )
 HELP_FLAGS: tuple[list[str], ...] = ([], ["-h"], ["--help"])
@@ -217,6 +222,10 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("publish", help="create the private GitHub repo and protect its branches")
     _add_update_command(commands)
     _add_dev_command(commands)
+    test_parser = commands.add_parser("test", help="run the project's tests")
+    test_parser.add_argument(
+        "--changed", action="store_true", help="only the tests the edits touch"
+    )
     check_parser = commands.add_parser("check", help="run the project's checks")
     check_parser.add_argument(
         "--tests", action="store_true", help="the test suites too (the release runs them)"
@@ -262,8 +271,14 @@ def build_parser() -> argparse.ArgumentParser:
     version_parser.add_argument(
         "--urgent", action="store_true", help="promote: no soak nor repo, the CI green only"
     )
-    version_parser.add_argument(
+    version_step = version_parser.add_mutually_exclusive_group()
+    version_step.add_argument(
         "--minor", action="store_true", help="the next one is a milestone: bump the minor"
+    )
+    version_step.add_argument(
+        "--stable",
+        action="store_true",
+        help="leave 0.x for 1.0.0 (needs the `## v1.0.0` note stating the promise)",
     )
     doctor_parser = commands.add_parser(
         "doctor", help="diagnose this machine and the repo, with the fixes"
@@ -274,10 +289,12 @@ def build_parser() -> argparse.ArgumentParser:
     _add_standard_command(commands)
     _add_score_command(commands)
     _add_fix_command(commands)
+    _add_modernize_command(commands)
     _add_bot_command(commands)
     _add_pause_command(commands)
     _add_token_command(commands)
     _add_worktree_command(commands)
+    _add_cleanup_command(commands)
     _add_open_command(commands)
     _add_frame_command(commands)
     _add_eval_skills_command(commands)
@@ -447,7 +464,7 @@ def _dispatch_version(arguments: argparse.Namespace, root: Path) -> None:
     if arguments.action == "cut":
         from ion_repo import shipping
 
-        shipping.cut(root, milestone=arguments.minor)
+        shipping.cut(root, milestone=arguments.minor, stable=arguments.stable)
     elif arguments.action == "promote":
         from ion_repo import shipping
 
@@ -455,7 +472,7 @@ def _dispatch_version(arguments: argparse.Namespace, root: Path) -> None:
     else:
         from ion_repo import release
 
-        release.show_release_status(root, milestone=arguments.minor)
+        release.show_release_status(root, milestone=arguments.minor, stable=arguments.stable)
 
 
 def _dispatch_score(arguments: argparse.Namespace) -> None:
@@ -475,6 +492,10 @@ def _dispatch_score(arguments: argparse.Namespace) -> None:
         out = cast(TextIO, PlainOutput(sys.stdout))
     # Only a person at a terminal says yes: a script or a Claude session is never asked.
     score_cli.run_score(arguments, input if is_interactive() else None, out)
+    if not (arguments.json or arguments.badge or arguments.roadmap or arguments.rule):
+        from ion_repo import quality_sheet
+
+        print(ui.paint(quality_sheet.grid_date_line(), ui.STONE))
 
 
 def _add_standard_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
@@ -504,6 +525,17 @@ def _add_fix_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
     score_cli.add_fix_arguments(
         commands.add_parser(
             "fix", help="close by script every gap a script can close, on a branch, with proof"
+        )
+    )
+
+
+def _add_modernize_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
+    from ion_repo.modernize import commands as modernize_commands
+
+    modernize_commands.add_arguments(
+        commands.add_parser(
+            "modernize",
+            help="the roadmap's gaps: worked unattended, kept in scope, their cost measured",
         )
     )
 
@@ -565,6 +597,21 @@ def _add_worktree_command(commands: argparse._SubParsersAction[_KilnParser]) -> 
         "worktree", help="create a work branch in a ready-to-use git worktree"
     )
     worktree_parser.add_argument("branch", help="branch name (e.g. feat/my-feature)")
+
+
+def _add_cleanup_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
+    cleanup_parser = commands.add_parser(
+        "cleanup", help="classify worktrees and branches, remove safe ones, or undo"
+    )
+    cleanup_parser.add_argument(
+        "--dry-run", action="store_true", help="classify without removing anything"
+    )
+    cleanup_parser.add_argument(
+        "--undo",
+        action="store_true",
+        help="restore worktrees and branches removed by the last cleanup",
+    )
+    cleanup_parser.add_argument("--json", action="store_true", help="output the report as JSON")
 
 
 def _add_open_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
@@ -742,6 +789,17 @@ def _add_ci_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
         "--cold", action="store_true", help="ignore the tool caches kept between runs"
     )
     ci_parser.add_argument("--status", action="store_true", help="verdict only, no replay")
+    ci_parser.add_argument(
+        "--fix",
+        action="store_true",
+        help="red: Claude Code fixes it on a new branch, after you typed ok three times",
+    )
+    ci_parser.add_argument(
+        "--attempts", type=int, metavar="N", help="--fix: at most N attempts (default: 3)"
+    )
+    ci_parser.add_argument(
+        "--budget", type=float, metavar="USD", help="--fix: at most this many dollars (default: 2)"
+    )
 
 
 def _add_dev_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
@@ -952,6 +1010,10 @@ def dispatch(arguments: argparse.Namespace) -> list[str]:
         from ion_score import cli as score_cli
 
         score_cli.run_fix(arguments)
+    elif arguments.command == "modernize":
+        from ion_repo.modernize import commands as modernize_commands
+
+        modernize_commands.dispatch(arguments)
     elif arguments.command == "bot":
         from ion_repo import bot
 
@@ -969,6 +1031,15 @@ def dispatch(arguments: argparse.Namespace) -> list[str]:
         from ion_repo import worktree
 
         worktree.create_worktree(Path.cwd(), arguments.branch)
+    elif arguments.command == "cleanup":
+        from ion_repo import cleanup
+
+        cleanup.cleanup(
+            Path.cwd(),
+            dry_run=arguments.dry_run,
+            undo=arguments.undo,
+            as_json=arguments.json,
+        )
     elif arguments.command == "open":
         from ion_repo import desktop
 
@@ -1074,6 +1145,10 @@ def _dispatch_in_repo(arguments: argparse.Namespace, root: Path) -> None:
         )
     elif command == "check":
         _dispatch_check(root, arguments)
+    elif command == "test":
+        from ion_repo import changed_tests
+
+        changed_tests.run_tests(root, changed_only=arguments.changed)
     elif command == "preview":
         from ion_repo import sites
 
@@ -1209,6 +1284,11 @@ def _dispatch_check(root: Path, arguments: argparse.Namespace) -> None:
 def _dispatch_ci(root: Path, arguments: argparse.Namespace) -> None:
     from ion_repo import ci
 
+    if arguments.fix:
+        _dispatch_ci_fix(root, arguments)
+        return
+    if arguments.attempts is not None or arguments.budget is not None:
+        raise KilnError("--attempts and --budget go with --fix")
     if arguments.status:
         if not ci.show_verdict(root, arguments.revision):
             sys.exit(EXIT_FAILURE)
@@ -1229,6 +1309,24 @@ def _dispatch_ci(root: Path, arguments: argparse.Namespace) -> None:
     )
     print("\n" + verdict.render(), end="")
     if not verdict.is_success:
+        sys.exit(EXIT_FAILURE)
+
+
+def _dispatch_ci_fix(root: Path, arguments: argparse.Namespace) -> None:
+    from ion_repo import ci
+    from ion_repo.ci import fix
+
+    if arguments.status or arguments.revision == "status" or arguments.keep:
+        raise KilnError("--fix replays the CI: no status, no --keep")
+    skipped_jobs = frozenset(arguments.skip)
+    ci.require_known_jobs(root, skipped_jobs)
+    bounds = fix.Attempts(
+        fix.DEFAULT_ATTEMPTS if arguments.attempts is None else arguments.attempts,
+        fix.DEFAULT_BUDGET_USD if arguments.budget is None else arguments.budget,
+        skipped_jobs,
+        arguments.cold,
+    )
+    if not fix.fix_ci(root, arguments.revision, bounds, should_push=not arguments.no_push):
         sys.exit(EXIT_FAILURE)
 
 
@@ -1342,6 +1440,7 @@ def main() -> None:
                 ui.panel("Next steps", steps)
             if not _is_report(arguments):
                 tool_update.offer(arguments.command)
+                repo_update.offer(arguments.command)
         except KilnError as error:
             if ui.is_styled(sys.stderr):
                 ui.error(str(error))

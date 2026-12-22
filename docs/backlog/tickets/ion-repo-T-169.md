@@ -32,6 +32,6 @@ empty for Claude.
 - [ ] A folder that already holds code: `ion repo new` offers `ion repo adopt` instead.
 - [ ] Not asked, as today: deployment ("None for now", `ion repo set deploy=…` later), stack details,
   podman, serena, time zone, `compact_window`, status line, owner and team.
-- [ ] `tests/test_questions.py`, the references (both languages), and the demo
+- [ ] `tests/test_questions.py`, the reference, and the demo
   (`docs/assets/kiln-new.tape`) re-recorded.
 - [ ] Built with ion-repo#T-184 (the tailored door): one recap, one machine profile for both.
