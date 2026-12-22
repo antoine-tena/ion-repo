@@ -6,6 +6,7 @@ The closed tickets of kiln, most recent first, one line each:
 
 Earlier months: [done/](done/).
 
+- **2026-12-22** · ion-repo#T-160 · A front with no backend ships a smoke test — a Nuxt, Next or Astro front with no backend ships a smoke test of its built site (the home page carries the title), run after `build` in the CI and by `ion repo check --tests` (feat/t160-t423-front-smoke-preview) · opened 2026-10-20
 - **2026-12-22** · ion-repo#T-153 · `statusline.ci locale`: a French value left in generated repos — `statusline.ci` says `local`, the former `locale` still read and converted by `ion repo update` (fix/t153-t385-t386-local-and-sessions) · opened 2026-10-20
 - **2026-12-22** · ion-repo#T-445 · Say which repos of the family have something to release — `ion repo status --releases`: commits ahead of `main`, last tag, license, PyPI name, deployment, what blocks a release (feat/t182-t401-t445-fleet) · opened 2026-11-09
 - **2026-12-22** · ion-repo#T-401 · Updating a family of repos, stopping only at real conflicts — `ion repo update --all --prepare`: each repo prepared and checked on its branch, the clean ones merged on a yes, the rest taken up by the next run; a file holding a conflict marker is never committed nor merged (feat/t182-t401-t445-fleet) · opened 2026-10-31
