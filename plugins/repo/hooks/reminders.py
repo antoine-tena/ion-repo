@@ -110,6 +110,8 @@ def migrate(state: State) -> State:
             questions[key]["never"] = True
         if "asked" in entry:
             questions[key]["asked"] = int(entry["asked"])
+        if "silent" in entry:
+            questions[key]["silent"] = str(entry["silent"])
         if "version" in entry:
             questions[key]["version"] = int(entry["version"])
     return {"questions": questions}

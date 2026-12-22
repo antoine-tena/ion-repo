@@ -916,8 +916,16 @@ def offer(
         return None
     if not tool_due and not repo_due:
         return None
+    # Judged once per release: the network is not asked again at every session.
+    judged = f"{commit}..{tag}"
+    if repo_due and reminders.question(state, str(root)).get("silent") == judged:
+        repo_due = False
+        if not tool_due:
+            return None
     notes = (changelog or fetch_changelog)(tag)
-    repo_due = repo_due and not is_silent_release(commit, tag, notes)
+    if repo_due and is_silent_release(commit, tag, notes):
+        repo_due = False
+        reminders.question(state, str(root))["silent"] = judged
     if not tool_due and not repo_due:
         return None
     for key, due in ((TOOL_KEY, tool_due), (str(root), repo_due)):

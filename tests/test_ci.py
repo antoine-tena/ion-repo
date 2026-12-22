@@ -330,6 +330,20 @@ def test_a_failed_job_makes_the_verdict_fail() -> None:
     assert "b FAILED (pytest)" in verdict.render()
 
 
+def test_verdict_renders_each_job_duration_when_measured(tmp_path: Path) -> None:
+    outcomes = (
+        JobOutcome("backend", is_success=True, duration_seconds=75),
+        JobOutcome("frontend", is_success=False, failed_step="lint", duration_seconds=12),
+    )
+    rendered = Verdict("0" * 40, outcomes, (), datetime.now().astimezone(), 87).render()
+    assert "jobs replayed: backend ok (1 min 15 s), frontend FAILED (lint) (12 s)" in rendered
+
+    workspace = Workspace(tmp_path, tmp_path, "ion-repo-ci-duration")
+    outcome = run_job(plan_job(Job("demo", INLINE_KIND, commands=("true",))), workspace)
+    assert outcome.duration_seconds is not None
+    assert outcome.duration_seconds >= 0
+
+
 def _ci_green(repo: Path, fake_bin: Path, sha: str) -> subprocess.CompletedProcess[str]:
     script = next(Path(__file__).parent.parent.glob("template/*/ops/lib/green-ci.sh"))
     return subprocess.run(
@@ -363,6 +377,50 @@ def test_deploy_gate_accepts_a_kiln_ci_success_only(tmp_path: Path) -> None:
     record_verdict(clone, passed, should_push=True)
     accepted = _ci_green(clone, fake_bin, sha)
     assert accepted.returncode == 0, accepted.stderr
+    assert "CI replayed by ion repo ci, green" in accepted.stdout
+
+
+def test_deploy_gate_accepts_a_green_verdict_for_the_same_tree(tmp_path: Path) -> None:
+    origin, clone = tmp_path / "origin.git", tmp_path / "clone"
+    _git(tmp_path, "init", "-q", "--bare", str(origin))
+    _git(tmp_path, "clone", "-q", str(origin), str(clone))
+    (clone / "app.txt").write_text("v1\n")
+    _git(clone, "add", "app.txt")
+    _git(clone, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "v1")
+    first_sha = _git(clone, "rev-parse", "HEAD")
+    _git(
+        clone,
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "same tree",
+    )
+    second_sha = _git(clone, "rev-parse", "HEAD")
+
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    (fake_bin / "gh").write_text("#!/bin/sh\necho '[]'\n")
+    (fake_bin / "gh").chmod(0o755)
+
+    passed = Verdict(
+        first_sha, (JobOutcome("a", is_success=True),), (), datetime.now().astimezone(), 1
+    )
+    record_verdict(clone, passed, should_push=True)
+
+    accepted = _ci_green(clone, fake_bin, second_sha)
+    assert accepted.returncode == 0, accepted.stderr
+    assert f"Same tree as {first_sha[:8]}" in accepted.stdout
+
+    # The commit's own red verdict is not hidden by the green one of its twin.
+    failed = replace(passed, sha=second_sha, outcomes=(JobOutcome("a", False, "pytest"),))
+    record_verdict(clone, failed, should_push=True)
+    refused = _ci_green(clone, fake_bin, second_sha)
+    assert refused.returncode != 0
     assert "CI replayed by ion repo ci, green" in accepted.stdout
 
 

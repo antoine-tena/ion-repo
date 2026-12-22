@@ -13,7 +13,14 @@ from ion_score import ui
 from ion_score.fix import convert_in_place
 from plumbum import ProcessExecutionError
 
-from ion_repo import done_archive, engine, migrations, release_files, session_runners
+from ion_repo import (
+    done_archive,
+    engine,
+    migrations,
+    release_files,
+    session_runners,
+    update_score,
+)
 from ion_repo.backlog import (
     add_after_update_ticket,
     migrate_legacy_backlog,
@@ -101,11 +108,13 @@ def update_project(
         if should_check:
             check_project(root)
         return
+    baseline = None
     if should_update_template:
         check_tool_not_older(root)
         previous = template_commit(root)
         # Said before anything is touched: the release the repo is about to follow, or why not.
         target = template_revision(_template_source(root))
+        baseline = update_score.measure(root, previous)
         step(f"Architecture: changes of the template ({previous or '?'} → {target})")
         apply_template(root)
         # Then the other Ion tools' pieces, conflicts named with the template's below.
@@ -136,6 +145,7 @@ def update_project(
     convert_in_place(root, [*frozen_files(root), *kept_of(root)])
     apply_statusline_settings(root)
     report_changes(root)
+    update_score.compare(root, baseline)
     if should_check:
         check_project(root)
 
