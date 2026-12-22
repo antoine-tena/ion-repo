@@ -6,6 +6,8 @@ The closed tickets of kiln, most recent first, one line each:
 
 Earlier months: [done/](done/).
 
+- **2026-12-22** · ion-repo#T-439 · See and merge several worktrees at once — `ion repo worktree` lists every worktree with its verdict from a real `git status`; `--merge` and `--delete` take the chosen ones, keep what is uncommitted or unmerged, a refused push undone (feat/t467-t439-worktrees) · opened 2026-11-09
+- **2026-12-22** · ion-repo#T-467 · `/repo:worktree` prepares the worktree on its own — `ion repo worktree <branch>` prepares the worktree by itself, retries a fetch lost to another session, its scripts shipped in the wheel (feat/t467-t439-worktrees) · opened 2026-12-08
 - **2026-12-22** · ion-repo#T-351 · `ion repo dev` runs any repo without being told — detection measured on 34 public repos, 29 of the 31 documented ones detected (commands read, nothing run); each miss a test, `docs/dev-detection.md` (feat/t351-dev-corpus) · opened 2026-10-26
 - **2026-12-22** · ion-repo#T-423 · `/nuxt:preview` needs `@playwright/test`, which a generated site lacks — `/nuxt:preview` checked on a fresh Nuxt site: works from its own cache without touching the project; the skill says where the Playwright MCP writes (feat/t160-t423-front-smoke-preview) · opened 2026-11-02
 - **2026-12-22** · ion-repo#T-160 · A front with no backend ships a smoke test — a Nuxt, Next or Astro front with no backend ships a smoke test of its built site (the home page carries the title), run after `build` in the CI and by `ion repo check --tests` (feat/t160-t423-front-smoke-preview) · opened 2026-10-20
