@@ -486,6 +486,14 @@ A repo that deploys to a server of its own (`deploy=vps`) gets `host@ion-host` i
 
 Generated repos enable the right plugins for their stack automatically.
 
+## VS Code extension
+
+`editors/vscode/` (not published yet): the score in the status bar and each finding of
+`ion repo score --json` on its line, with its why, its source and, when a script fixes it, a quick
+fix that runs `ion repo fix --rule <ID>`. No rule of its own. Settings: `ionRepo.executable` (the
+command to run, a machine setting: a repo cannot change it), `ionRepo.runOnSave`,
+`ionRepo.sarifPath` (a SARIF file merged with the findings).
+
 ## Pieces of other Ion tools
 
 A craft's know-how lives in its own tool (ion-host for the server, ion-secure for credentials…),

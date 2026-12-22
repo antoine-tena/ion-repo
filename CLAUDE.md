@@ -17,6 +17,7 @@ Copier template, `ion-repo` command, `charter` engine, Claude Code plugins, reus
 - `docs/`: guides, a subject each (index `docs/README.md`); `docs/standard/`, drawn by `scripts/standard_pages.py`, never by hand; `docs/reference.md`.
 - `ROADMAP.md`: milestones by hand, releases from backlog via `scripts/roadmap.py`; rerun after each plan change (`test_docs.py` fails otherwise).
 - `scripts/`: `screenshots.py`, `social_preview.py`, `demo_shell.sh`, `shrink_demo.sh` (<5 MB), `daily_digest.py` (mail of the day's issues, pull requests, discussions and gap reports, run by `.github/workflows/daily-digest.yml`, every step skipped while the `MAIL_*` secrets are absent), `refresh_images.py` (pin base images, before each candidate).
+- `editors/vscode/`: VS Code extension (score, inline findings, one-click fixes from `ion repo score --json` and SARIF).
 - `tests/`: `test_<module>.py`, plus `test_template.py` (each stack), `test_e2e.py` (`-m e2e`: every release since v0.3.0, witness `antoine-tena/ion-repo-rehearsal` — stays public, frozen at v0.3.3-rc.2: never update it), `test_plugins.py` (cited skills exist; rule paths match), `test_docs.py` (`.claude/rules/docs.md`), `conftest.py` (git config aside, test identity).
 
 ## Training repos
