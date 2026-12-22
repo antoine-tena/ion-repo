@@ -322,7 +322,7 @@ def test_prepare_mode_merges_only_clean_repos_after_a_yes(
         return f"merged into {prepared.integration}"
 
     monkeypatch.setattr(fleet, "prepare_one", fake_prepare)
-    monkeypatch.setattr(fleet, "_merge_prepared", fake_merge)
+    monkeypatch.setattr(fleet, "merge_prepared", fake_merge)
 
     fleet.update_all(code_dir, allow_major=False, prepare=True, ask=lambda _: "y")
 
@@ -354,9 +354,7 @@ def test_prepare_mode_leaves_branches_untouched_without_yes(
             True,
         ),
     )
-    monkeypatch.setattr(
-        fleet, "_merge_prepared", lambda prepared: pytest.fail("merged without yes")
-    )
+    monkeypatch.setattr(fleet, "merge_prepared", lambda prepared: pytest.fail("merged without yes"))
 
     fleet.update_all(code_dir, allow_major=False, prepare=True, ask=lambda _: "n")
     assert "Nothing merged" in capfd.readouterr().out
