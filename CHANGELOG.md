@@ -19,6 +19,8 @@ entries before v0.4.0 quote kiln's former French names.
 - Claude can no longer call a task done with findings it just added: when it stops, the charter's bans and ratchets are checked on the files the session edited, and only what was added comes back to it, once. `ion repo set stop_check=all|bans|off`.
 - `ion repo new` and `ion repo publish` push `main` alone before `develop`, and say so when GitHub did not register the CI workflow of the new repo.
 - `/repo:release` checks that every name `.env.example` declares is set on the host (Worker secrets and variables, or the server's `backend/.env`), by names only: a missing one stops the release with the command that sets it, one marked `optional` only warns.
+- Django: `ion repo set booking=true` adds a `booking` app (with `podman=true`): two overlapping slots of one resource are refused by PostgreSQL with a `409`, also when asked at the same time.
+- Django: a missing or rejected Turnstile token is now a `400` (`CAPTCHA_REQUIRED`, `CAPTCHA_FAILED`), not a `500`; a connection Cloudflare drops, or its own `internal-error`, no longer blocks the form. A fresh Django project passes `ruff` and mypy again.
 - CI: the coverage and reports of a project in a nested folder (`app/api`) are uploaded: the reusable `python`, `django`, `maven` and `pnpm` workflows replace the `/` an artifact name may not hold.
 - The branch guard refuses bulk staging (`git add -A`, `git add --all`, `git add .`, `git commit -a`, `git commit --all`) and asks Claude to name the files.
 - `ion repo check` without `--tests` now ends on "All checks pass (tests not run: --tests).", not as if the tests had passed.
