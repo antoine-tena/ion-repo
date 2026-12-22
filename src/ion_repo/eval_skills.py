@@ -55,7 +55,7 @@ def eval_skills(
     print("Command: " + " ".join(command))
     if dry_run:
         return
-    confirm()
+    confirm("eval-skills")
     launch(command, root)
 
 
@@ -116,14 +116,17 @@ def launch(command: list[str], root: Path) -> None:
         raise KilnError(f"`claude plugin eval` failed (code {returncode})")
 
 
-REFUSAL = "eval-skills starts Claude sessions on your quota: run it yourself in a terminal"
-
-
-def confirm(refusal: str = REFUSAL) -> None:
-    """Three ok typed at a terminal: Claude's Bash has none, so it cannot answer for the user.
-    `ion repo modernize run` asks the same way."""
+def require_terminal(command: str) -> None:
+    """Claude's Bash has no terminal, so it cannot start sessions on the user's quota."""
     if not sys.stdin.isatty():
-        raise KilnError(refusal)
+        raise KilnError(
+            f"{command} starts Claude sessions on your quota: run it yourself in a terminal"
+        )
+
+
+def confirm(command: str) -> None:
+    """Three ok typed at a terminal before `command` starts any session."""
+    require_terminal(command)
     for count in range(1, CONFIRMATIONS + 1):
         answer = input(f"Type ok to go on ({count}/{CONFIRMATIONS}): ").strip().lower()
         if answer != "ok":

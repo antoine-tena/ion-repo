@@ -37,7 +37,7 @@ def confirm() -> None:
     """Three ok typed at a terminal before any unattended session starts."""
     from ion_repo.eval_skills import confirm as three_ok
 
-    three_ok("modernize run starts Claude sessions on your quota: run it yourself in a terminal")
+    three_ok("modernize run")
 
 
 def branch_name(rule: str) -> str:
