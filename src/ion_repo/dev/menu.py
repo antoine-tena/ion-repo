@@ -14,6 +14,7 @@ from pathlib import Path
 
 from ion_score import ui
 
+from ion_repo import palette
 from ion_repo.shell import KilnError
 from ion_repo.stack import FRONTEND_DIR, Command
 
@@ -73,8 +74,8 @@ def _ask_selection(
         options.insert(0, ("as last time", last))
     print(f"\n{ui.paint('What should run?', bold=True)}")
     for number, (name, chosen) in enumerate(options, start=1):
-        print(f"  {ui.paint(str(number), ui.FIRE)}  {name}: {', '.join(chosen)}")
-    print(f"  {ui.paint(str(len(options) + 1), ui.FIRE)}  choose")
+        print(f"  {ui.paint(str(number), palette.CHOICE)}  {name}: {', '.join(chosen)}")
+    print(f"  {ui.paint(str(len(options) + 1), palette.CHOICE)}  choose")
     while True:
         reply = ask("Choice [1]: ").strip()
         if not reply:
@@ -88,7 +89,7 @@ def _ask_selection(
 
 def _ask_each(labels: list[str], default: list[str], ask: Ask) -> list[str]:
     for number, label in enumerate(labels, start=1):
-        print(f"  {ui.paint(str(number), ui.FIRE)}  {label}")
+        print(f"  {ui.paint(str(number), palette.CHOICE)}  {label}")
     numbers = " ".join(str(labels.index(label) + 1) for label in default)
     while True:
         reply = ask(f"Numbers, separated by spaces [{numbers}]: ").strip()
@@ -110,9 +111,10 @@ def prefers_containers(compose: str, services: list[str], state: Path, ask: Ask)
     default = "c" if last == "containers" else "m"
     print(f"\n{ui.paint(f'{compose} runs {", ".join(services)} too.', bold=True)}")
     print(
-        f"  {ui.paint('c', ui.FIRE)}  in podman, as compose.yaml says (ion repo dev --containers)"
+        f"  {ui.paint('c', palette.CHOICE)}  in podman, as compose.yaml says "
+        "(ion repo dev --containers)"
     )
-    print(f"  {ui.paint('m', ui.FIRE)}  package.json's scripts on the machine")
+    print(f"  {ui.paint('m', palette.CHOICE)}  package.json's scripts on the machine")
     while True:
         reply = ask(f"Choice [{default}]: ").strip().lower() or default
         if reply in ("c", "m"):

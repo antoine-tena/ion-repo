@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from typing import TypedDict, Unpack
 
 import pytest
 from modernize_repo import NAMED, RULE, commit, git, make_repo
@@ -18,7 +19,15 @@ def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
 
 
-def _entry(rule: str, pattern: str, repo: str, **more: object) -> log.Entry:
+class Extra(TypedDict, total=False):
+    session: str
+    recorded_at: str
+    points_won: int
+    tokens_spent: int
+    items_left: int
+
+
+def _entry(rule: str, pattern: str, repo: str, **more: Unpack[Extra]) -> log.Entry:
     return log.Entry(rule=rule, pattern=pattern, repo=repo, **more)
 
 

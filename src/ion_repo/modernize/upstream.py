@@ -12,10 +12,12 @@ import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TypedDict
 
 from ion_score import facts, gap_report, ui
 from ion_score.versions import installed_version
 
+from ion_repo import palette
 from ion_repo.modernize import log, standard
 from ion_repo.shell import KilnError
 
@@ -25,6 +27,13 @@ NEVER = "never"
 NOT_STACKS = frozenset({"agent", "github"})
 
 Ask = Callable[[str], str]
+
+
+class State(TypedDict):
+    """What `propose` remembers between runs."""
+
+    never: bool
+    proposed: list[str]
 
 
 @dataclass(frozen=True)
@@ -122,7 +131,9 @@ def _never_labels(root: Path) -> bool:
 def _consent(lines: list[str], ask: Ask | None, yes: bool, never_scope: str) -> str:
     """The answer: yes, no or NEVER. Without a terminal nothing leaves: the lines are shown,
     to be sent with `--yes` once the person has said yes to them."""
-    ui.write_line(f"\n  {ui.paint('Tell ion-repo?', ui.FIRE, bold=True)} This only would leave:")
+    ui.write_line(
+        f"\n  {ui.paint('Tell ion-repo?', palette.TITLE, bold=True)} This only would leave:"
+    )
     for line in lines:
         ui.write_line(ui.paint(f"    {line}", ui.STONE_LIGHT))
     if yes:
@@ -181,7 +192,7 @@ def _gh(*args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.CompletedProcess(["gh", *args], 1, "", "timeout")
 
 
-def _read_state(path: Path) -> dict:
+def _read_state(path: Path) -> State:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         return {"never": bool(data["never"]), "proposed": list(data["proposed"])}
@@ -189,6 +200,6 @@ def _read_state(path: Path) -> dict:
         return {"never": False, "proposed": []}
 
 
-def _write_state(path: Path, state: dict) -> None:
+def _write_state(path: Path, state: State) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")

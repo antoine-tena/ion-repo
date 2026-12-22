@@ -48,10 +48,18 @@ INSTALLED_APPS = [
     "config",
     # Outgoing mail: relay fallback, daily quota, bounces, unsubscribe, HTML allow-list.
     "mailing",
+{%- if booking | default(false) %}
+    # Resources and their bookings, double bookings refused by PostgreSQL.
+    "booking",
+{%- endif %}
 {%- if (worker | default('none')) == 'none' %}
     # Out-of-request work: Outbox, scheduler (jobs in the database), heartbeat for the probe.
     "django_apscheduler",
     "jobs",
+{%- endif %}
+{%- if (payments | default('none')) != 'none' %}
+    # Payments behind PAYMENT_PROVIDER (Stripe / HelloAsso), routed through the Outbox.
+    "payments",
 {%- endif %}
 ]
 
@@ -98,6 +106,16 @@ DATABASES = {
     ),
 }
 
+{% if booking | default(false) -%}
+# [LOCKS]: a blocking lock (`booking`) gives up after this wait instead of holding a worker.
+LOCK_TIMEOUT_SECONDS = 5
+if DATABASES["default"]["ENGINE"] == "django.db.backends.postgresql":
+    DATABASES["default"]["OPTIONS"] = {
+        **DATABASES["default"].get("OPTIONS", {}),
+        "options": f"-c lock_timeout={LOCK_TIMEOUT_SECONDS}s",
+    }
+
+{% endif -%}
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
@@ -231,3 +249,24 @@ init_error_tracking(
 
 # Anti-bot check (Cloudflare Turnstile): off while TURNSTILE_SECRET_KEY is empty.
 TURNSTILE_SECRET_KEY: str = config("TURNSTILE_SECRET_KEY", default="")
+{%- if (payments | default('none')) != 'none' %}
+
+# Payments (`payments`): Stripe or HelloAsso behind PAYMENT_PROVIDER, the other kept in reserve.
+PAYMENT_PROVIDER: str = config("PAYMENT_PROVIDER", default="{{ payments }}")
+if PAYMENT_PROVIDER not in ("stripe", "helloasso"):
+    from django.core.exceptions import ImproperlyConfigured
+
+    raise ImproperlyConfigured("PAYMENT_PROVIDER must be 'stripe' or 'helloasso'.")
+STRIPE_SECRET_KEY: str = config("STRIPE_SECRET_KEY", default="")
+STRIPE_PUBLISHABLE_KEY: str = config("STRIPE_PUBLISHABLE_KEY", default="")
+STRIPE_WEBHOOK_SECRET: str = config("STRIPE_WEBHOOK_SECRET", default="")
+STRIPE_API_BASE: str = config("STRIPE_API_BASE", default="") if DEBUG else ""
+HELLOASSO_API_URL: str = config("HELLOASSO_API_URL", default="https://api.helloasso.com/v5")
+HELLOASSO_OAUTH_URL: str = config(
+    "HELLOASSO_OAUTH_URL", default="https://api.helloasso.com/oauth2/token"
+)
+HELLOASSO_CLIENT_ID: str = config("HELLOASSO_CLIENT_ID", default="")
+HELLOASSO_CLIENT_SECRET: str = config("HELLOASSO_CLIENT_SECRET", default="")
+HELLOASSO_ORGANIZATION_SLUG: str = config("HELLOASSO_ORGANIZATION_SLUG", default="")
+HELLOASSO_USER_AGENT: str = config("HELLOASSO_USER_AGENT", default="{{ name }}-api/1.0")
+{%- endif %}

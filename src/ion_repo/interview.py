@@ -14,6 +14,7 @@ from pathlib import Path
 
 from ion_score import ui
 
+from ion_repo import palette
 from ion_repo import questions as q
 from ion_repo.config import load_config, save_config, state_dir
 from ion_repo.new import machine_timezone
@@ -55,7 +56,7 @@ class Interviewer:
             asked = [question for question in section.questions if self._applies(question.key)]
             if all(question.key in self.situation.replies for question in asked):
                 continue
-            print(f"\n{ui.paint(section.title, ui.FIRE, bold=True)}")
+            print(f"\n{ui.paint(section.title, palette.TITLE, bold=True)}")
             if self.prompter.ask("Enter to answer, s to skip for now: ").strip().lower() == "s":
                 continue
             if section.questions == (q.BACKEND, q.FRONTEND):

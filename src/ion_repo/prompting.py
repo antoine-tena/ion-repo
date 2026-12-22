@@ -11,6 +11,8 @@ from dataclasses import dataclass
 
 from ion_score import ui
 
+from ion_repo import palette
+
 Ask = Callable[[str], str]
 UNSURE = "?"
 SKIP_LABEL = "not said"
@@ -58,7 +60,7 @@ class Prompter:
         print(f"\n{ui.paint(title, bold=True)}")
         for number, (label, value) in enumerate(options, start=1):
             box = "[x]" if value in ticked else "[ ]"
-            print(f"  {ui.paint(str(number), ui.FIRE)}  {box} {label}")
+            print(f"  {ui.paint(str(number), palette.CHOICE)}  {box} {label}")
         return self._typed_ticks(options, ticked)
 
     def _typed_ticks(
@@ -100,7 +102,7 @@ def choose(question: Question, default: str, ask: Ask = input) -> str:
     _title(question)
     for number, (label, value) in enumerate(question.choices, start=1):
         mark = ui.paint("  (default)", ui.STONE) if value == default else ""
-        print(f"  {ui.paint(str(number), ui.FIRE)}  {label}{mark}")
+        print(f"  {ui.paint(str(number), palette.CHOICE)}  {label}{mark}")
     shown = values.index(default) + 1 if default in values else SKIP_LABEL
     while True:
         reply = ask(f"Choice [{shown}]: ").strip().lower()
