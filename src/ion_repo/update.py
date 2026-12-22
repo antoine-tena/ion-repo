@@ -29,6 +29,7 @@ from ion_repo.backlog import (
 )
 from ion_repo.charter.seed import seed_new_ratchets
 from ion_repo.check import check_project
+from ion_repo.config import migrate_channel_setting
 from ion_repo.contract import generate_api_contract
 from ion_repo.craft_plugins import add_craft_plugins
 from ion_repo.deps import lock_dependencies, sync_dependencies, update_dependencies
@@ -96,6 +97,8 @@ def update_project(
     should_check: bool = True,
 ) -> None:
     require_tools("git", "uv")
+    if migrated := migrate_channel_setting():
+        ui.note(migrated)
     root = enter_update_worktree(root)
     if is_adopted(root):
         from ion_repo.adopted import update_adopted

@@ -24,10 +24,13 @@ LEGACY_CONFIG_RELATIVE_PATH = Path("kiln") / "config.toml"  # before ion-repo 0.
 DEFAULT_CODE_DIR = Path.home() / "code"
 
 SYSTEMS = ("linux", "wsl", "macos")
-# Release channel: `public` (promoted releases), `internal` (candidates included) or `beta`
+# Release channel: `public` (promoted releases), `beta` (candidates included) or `edge`
 # (the tool runs ion-repo's `develop`, read live from the checkout of the code directory).
-PUBLIC_CHANNEL, INTERNAL_CHANNEL, BETA_CHANNEL = "public", "internal", "beta"
-CHANNELS = (PUBLIC_CHANNEL, INTERNAL_CHANNEL, BETA_CHANNEL)
+PUBLIC_CHANNEL, BETA_CHANNEL, EDGE_CHANNEL = "public", "beta", "edge"
+CHANNELS = (PUBLIC_CHANNEL, BETA_CHANNEL, EDGE_CHANNEL)
+# Written with the settings since `beta` means the candidates: without this key, a file's `beta` is
+# the one of before ion-repo 0.4.18, today's `edge` (ion-repo#T-356).
+CHANNEL_NAMES_KEY, CHANNEL_NAMES = "channel_names", 2
 # Claude Code's status line: an ion-repo style, none, or the user's own (`custom`).
 STATUSLINE_STYLES = ("plain", "band", "classic", "classic-band")
 NO_STATUSLINE, CUSTOM_STATUSLINE = "none", "custom"
@@ -156,7 +159,7 @@ def load_config() -> UserConfig:
         owner=values.get("owner"),
         team=tuple(str(login) for login in team) if isinstance(team, list) else (),
         code_dir=Path(values.get("code_dir", str(DEFAULT_CODE_DIR))).expanduser(),
-        channel=renames.machine_value("channel", str(values.get("channel", PUBLIC_CHANNEL))),
+        channel=_channel(values),
         statusline=renames.machine_value("statusline", str(statusline)) if statusline else None,
         statusline_palette=renames.machine_value("statusline_palette", str(palette))
         if palette
@@ -166,6 +169,14 @@ def load_config() -> UserConfig:
         frozen_repos=tuple(str(repo) for repo in frozen) if isinstance(frozen, list) else (),
         reference_repo=Path(reference).expanduser() if reference else None,
     )
+
+
+def _channel(values: dict[str, Any]) -> str:
+    """The channel under today's names: `internal` is now `beta`, and the former `beta` `edge`."""
+    written = str(values.get("channel", PUBLIC_CHANNEL))
+    if written == BETA_CHANNEL and CHANNEL_NAMES_KEY not in values:
+        return EDGE_CHANNEL
+    return renames.machine_value("channel", written)
 
 
 def machine_settings(values: dict[str, Any]) -> dict[str, Any]:
@@ -186,6 +197,7 @@ def save_config(config: UserConfig) -> None:
     lines.append(f'code_dir = "{config.code_dir}"')
     if config.channel != PUBLIC_CHANNEL:
         lines.append(f'channel = "{config.channel}"')
+        lines.append(f"{CHANNEL_NAMES_KEY} = {CHANNEL_NAMES}")
     if config.statusline:
         lines.append(f'statusline = "{config.statusline}"')
     if config.statusline_palette:
@@ -201,6 +213,20 @@ def save_config(config: UserConfig) -> None:
     path = config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines) + "\n")
+
+
+def migrate_channel_setting() -> str | None:
+    """Writes the channel under today's name; what changed, or None."""
+    move_legacy_config()
+    path = config_path()
+    if not path.exists():
+        return None
+    written = machine_settings(tomllib.loads(path.read_text())).get("channel", PUBLIC_CHANNEL)
+    config = load_config()
+    if config.channel == written:
+        return None
+    save_config(config)
+    return f"channel: {written} is now called {config.channel}"
 
 
 def detect_system() -> str:

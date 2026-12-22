@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, NoReturn
 
 from ion_score import ui
 
-from ion_repo import banner, renames, tool_update
+from ion_repo import banner, renames, repo_update, tool_update
 from ion_repo.config import load_config
 from ion_repo.shell import KilnError, repo_root
 from ion_repo.versions import installed_version
@@ -1366,6 +1366,7 @@ def main() -> None:
                 ui.panel("Next steps", steps)
             if not _is_report(arguments):
                 tool_update.offer(arguments.command)
+                repo_update.offer(arguments.command)
         except KilnError as error:
             if ui.is_styled(sys.stderr):
                 ui.error(str(error))

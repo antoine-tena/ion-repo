@@ -27,7 +27,7 @@ from ion_repo.install import install_project
 from ion_repo.shell import KilnError, capture, output_to, require_tools, run, step
 from ion_repo.stack import ANSWERS_FILE, Stack, answers_if_any, load_stack, read_answers
 from ion_repo.update import conflicted_files, update_project
-from ion_repo.versions import is_beta, latest_release, release_version
+from ion_repo.versions import is_edge, latest_release, release_version
 
 ION_REPO_SOURCE_MARKERS = ("antoine-tena/ion-repo", "antoine-tena/kiln", "antoine-tena/init-repo")
 SEARCH_DEPTH = 3
@@ -169,13 +169,13 @@ STATUS_COLUMNS = (
 def show_status(code_dir: Path) -> None:
     header = " ".join(f"{title:<{width}}" for title, width in STATUS_COLUMNS) + " stack"
     print(" ", ui.paint(header.upper(), ui.STONE, bold=True))
-    beta = is_beta()
+    edge = is_edge()
     with ThreadPoolExecutor(max_workers=32) as pool:
         latest_future = pool.submit(latest_release)
         repos = find_repos(code_dir)
         adopted_roots = find_adopted(code_dir)
         public_future = (
-            pool.submit(latest_release, candidates=False) if adopted_roots and not beta else None
+            pool.submit(latest_release, candidates=False) if adopted_roots and not edge else None
         )
         repo_futures = [(repo, pool.submit(_inspect_repo, repo.root)) for repo in repos]
         adopted_futures = [
@@ -187,8 +187,8 @@ def show_status(code_dir: Path) -> None:
         for repo, future in repo_futures:
             state = template_state(repo.template_commit, latest)
             waived.update(_print_status(code_dir, repo.root, state, future.result()))
-        # On the beta channel, an adopted repo follows ion-repo's develop (`ion repo update`).
-        public = adopted.BETA_REF if beta else (public_future.result() if public_future else None)
+        # On the edge channel, an adopted repo follows ion-repo's develop (`ion repo update`).
+        public = adopted.EDGE_REF if edge else (public_future.result() if public_future else None)
         for root, future, refs_future in adopted_futures:
             state = _format_adopted_state(refs_future.result(), public)
             waived.update(_print_status(code_dir, root, state, future.result()))
