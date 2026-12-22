@@ -1031,6 +1031,25 @@ def test_statusline_shows_cached_score_with_level(
     assert score_items[0].level == 1
 
 
+def test_update_converts_a_repo_still_saying_locale(tmp_path: Path) -> None:
+    """`ion repo update` rewrites the French value older versions left (ion-repo#T-153)."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run(["git", "-C", str(repo), "config", "statusline.ci", "locale"], check=True)
+    (repo / ".copier-answers.yml").write_text("ci_runner: local\n")
+
+    apply_statusline_settings(repo)
+
+    value = subprocess.run(
+        ["git", "-C", str(repo), "config", "--get", "statusline.ci"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    assert value == "local"
+
+
 def contrast(one: tuple[int, int, int], other: tuple[int, int, int]) -> float:
     """WCAG contrast ratio of two sRGB colors."""
 
