@@ -2,20 +2,21 @@
 
 Three levels: ✓ fine, ! to look at (optional tool missing, repo behind), ✗ blocking (required
 tool missing, gh logged out). The command fails while a blocking point remains. Nothing is
-changed: each fix is offered, never applied.
+changed without `--fix` (`doctor_fix.py`): each fix is offered, never applied.
 """
 
 import functools
 import json
 import shutil
 import subprocess
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from pathlib import Path
 
 from ion_score import ui
 
-from ion_repo import github
+from ion_repo import doctor_fix, github
 from ion_repo.charter.config import charter_path
 from ion_repo.config import (
     DEFAULT_STATUSLINE,
@@ -40,6 +41,7 @@ from ion_repo.versions import installed_version, latest_release, release_version
 PROBE_TIMEOUT = 5
 GITHUB_LOGIN_URL = "https://github.com/login/device"
 LABEL_WIDTH = 16
+PODMAN_RECOMMENDATION = "podman recommended: rootless, no daemon"
 
 MORE_THAN_ONE = 2  # commits GitHub's page of two returns when main holds more than one
 
@@ -56,9 +58,11 @@ class Finding:
     label: str
     detail: str
     fix: str = ""
+    # What `--fix` runs; None: the command is left to the user.
+    remedy: Callable[[], None] | None = field(default=None, compare=False)
 
 
-def run_doctor(cwd: Path) -> None:
+def run_doctor(cwd: Path, *, fix: bool = False) -> None:
     config = load_config()
     root = _repo_root(cwd)
     stack = _stack(root)
@@ -72,6 +76,8 @@ def run_doctor(cwd: Path) -> None:
     findings = [finding for _, section in sections for finding in section]
     blocking = sum(finding.level is Level.FAIL for finding in findings)
     warnings = sum(finding.level is Level.WARN for finding in findings)
+    if fix:
+        doctor_fix.apply_fixes(findings)
     if blocking:
         raise KilnError(f"{blocking} blocking point(s), {warnings} to look at")
     if warnings:
@@ -82,16 +88,25 @@ def run_doctor(cwd: Path) -> None:
 
 
 def print_finding(finding: Finding) -> None:
-    marks = {
-        Level.OK: ui.paint("✓", ui.MOSS),
-        Level.WARN: ui.paint("!", ui.FIRE, bold=True),
-        Level.FAIL: ui.paint("✗", ui.EMBER, bold=True),
-    }
+    if ui.is_styled():
+        marks = {
+            Level.OK: ui.paint("✓", ui.MOSS),
+            Level.WARN: ui.paint("!", ui.FIRE, bold=True),
+            Level.FAIL: ui.paint("✗", ui.EMBER, bold=True),
+        }
+        fix_prefix = "→ "
+    else:
+        marks = {
+            Level.OK: "OK  ",
+            Level.WARN: "WARN",
+            Level.FAIL: "FAIL",
+        }
+        fix_prefix = "fix: "
     label = ui.paint(f"{finding.label:<{LABEL_WIDTH}}", ui.STONE_LIGHT, bold=True)
     detail = finding.detail if finding.level is Level.OK else ui.paint(finding.detail, ui.FIRE)
     print(f"    {marks[finding.level]} {label}{detail}")
     if finding.fix:
-        print(f"      {' ' * LABEL_WIDTH}{ui.paint('→ ' + finding.fix, ui.STONE)}")
+        print(f"      {' ' * LABEL_WIDTH}{ui.paint(fix_prefix + finding.fix, ui.STONE)}")
 
 
 # --- Machine ---
@@ -108,8 +123,7 @@ def workstation_findings(config: UserConfig, stack: Stack | None) -> list[Findin
             required=stack is not None and stack.pnpm_dir is not None,
             fix=SYSTEM_HINTS["pnpm"][system],
         ),
-        _tool(
-            "podman",
+        _container_engine(
             required=stack is not None and stack.has_podman,
             fix=SYSTEM_HINTS["podman"][system],
         ),
@@ -126,6 +140,20 @@ def workstation_findings(config: UserConfig, stack: Stack | None) -> list[Findin
         _statusline(config),
     ]
     return findings
+
+
+def _container_engine(*, required: bool, fix: str) -> Finding:
+    """Podman first; Docker is accepted without failing, noting why podman is recommended."""
+    if shutil.which("podman") is not None:
+        return _tool("podman", required=required, fix=fix)
+    if shutil.which("docker") is not None:
+        finding = _tool("docker", required=False, fix=fix)
+        if finding.level is Level.OK:
+            return Finding(Level.OK, "docker", f"{finding.detail} ({PODMAN_RECOMMENDATION})")
+        return Finding(finding.level, "docker", f"{finding.detail} ({PODMAN_RECOMMENDATION})", fix)
+    level = Level.FAIL if required else Level.WARN
+    reason = "required by this repo" if required else "missing (useful for some stacks)"
+    return Finding(level, "podman", f"{reason} ({PODMAN_RECOMMENDATION})", fix)
 
 
 def _tool(
@@ -152,6 +180,8 @@ def _hook_runner() -> Finding:
     """Either prek or pre-commit runs the hooks; prek is the faster, so its absence is a hint."""
     runner = hook_runner()
     finding = _tool(runner, required=False, fix="ion repo install (in a repo)")
+    if shutil.which(runner) is None:
+        return replace(finding, remedy=doctor_fix.runner_remedy())
     if runner == FALLBACK_RUNNER and finding.level is Level.OK:
         return Finding(Level.OK, runner, f"{finding.detail} (prek is faster: ion repo install)")
     return finding
@@ -188,7 +218,13 @@ def _kiln_tool() -> Finding:
         and current_version < latest_version
     ):
         upgrade = upgrade_command(latest)
-        return Finding(Level.WARN, "ion-repo", f"{current}, {latest} available", upgrade)
+        return Finding(
+            Level.WARN,
+            "ion-repo",
+            f"{current}, {latest} available",
+            upgrade,
+            doctor_fix.upgrade_remedy(latest),
+        )
     return Finding(Level.OK, "ion-repo", f"{current} (latest release: {latest})")
 
 
@@ -200,6 +236,7 @@ def _claude_plugin() -> Finding:
         "Claude plugin",
         f"{BASE_PLUGIN} not enabled on this machine",
         "ion repo install --machine",
+        doctor_fix.plugin_remedy(),
     )
 
 
@@ -344,7 +381,13 @@ def _hook(root: Path) -> Finding:
     if not (root / ".pre-commit-config.yaml").exists():
         # ion repo install has nothing to install: the config comes with the template.
         return Finding(Level.WARN, "pre-commit", "no .pre-commit-config.yaml", "ion repo adopt")
-    return Finding(Level.WARN, "pre-commit", "hook missing", "ion repo install")
+    return Finding(
+        Level.WARN,
+        "pre-commit",
+        "hook missing",
+        "ion repo install",
+        doctor_fix.hooks_remedy(root),
+    )
 
 
 def _venv(venv: Path, label: str) -> Finding:

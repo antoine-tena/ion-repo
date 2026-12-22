@@ -7,7 +7,7 @@
 - **Origin**: review of similar public projects, 26 October 2026 (`Heyosseus/sloppy`'s finish
   check)
 
-Planned in v0.6.26, "Only what changed, right after each edit". ion-repo checks each file after an
+Planned in v0.8.4, "Only what changed, right after each edit". ion-repo checks each file after an
 edit (`check_file.py`, `PostToolUse`) but has no `Stop` hook: Claude can say "done" with a
 finding still open.
 - [ ] A `Stop` hook runs the charter (then the grid, with ion-repo#T-238's `--changed`) on the files the

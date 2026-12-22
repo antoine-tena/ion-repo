@@ -35,7 +35,7 @@ def test_a_bare_machine_gets_the_command_the_catalogue_and_the_plugin(
     install.install_machine()
 
     assert machine == [
-        ["uv", "tool", "install", "ion-repo"],
+        ["uv", "tool", "install", "git+https://github.com/antoine-tena/ion-repo"],
         ["claude", "plugin", "marketplace", "add", "antoine-tena/ion-repo"],
         ["claude", "plugin", "install", "repo@ion-repo", "--scope", "user"],
     ]
@@ -103,7 +103,7 @@ def test_prek_is_installed_by_uv_when_missing(
     machine: list[list[str]], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr("ion_repo.install.shutil.which", lambda name: None)
-    install._ensure_hook_runner()
+    install.ensure_hook_runner()
     assert machine == [["uv", "tool", "install", "prek"]]
 
 
@@ -117,7 +117,7 @@ def test_pre_commit_is_installed_when_prek_cannot_be(monkeypatch: pytest.MonkeyP
 
     monkeypatch.setattr(install, "run", run)
     monkeypatch.setattr("ion_repo.install.shutil.which", lambda name: None)
-    install._ensure_hook_runner()
+    install.ensure_hook_runner()
     assert commands[-1] == ["uv", "tool", "install", "pre-commit", "--with", "pre-commit-uv"]
 
 

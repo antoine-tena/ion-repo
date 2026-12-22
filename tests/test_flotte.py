@@ -223,8 +223,8 @@ def test_update_all_shows_one_line_per_repo_and_logs_the_rest(
     shown = capfd.readouterr().out
     assert "hook" not in shown
     assert "Check: charter" not in shown
-    assert "✓ ok" in shown and "merged into develop" in shown
-    assert "✗ stuck" in shown and "a.lock" in shown
+    assert "OK ok" in shown and "merged into develop" in shown
+    assert "FAIL stuck" in shown and "a.lock" in shown
     assert "1 of 2 repos to finish by hand" in shown
     (log,) = (tmp_path / "logs").glob("*/stuck.log")
     assert f"log: {log}" in shown
@@ -283,7 +283,7 @@ def test_a_frozen_repo_is_left_alone_by_update_all(
     fleet.update_all(code_dir, allow_major=False)
 
     assert updated == ["live"]
-    assert "✓ witness" in capfd.readouterr().out
+    assert "OK witness" in capfd.readouterr().out
 
 
 def test_prepare_mode_merges_only_clean_repos_after_a_yes(
@@ -328,9 +328,9 @@ def test_prepare_mode_merges_only_clean_repos_after_a_yes(
 
     assert merged == ["clean"]
     shown = capfd.readouterr().out
-    assert "✓ clean" in shown
-    assert "✗ conflicted" in shown
-    assert "✓ witness" in shown
+    assert "OK clean" in shown
+    assert "FAIL conflicted" in shown
+    assert "OK witness" in shown
     assert "1 clean repos ready to merge: clean" in shown
     assert "1 merged, 1 of 4 repos to finish by hand" in shown
 

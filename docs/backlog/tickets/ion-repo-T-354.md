@@ -8,14 +8,13 @@
   lot: as complete and fast as possible"; Q112: the reference repo's `ion repo ci`, 25 min 59 s of
   which pytest 1,497 s), decision 33
 
-- [ ] The Django template runs pytest across cores (pytest-xdist), with the test settings that cost
-  nothing in safety (a fast password hasher, emails in memory); TE19 `PARALLEL-TESTS` promoted.
-- [ ] Measured on a copy of the reference repo, before and after; the job's duration in `ion repo ci`'s
-  verdict.
+- [x] The job's duration in `ion repo ci`'s verdict; the Django template's tests with a fast password
+  hasher and emails in memory (feat/t354-fast-ci-parallel-tests, 2026-12-22).
+- [x] pytest-xdist in the Django template's dev group, not turned on: on 7 December 2026, a generated
+  project of 141 tests took 1.4 to 2.7 s in one process, 5.7 to 8.5 s with `-n 4`; on 22 December,
+  153 tests, 14.5 s against 19 s. Starting workers costs more than a new project's suite: the
+  comment beside `addopts` says when to add `-n auto --dist worksteal`.
+- [ ] TE19 `PARALLEL-TESTS` promoted, judged only on a suite long enough to gain (ion-score).
+- [ ] Measured on a copy of the reference repo, before and after.
 - [ ] What `ion repo ci` does not replay yet, said on 26 October: the end-to-end job (its own
   services), the `infra` and `sbom` workflows.
-
-Measured on 7 December 2026 on a generated project (141 tests, SQLite, loaded machine): 1.4 to
-2.7 s in one process, 5.7 to 8.5 s with `-n 4`. Starting workers costs more than a new project's
-suite: xdist (with `--dist worksteal`) is turned on only for a suite long enough to gain, never by
-default. The other test settings are in ion-repo#T-462.
