@@ -1514,7 +1514,9 @@ def main() -> None:
 
 def _is_report(arguments: argparse.Namespace) -> bool:
     """A JSON answer read by a program: nothing else on standard output."""
-    return arguments.command in ("check", "preview") and arguments.json
+    # `fix` has `--json` only from the ion-score that brings it: absent, not asked.
+    reporting = ("check", "preview", "fix", "score")
+    return arguments.command in reporting and getattr(arguments, "json", False)
 
 
 def _recap(arguments: argparse.Namespace, started: float, *, succeeded: bool) -> None:

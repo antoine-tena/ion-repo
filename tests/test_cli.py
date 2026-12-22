@@ -313,3 +313,11 @@ def test_dev_lines_have_no_box_drawing_when_plain(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
     monkeypatch.setenv("NO_COLOR", "1")
     assert foreground.service_prefix("nuxt", 6, ui.FIRE) == "nuxt   : "
+
+
+@pytest.mark.parametrize("command", ["check", "preview", "fix", "score"])
+def test_a_json_answer_is_followed_by_no_recap(command: str) -> None:
+    assert cli._is_report(argparse.Namespace(command=command, json=True))
+    assert not cli._is_report(argparse.Namespace(command=command, json=False))
+    # An ion-score whose `fix` has no `--json` yet.
+    assert not cli._is_report(argparse.Namespace(command=command))
