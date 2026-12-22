@@ -987,8 +987,6 @@ def test_a_released_project_scores_100_on_kiln_grid(
 
     # The lockfiles are written by `ion repo new` right after the template (`lock_dependencies`).
     expected = {"LOCKED-DEPENDENCIES"}
-    if backend == "none" and frontend in ("nuxt", "next", "astro"):
-        expected.add("TESTS-PRESENT")  # a front alone has no test yet (ion-repo#T-160)
     assert {gap.rule for gap in report.gaps} <= expected
 
 
@@ -1475,7 +1473,7 @@ def test_a_site_alone_has_no_fleet_files(tmp_path: Path) -> None:
         assert not (project_dir / path).exists()
     workflow = yaml.safe_load((project_dir / ".github/workflows/ci.yml").read_text())
     assert workflow["jobs"]["frontend"]["with"]["scripts"] == (
-        "lint\ntypecheck\n--if-present test\nbuild\n"
+        "lint\ntypecheck\n--if-present test\nbuild\n--if-present test:smoke\n"
     )
 
 
@@ -1513,3 +1511,27 @@ def test_astro_without_backend_keeps_no_backend_constants(tmp_path: Path) -> Non
     assert "BACKEND_" not in site_constants
     assert "SITE_LOCALE" in site_constants
     assert "BACKEND_DOWN" in app_constants
+
+
+@pytest.mark.parametrize("frontend", ["nuxt", "next", "astro"])
+def test_a_front_alone_ships_a_smoke_test_that_ci_runs_after_the_build(
+    tmp_path: Path, frontend: str
+) -> None:
+    project_dir = generate(tmp_path / "demo", backend="none", frontend=frontend)
+
+    front = project_dir / "frontend"
+    package = json.loads((front / "package.json").read_text())
+    assert package["scripts"]["test:smoke"] == "node --test test/smoke.test.mjs"
+    assert "SITE_TITLE = " in (front / "test/smoke.test.mjs").read_text()
+    workflow = yaml.safe_load((project_dir / ".github/workflows/ci.yml").read_text())
+    scripts = workflow["jobs"]["frontend"]["with"]["scripts"].splitlines()
+    assert scripts[-2:] == ["build", "--if-present test:smoke"]
+
+
+@pytest.mark.parametrize("frontend", ["nuxt", "next", "astro"])
+def test_a_front_with_a_backend_has_no_smoke_test(tmp_path: Path, frontend: str) -> None:
+    project_dir = generate(tmp_path / "demo", backend="fastapi", frontend=frontend)
+
+    assert not (project_dir / "frontend/test/smoke.test.mjs").exists()
+    assert "test:smoke" not in (project_dir / "frontend/package.json").read_text()
+    assert "test:smoke" not in (project_dir / ".github/workflows/ci.yml").read_text()

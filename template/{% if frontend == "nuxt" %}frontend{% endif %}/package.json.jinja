@@ -4,6 +4,9 @@
   "private": true,
   "scripts": {
     "build": "nuxt build",
+{%- if backend == 'none' %}
+    "test:smoke": "node --test test/smoke.test.mjs",
+{%- endif %}
     "dev": "nuxt dev",
     "generate": "nuxt generate",
     "preview": "nuxt preview",
