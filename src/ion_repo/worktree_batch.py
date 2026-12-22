@@ -25,7 +25,7 @@ def merge_batch(cwd: Path, branches: list[str]) -> bool:
     """Merge each branch into the integration branch, push, then remove what is merged and free.
     False when a branch was left."""
     repo = worktree_list.load_repo(cwd)
-    removed: list[dict[str, object]] = []
+    removed: list[dict[str, str | None]] = []
     left = 0
     with _integration_tree(repo) as tree:
         for position, branch in enumerate(branches):
@@ -51,7 +51,7 @@ def merge_batch(cwd: Path, branches: list[str]) -> bool:
 def delete_batch(cwd: Path, branches: list[str]) -> bool:
     """Remove the worktree of each branch, and the branch once merged. False when one was kept."""
     repo = worktree_list.load_repo(cwd)
-    removed: list[dict[str, object]] = []
+    removed: list[dict[str, str | None]] = []
     kept = [branch for branch in branches if not _remove_one(repo, branch, removed)]
     if removed:
         cleanup._save_undo(repo.main_tree, removed)
@@ -156,7 +156,7 @@ def _check_target(repo: Repo, tree: Path) -> None:
         run(["git", "merge", "-q", "--ff-only", f"origin/{repo.integration}"], tree)
 
 
-def _remove_one(repo: Repo, branch: str, removed: list[dict[str, object]]) -> bool:
+def _remove_one(repo: Repo, branch: str, removed: list[dict[str, str | None]]) -> bool:
     """Worktree then branch, never by force; a branch not merged keeps its commits."""
     try:
         _check_branch(repo, branch)
@@ -197,7 +197,7 @@ def _remove_worktree(repo: Repo, entry: cleanup._WorktreeEntry) -> None:
         raise _LeftError(done.stderr.strip())
 
 
-def _record(kind: str, path: str | None, branch: str, head: str) -> dict[str, object]:
+def _record(kind: str, path: str | None, branch: str, head: str) -> dict[str, str | None]:
     return {"kind": kind, "path": path, "branch": branch, "head": head}
 
 
