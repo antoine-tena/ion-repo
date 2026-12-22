@@ -6,5 +6,9 @@
 - **Effort**: S · **Owner**: a contributor (good first issue at the launch) · **Due**: —
 - **Origin**: growth review, second batch, 16 October 2026
 
-- [ ] `NO_COLOR` and `--plain` respected everywhere (no spinner, no box drawing, words instead
-  of symbols); tested like the output outside a terminal.
+- [x] `--plain` (anywhere on the line) and `NO_COLOR` give the output of a pipe: no spinner, no
+  banner, no box, words for `doctor`, `status`, `version`, `update --all`, `ion repo dev` and errors
+  (feat/t116-accessible-cli, 2026-12-22).
+- [ ] The closing line still opens with `✓`: `ui.success` lives in ion-score and prints it unstyled
+  too. Print the bare message there (`ui.error`: `ion-repo: …`), release ion-score, raise the
+  dependency here, then drop the `ui.is_styled(sys.stderr)` branch of `cli.main`.

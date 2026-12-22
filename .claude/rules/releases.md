@@ -7,7 +7,7 @@ paths:
   - "src/ion_repo/github_ci.py"
   - "tests/test_shipping.py"
   - "scripts/refresh_images.py"
-  - ".github/workflows/kiln.yml"
+  - ".github/workflows/ion-repo.yml"
   - ".github/workflows/pypi.yml"
   - "plugins/repo/skills/release/**"
 ---
@@ -43,7 +43,7 @@ run on the `internal` channel before its promotion (promoted 45 minutes after it
 candidate has checked nothing). Breaking changes stay grouped at the milestones; a security fix
 ships at once. What spares users is grouping the question: `ion repo update` crosses every late
 release at once (one note per release crossed), the in-session reminder only comes back at the
-pace set by `ion repo set update-reminders` (once a week by default, ion-repo#T-45), and kiln-bot (ion-repo#T-59) will
+pace set by `ion repo set update-reminders` (once a week by default, ion-repo#T-45), and ion-repo-bot (ion-repo#T-59) will
 make the update free.
 
 **Two stages**, through `/repo:release` (no deployment: the promoted tag makes its GitHub Release

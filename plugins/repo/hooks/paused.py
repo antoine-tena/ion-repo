@@ -14,12 +14,113 @@ from pathlib import Path
 import reminders
 
 SESSIONS_DIR = reminders.ION_REPO_STATE / "sessions"
+CLAUDE_DIR = Path.home() / ".claude"
+SHARED_BRANCHES = {"main", "master", "develop", "trunk"}
+
+
+def _read_record(path: Path) -> dict[str, object]:
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def transcript_custom_title(
+    session_id: str, transcript_path: str = "", claude_dir: Path | None = None
+) -> str:
+    """The last `/rename` title (`custom-title`) in the session's transcript, or `""`."""
+    candidates: list[Path] = []
+    if transcript_path:
+        candidates.append(Path(transcript_path))
+    elif session_id and "/" not in session_id:
+        projects = (claude_dir or CLAUDE_DIR) / "projects"
+        if projects.is_dir():
+            candidates.extend(projects.glob(f"*/{session_id}.jsonl"))
+    title = ""
+    for transcript in candidates:
+        try:
+            with transcript.open("rb") as lines:  # many megabytes: never held whole
+                titles = [line for line in lines if b'"custom-title"' in line]
+            for line in titles:
+                entry = json.loads(line)
+                if isinstance(entry, dict) and entry.get("type") == "custom-title":
+                    custom = entry.get("customTitle")
+                    if isinstance(custom, str) and custom.strip():
+                        title = custom.strip()
+        except (OSError, ValueError):
+            continue
+    return title
+
+
+def session_name(session_id: str, transcript_path: str = "", claude_dir: Path | None = None) -> str:
+    """The session's display name from `sessions/<id>.json` or `/rename`, or `""`."""
+    if not session_id or "/" in session_id:
+        return ""
+    record = _read_record(SESSIONS_DIR / f"{session_id}.json")
+    if record.get("manual") and isinstance(record.get("name"), str) and record["name"]:
+        return record["name"]
+    if custom := transcript_custom_title(session_id, transcript_path, claude_dir):
+        return custom
+    name = record.get("name")
+    return name if isinstance(name, str) else ""
+
+
+def auto_name(
+    session_id: str,
+    name: str,
+    repo_path: Path,
+    branch: str,
+    transcript_path: str = "",
+    claude_dir: Path | None = None,
+) -> Path | None:
+    """Save an automatic session name unless on a shared branch or named by the user."""
+    if not session_id or "/" in session_id or not name or not branch or branch in SHARED_BRANCHES:
+        return None
+    path = SESSIONS_DIR / f"{session_id}.json"
+    existing = _read_record(path)
+    # A record `ion repo pause` wrote before `manual` existed carries the person's name too.
+    if existing.get("manual", "paused" in existing):
+        return None
+    if transcript_custom_title(session_id, transcript_path, claude_dir):
+        return None
+    root = _git(repo_path, "rev-parse", "--show-toplevel") or str(repo_path)
+    common = _git(repo_path, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    record: dict[str, object] = {
+        "id": session_id,
+        "name": name,
+        "manual": False,
+        "project": Path(common).parent.name if common else Path(root).name,
+        "repo": root,
+        "branch": branch,
+    }
+    for key in ("next", "paused"):
+        if key in existing:
+            record[key] = existing[key]
+    SESSIONS_DIR.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return path
+
+
+def _git(cwd: Path, *arguments: str) -> str:
+    done = subprocess.run(["git", *arguments], cwd=cwd, capture_output=True, text=True, check=False)
+    return done.stdout.strip() if done.returncode == 0 else ""
 
 
 def forget(session_id: str) -> None:
-    """A resumed session leaves the list."""
-    if session_id and "/" not in session_id:
-        (SESSIONS_DIR / f"{session_id}.json").unlink(missing_ok=True)
+    """A resumed session leaves the list, and keeps its name."""
+    if not session_id or "/" in session_id:
+        return
+    path = SESSIONS_DIR / f"{session_id}.json"
+    record = _read_record(path)
+    if "paused" not in record:
+        return
+    record.setdefault("manual", True)
+    del record["paused"]
+    record.pop("next", None)
+    path.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 def listing(current: str = "", now: datetime.datetime | None = None) -> str:
@@ -29,13 +130,23 @@ def listing(current: str = "", now: datetime.datetime | None = None) -> str:
     for path in sorted(SESSIONS_DIR.glob("*.json")):
         try:
             record = json.loads(path.read_text(encoding="utf-8"))
-            paused = datetime.datetime.fromisoformat(record["paused"])
-        except (OSError, ValueError, KeyError, TypeError):
+        except (OSError, ValueError):
+            path.unlink(missing_ok=True)
+            continue
+        if not isinstance(record, dict):
             path.unlink(missing_ok=True)
             continue
         if record.get("id") == current:
             continue
         if not _still_there(record):
+            path.unlink(missing_ok=True)
+            continue
+        raw_paused = record.get("paused")
+        if not raw_paused:
+            continue
+        try:
+            paused = datetime.datetime.fromisoformat(str(raw_paused))
+        except (ValueError, TypeError):
             path.unlink(missing_ok=True)
             continue
         repo = record.get("project") or Path(record.get("repo", "")).name
