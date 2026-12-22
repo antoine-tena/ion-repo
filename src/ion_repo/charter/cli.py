@@ -96,9 +96,9 @@ def unverified_rules(repo: Repo) -> list[str]:
 
 
 def waivers_of(repo: Repo, today: datetime.date | None = None) -> Waivers:
-    """Waivers of `waivers.toml` as of `today`, checked against the rules and the files of
-    the repo; a rule of the grid counts (a false positive of `ion repo score` dismissed on its
-    path)."""
+    """Waivers of `waivers.toml` as of `today`, checked against the rules and the files of the
+    repo; a rule of the Ion standard counts (a false positive of `ion repo score` dismissed on
+    its path)."""
     from ion_score.model import load_rules
 
     waivers = load_waivers(repo.root, today)

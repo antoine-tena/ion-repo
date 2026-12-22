@@ -10,7 +10,9 @@
 "Grid" says nothing to a stranger; "standard" says what v1.0 promises, the standard others build
 on. `ion repo score` keeps its name: it scores a repo against the standard (Q113).
 - [ ] Every text a user reads says "the Ion standard": READMEs, reference, `ion repo score`'s report,
-  the rule pages, ROADMAP.md, the launch texts.
-- [ ] `ion repo standard [RULE-ID]`, with `ion repo grid` kept as an alias (cited by older docs and
+  the rule pages, ROADMAP.md, the launch texts. Done here on 2026-12-22: READMEs, reference,
+  `--help`, the bot's texts, skills and ROADMAPs. Left: `ion repo score`'s report and the rule
+  pages, printed by ion-score (its repo), and the launch texts when they are written.
+- [x] `ion repo standard [RULE-ID]`, with `ion repo grid` kept as an alias (cited by older docs and
   skills).
-- [ ] The code keeps `grid` (`src/ion_score/`), one line in the repo map of `CLAUDE.md` saying so.
+- [x] The code keeps `grid` (`src/ion_score/`), one line in the repo map of `CLAUDE.md` saying so.

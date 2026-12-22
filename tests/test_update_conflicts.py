@@ -66,6 +66,7 @@ def test_the_follow_up_of_a_conflict_runs_the_converters(
 ) -> None:
     """ion-repo#T-400: stopped at a conflict, then resumed with `--no-template` once it is
     committed, the update still closes what the template leaves (pinned SHAs)."""
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)  # settings kept in git
     converted: list[str] = []
     for name in (
         "check_tool_not_older",
