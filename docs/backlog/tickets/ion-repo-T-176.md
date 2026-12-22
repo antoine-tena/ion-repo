@@ -1,7 +1,7 @@
 # ion-repo#T-176 · `ion repo fix` options: several rules, `--skip`, `--json`, `--pr`, `--dry-run --verify`
 - **Type**: improvement
 - **Priority**: 🟡 normal
-- **Status**: todo
+- **Status**: in progress — branch feat/t176-t195-fix-options, since 2026-12-22
 - **Opened**: 2026-10-24
 - **Effort**: M · **Owner**: @antoine-tena · **Due**: —
 - **Origin**: review of `ion repo fix` asked by antoine, 24 October 2026
