@@ -27,7 +27,9 @@ file has the detail.
 | ion-repo#T-154 | merged | the README section "Show your score" (its text is in the ticket), `--badge --json` and `--endpoint` in `docs/reference.md` |
 | ion-repo#T-116 | merged | the `ui.is_styled(sys.stderr)` branch of `cli.main` dropped |
 | ion-repo#T-192 | merged | `scripts/standard_pages.py` for `CONTEXT-BUDGET` |
-| ion-repo#T-454 | written, `fix/roadmap-write-backlog-folder` | `--roadmap --write` said as it is in `docs/reference.md`, the ticket closed |
+| ion-repo#T-454 | merged | "With an ion-score newer than 0.1.2" dropped from `docs/reference.md`, the ticket closed |
+| ion-repo#T-202 | merged | `ion repo score --for-claude` tried from here; decide if `ion repo modernize run` takes the planned order and the packs |
+| ion-repo#T-206 | merged | one real `--write-issues` on a test repo, with antoine's yes; `glab` never tried for real |
 | ion-repo#T-194 | to write (I11: a rule that counts from a later version) | the rules announced before they count |
 | ion-repo#T-220 | to write (the labelled corpus, ion-score#T-30) | precision and recall in the quality sheet |
 | ion-repo#T-354 | to write (TE19 `PARALLEL-TESTS` promoted) | the box ticked |

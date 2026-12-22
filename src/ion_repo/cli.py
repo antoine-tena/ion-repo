@@ -477,6 +477,16 @@ def _dispatch_version(arguments: argparse.Namespace, root: Path) -> None:
         release.show_release_status(root, milestone=arguments.minor, stable=arguments.stable)
 
 
+# The options of the roadmap an ion-score after 0.1.2 brings.
+PLANNED_ROADMAP = ("for_claude", "budget", "write_issues", "write_agents")
+# Outputs of `score` that are not the report on screen: no banner above, no date after them.
+NOT_THE_REPORT = ("json", "badge", "roadmap", "rule", *PLANNED_ROADMAP)
+
+
+def _is_score_subset(arguments: argparse.Namespace) -> bool:
+    return any(getattr(arguments, option, None) for option in NOT_THE_REPORT)
+
+
 def _dispatch_score(arguments: argparse.Namespace) -> None:
     from ion_score import cli as score_cli
 
@@ -486,13 +496,16 @@ def _dispatch_score(arguments: argparse.Namespace) -> None:
     root = arguments.path.resolve()
     out: TextIO = sys.stdout
     if root.is_dir() and not arguments.json and without_claude(root):
-        if arguments.roadmap and not (arguments.rule or arguments.against or arguments.write):
+        asks_more = any(getattr(arguments, option, None) for option in PLANNED_ROADMAP)
+        if arguments.roadmap and not (
+            arguments.rule or arguments.against or arguments.write or asks_more
+        ):
             from ion_score.score import score_repo
 
             print("\n".join(checklist(score_repo(root))))
             return
         out = cast(TextIO, PlainOutput(sys.stdout))
-    is_report = not (arguments.json or arguments.badge or arguments.roadmap or arguments.rule)
+    is_report = not _is_score_subset(arguments)
     # The report made to be screenshotted: the ion above the score, at a terminal only.
     if is_report and not arguments.against and root.is_dir() and ui.is_styled():
         from ion_repo.banner import show_banner

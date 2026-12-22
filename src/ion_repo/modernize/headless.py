@@ -33,6 +33,8 @@ FORBIDDEN_TOOLS = (
     "Bash(git push:*)", "Bash(git merge:*)", "Bash(git switch:*)", "Bash(git checkout:*)",
     "Bash(git reset:*)", "Bash(git commit --no-verify:*)", "Bash(git commit -n:*)",
     "Bash(git add -f:*)", "Bash(git add --force:*)", "Bash(gh:*)", "Bash(ion repo waive:*)",
+    # Issues are public writes: never without a person (`ion repo score` is otherwise allowed).
+    "Bash(ion repo score *--write-issues*)", "Bash(glab:*)",
 )  # fmt: skip
 
 

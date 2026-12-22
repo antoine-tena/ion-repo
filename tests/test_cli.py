@@ -315,6 +315,13 @@ def test_dev_lines_have_no_box_drawing_when_plain(monkeypatch: pytest.MonkeyPatc
     assert foreground.service_prefix("nuxt", 6, ui.FIRE) == "nuxt   : "
 
 
+@pytest.mark.parametrize("option", ["for_claude", "budget", "write_issues", "write_agents"])
+def test_a_roadmap_output_is_not_followed_by_the_grid_date(option: str) -> None:
+    # Options of an ion-score newer than the pinned one: asked for by name only.
+    assert cli._is_score_subset(argparse.Namespace(**{option: True}))
+    assert not cli._is_score_subset(argparse.Namespace(json=False))
+
+
 @pytest.mark.parametrize("command", ["check", "preview", "fix", "score"])
 def test_a_json_answer_is_followed_by_no_recap(command: str) -> None:
     assert cli._is_report(argparse.Namespace(command=command, json=True))
