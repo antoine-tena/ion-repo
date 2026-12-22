@@ -1,7 +1,7 @@
 # ion-repo#T-454 · `ion repo score --roadmap --write` writes into the backlog folder
 - **Type**: bug
 - **Priority**: 🟠 important
-- **Status**: todo
+- **Status**: todo — blocked: ion-score (0.1.2) still writes the single `backlog.md`; it needs its own session and a release first
 - **Opened**: 2026-11-17
 - **Effort**: S · **Owner**: — · **Due**: —
 - **Origin**: ion-repo#T-453, 17 November 2026: the backlog became a folder, ion-score still
@@ -13,5 +13,5 @@ closes the tickets it wrote. The fix lives in ion-score, in its own session.
 - [ ] ion-score writes one file per item in `docs/backlog/tickets/` and moves the index's
   `Next free` on (the format of ion-repo's `template/docs/backlog/how-to.md.jinja`), a single
   `backlog.md` still written as before.
-- [ ] ion-repo's dependency on ion-score raised to that release; `docs/reference.md` and
-  `.fr.md` say where `--write` puts the tickets.
+- [ ] ion-repo's dependency on ion-score raised to that release; `docs/reference.md`
+  says where `--write` puts the tickets.

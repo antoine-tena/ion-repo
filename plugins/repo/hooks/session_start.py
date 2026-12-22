@@ -10,6 +10,10 @@ The question only says from which version to which; above it, at the user's firs
 (`first_prompt.py`), the logo of ion-repo in color says what the update brings, read from the
 `CHANGELOG.md` of the latest release (breaking changes first).
 
+A question is put at most once a week per repo and for the tool (`ion repo set
+update_reminders=each|daily|weekly`, ion-repo#T-45), and a repo is not asked about releases that
+change nothing in the template and announce nothing breaking: `ion repo update` brings them in.
+
 When to ask again after a "no": `reminders.py` (5, 10, 30 then 50 sessions). After 4 "no" to an
 update, the question also offers to uninstall ion-repo (tool) or to unlink the repo from ion-repo
 (repo). Outside ion-repo repos the hook does nothing: adopting ion-repo is on request only (`ion
@@ -23,17 +27,22 @@ At startup, in any folder, Claude also asks once, and again when there is someth
 offer, whether the person wants to change the look of the chat and the status line (`look.py`).
 
 In a repo ion-repo looks after (ion-repo itself included), Claude is also told when the last CI of
-the integration branch is red, to say so before any new work.
+the integration branch is red, to say so before any new work. The start does not wait for GitHub:
+it says the verdict a detached process kept at an earlier start (`CI_CACHE_SECONDS` at most), and
+starts that process again for the next one.
 Never blocking: three seconds at most per network call, silent without network. A repo opts out
 with `git config ion-repo.update-check false` (`kiln.update-check false` before ion-repo 0.4.15,
 `kiln-a-jour.desactive true` before kiln 0.4).
 """
 
+import hashlib
+import importlib.util
 import json
 import os
 import re
 import subprocess
 import sys
+import time
 import tomllib
 import urllib.request
 from collections.abc import Callable
@@ -48,6 +57,7 @@ import others
 import paused
 import place
 import reminders
+import score_cache
 
 ANSWERS_FILE = ".copier-answers.yml"
 # The template's addresses: today's, kiln's (until 31 October 2026), init-repo's.
@@ -60,12 +70,16 @@ FINAL = 10**9
 CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
 CONFIG_PATH = CONFIG_DIR / "ion-repo" / "config.toml"
 LEGACY_CONFIG_PATH = CONFIG_DIR / "kiln" / "config.toml"  # before ion-repo 0.4.14
-# Release channel that follows candidates (`internal` / `interne` before 0.5.9).
+# Release channel that follows candidates (`internal` / `interne` before ion-repo 0.4.18).
 BETA_CHANNELS = ("beta", "internal", "interne")
 # The tool runs ion-repo's `develop`: the checkout of the code directory, installed editable.
 EDGE_CHANNEL = "edge"
 DEFAULT_CODE_DIR = Path.home() / "code"
 TIMEOUT_SECONDS = 3
+COMPARE_URL = "https://api.github.com/repos/antoine-tena/ion-repo/compare/{base}...{head}"
+# What ion-repo renders into a repo; a compare of GitHub lists 300 files at most.
+TEMPLATE_PATHS = ("template/", "copier.yml", "macros.jinja")
+COMPARE_FILE_LIMIT = 300
 CHANGELOG_URL = "https://raw.githubusercontent.com/antoine-tena/ion-repo/{tag}/CHANGELOG.md"
 # `## v0.3.4 — 2026-10-16`; a breaking line starts with `**Cassant**` (French) or `**Breaking**`.
 RELEASE_HEADING = re.compile(r"^## (v\d+\.\d+\.\d+)\b")
@@ -116,7 +130,9 @@ def machine_settings() -> dict[str, Any]:
 
 def channel() -> str:
     values = machine_settings()
-    return str(values.get("channel", values.get("canal", "")))
+    written = str(values.get("channel", values.get("canal", "")))
+    # Without `channel_names`, a `beta` of before ion-repo 0.4.18: the checkout, today's `edge`.
+    return EDGE_CHANNEL if written == "beta" and "channel_names" not in values else written
 
 
 def follows_candidates() -> bool:
@@ -332,6 +348,11 @@ CHARTER_FILE = "charter.toml"
 LOCAL_CI_VALUES = ("local", "locale")
 CI_NOTES_REFS = ("refs/notes/ci", "refs/notes/ci-origin")
 CI_FAILURES = ("failure", "échec")
+# GitHub's verdict, kept by repository for the next starts: older, it is not said.
+CI_CACHE_DIR = reminders.ION_REPO_STATE / "ci"
+CI_CACHE_SECONDS = 3600
+# The argument of the detached process that asks GitHub.
+CI_REFRESH = "ci-refresh"
 # ion-repo's own checkout, today and as kiln.
 ION_REPO_PACKAGE_MARKERS = (Path("src/ion_repo/versions.py"), Path("src/kiln/versions.py"))
 
@@ -354,10 +375,54 @@ def integration_branch(root: Path) -> str | None:
     return head.stdout.strip().removeprefix("origin/") or None
 
 
+def ci_setting(root: Path) -> str:
+    return run("git", "-C", str(root), "config", "--get", "statusline.ci").stdout.strip()
+
+
+def ci_cache(root: Path) -> Path:
+    """One verdict per repository, its worktrees included."""
+    shared = run("git", "-C", str(root), "rev-parse", "--git-common-dir").stdout.strip()
+    repository = str((root / shared).resolve())
+    return CI_CACHE_DIR / f"{hashlib.sha256(repository.encode()).hexdigest()[:16]}.json"
+
+
+def cached_red_ci(root: Path) -> str:
+    """`red_ci` without waiting for GitHub: what was last heard from it, asked again in the
+    background. The CI run on the machine and the opt out are read at once, without network."""
+    if ci_setting(root) in ("false", *LOCAL_CI_VALUES):
+        return red_ci(root)
+    said = ""
+    try:
+        kept = json.loads(ci_cache(root).read_text(encoding="utf-8"))
+        if time.time() - kept["at"] <= CI_CACHE_SECONDS:
+            said = str(kept["said"])
+    except (OSError, ValueError, KeyError, TypeError):
+        pass  # never asked yet, or unreadable: nothing to say
+    subprocess.Popen(
+        [sys.executable, str(Path(__file__).resolve()), CI_REFRESH, str(root)],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    return said
+
+
+def refresh_ci(root: Path) -> None:
+    """The detached process: asks GitHub and keeps the answer, replaced in one move since several
+    sessions may start at once."""
+    path = ci_cache(root)
+    verdict = {"said": red_ci(root), "at": time.time()}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_suffix(f".{os.getpid()}")
+    partial.write_text(json.dumps(verdict), encoding="utf-8")
+    partial.replace(path)
+
+
 def red_ci(root: Path) -> str:
     """For Claude: the last finished run of a workflow on the integration branch failed; ""
     otherwise (green, running, no gh, not on GitHub, `git config statusline.ci false`)."""
-    setting = run("git", "-C", str(root), "config", "--get", "statusline.ci").stdout.strip()
+    setting = ci_setting(root)
     if setting == "false":
         return ""
     branch = integration_branch(root)
@@ -417,7 +482,7 @@ def never_started(root: Path, found: dict[str, str]) -> bool:
 
 def red_local_ci(root: Path, branch: str) -> str:
     """The CI run on the machine (`ion repo ci`): its git note on the integration branch's head says
-    `kiln ci: failure` (`échec` before kiln 0.4)."""
+    `ion-repo ci: failure` (`kiln ci: failure` before 0.4.18, `échec` before kiln 0.4)."""
     # The machine's notes first, then origin's copy (`ion repo ci` keeps it after a fetch).
     notes = (
         run("git", "-C", str(root), "notes", f"--ref={ref}", "show", f"origin/{branch}").stdout
@@ -495,6 +560,36 @@ def fetch_changelog(tag: str) -> str:
             return str(r.read().decode("utf-8"))
     except (OSError, ValueError):
         return ""
+
+
+def changes_template(commit: str, tag: str) -> bool:
+    """Did the template change from the repo's commit to `tag`? Yes when nobody can tell."""
+    base = commit.rsplit("-g", 1)[-1] if "-g" in commit else commit
+    checkout = kiln_checkout()
+    if checkout is not None:
+        diff = run("git", "-C", str(checkout), "diff", "--quiet", base, tag, "--", *TEMPLATE_PATHS)
+        if diff.returncode in (0, 1):
+            return diff.returncode == 1
+    try:
+        url = COMPARE_URL.format(base=base, head=tag)
+        with urllib.request.urlopen(url, timeout=TIMEOUT_SECONDS) as response:
+            files = json.load(response)["files"]
+        names = [str(changed["filename"]) for changed in files]
+    except (OSError, ValueError, KeyError, TypeError):
+        return True
+    return len(names) >= COMPARE_FILE_LIMIT or any(n.startswith(TEMPLATE_PATHS) for n in names)
+
+
+def is_silent_release(commit: str, tag: str, notes: str) -> bool:
+    """Releases that bring this repo nothing to decide: applied at its next update, never asked."""
+    if release_key(commit) is None:
+        return False
+    changes = changes_between(commit, tag, notes)
+    if not changes.passed or changes.breaking:
+        return False
+    if any(line.startswith(AFTER_UPDATING_MARKERS) for line in changes.others):
+        return False
+    return not changes_template(commit, tag)
 
 
 class Changes(NamedTuple):
@@ -794,6 +889,7 @@ def offer(
     state: reminders.State,
     release: Callable[[], tuple[str, str] | None] = latest_release,
     changelog: Callable[[str], str] | None = None,
+    now: float | None = None,
 ) -> Offer | None:
     repo = kiln_repo(cwd)
     if repo is None:
@@ -808,12 +904,35 @@ def offer(
     if latest is None:
         return None
     tag = latest[0]
-    repo_due = reminders.is_due(state, str(root)) and is_repo_late(commit, tag)
+    now = time.time() if now is None else now
+    pace = str(machine_settings().get("update_reminders", reminders.DEFAULT_PACE))
+    repo_due = (
+        reminders.is_due(state, str(root))
+        and reminders.is_spaced(state, str(root), pace, now)
+        and is_repo_late(commit, tag)
+    )
     install = installed_kiln()
     tool_due = is_edge_tool_outdated(install) if is_edge() else is_tool_outdated(install, *latest)
+    # A late tool whose question waits its turn postpones the repo's too: update the tool first.
+    if tool_due and not reminders.is_spaced(state, TOOL_KEY, pace, now):
+        return None
     if not tool_due and not repo_due:
         return None
+    # Judged once per release: the network is not asked again at every session.
+    judged = f"{commit}..{tag}"
+    if repo_due and reminders.question(state, str(root)).get("silent") == judged:
+        repo_due = False
+        if not tool_due:
+            return None
     notes = (changelog or fetch_changelog)(tag)
+    if repo_due and is_silent_release(commit, tag, notes):
+        repo_due = False
+        reminders.question(state, str(root))["silent"] = judged
+    if not tool_due and not repo_due:
+        return None
+    for key, due in ((TOOL_KEY, tool_due), (str(root), repo_due)):
+        if due:
+            reminders.mark_asked(state, key, now)
     repo = [repo_step(root, commit, tag, state)] if repo_due else []
     if not tool_due:
         repo_version = commit if release_key(commit) else None
@@ -853,6 +972,9 @@ def main() -> None:
     if sys.argv[1:] in ([TOOL_KEY], ["outil"]):
         print(tool_status())
         return
+    if sys.argv[1:2] == [CI_REFRESH]:
+        refresh_ci(Path(sys.argv[2]))
+        return
     try:
         payload = json.load(sys.stdin)
     except ValueError:
@@ -866,6 +988,7 @@ def main() -> None:
         for part in (
             ERROR_ORIGIN,
             red,
+            rule_changes(payload),
             update_question(steps) if steps else "",
             launch_place(payload),
             other_sessions(payload),
@@ -875,10 +998,29 @@ def main() -> None:
     )
     session_id = payload.get("session_id", "")
     waiting = paused_sessions(payload)
-    shown = "\n\n".join(part for part in (found.notice if found else "", waiting) if part)
+    score_line = score_notice(payload)
+    shown = "\n\n".join(
+        part for part in (found.notice if found else "", score_line, waiting) if part
+    )
     if shown:
         save_notice(session_id, shown)
     print(agent_io.session_context(payload, context))
+
+
+def score_notice(payload: dict[str, Any]) -> str:
+    """One-line cached ion-repo score shown at session start; refreshes in background if stale."""
+    try:
+        if payload.get("source", STARTUP_SOURCE) != STARTUP_SOURCE:
+            return ""
+        root = git_root(payload.get("cwd") or ".")
+        if root is None:
+            return ""
+        val, age = score_cache.read(str(root))
+        if val is None or age > score_cache.DEFAULT_TTL:
+            score_cache.refresh_async(str(root))
+        return f"ion-repo score: {val}/100" if val is not None else ""
+    except Exception:
+        return ""
 
 
 def paused_sessions(payload: dict[str, Any]) -> str:
@@ -948,10 +1090,201 @@ def startup_context(payload: dict[str, Any]) -> tuple[str, Offer | None]:
         found = offer(cwd, state)
         if kiln_repo(cwd) is not None:
             reminders.save(state)
-        return (red_ci(root) if follows_kiln(root) else ""), found
+        return (cached_red_ci(root) if follows_kiln(root) else ""), found
     except Exception:
         # No network, GitHub rate limiting, unreadable repo: only the standing rule is said.
         return "", None
+
+
+# --- Rules added or changed by the last update (ion-repo#T-107) ---
+
+SEEN_VERSIONS_PATH = reminders.ION_REPO_STATE / "seen_versions.json"
+RULE_NOTE_WORDS = re.compile(
+    r"\b(rules?|règles?|charter|charte|grid|grille|waivers?|ratchets?|floors?|CLAUDE\.md"
+    r"|\.claude/rules)\b",
+    re.IGNORECASE,
+)
+RULE_TAG = re.compile(r"\[[A-Z][A-Z0-9-]{2,}\]")
+AFTER_UPDATING_MARKERS = ("**After updating**", "**Après mise à jour**")
+
+
+def load_seen_versions() -> dict[str, str]:
+    try:
+        loaded = json.loads(SEEN_VERSIONS_PATH.read_text(encoding="utf-8"))
+        if isinstance(loaded, dict):
+            return {str(k): str(v) for k, v in loaded.items()}
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
+def save_seen_versions(seen: dict[str, str]) -> None:
+    SEEN_VERSIONS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    SEEN_VERSIONS_PATH.write_text(json.dumps(seen, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def grid_rules_dir() -> Path | None:
+    """`ion_score/rules` in the current environment or the installed `ion-repo` tool."""
+    spec = importlib.util.find_spec("ion_score")
+    if spec is not None and spec.origin:
+        candidate = Path(spec.origin).parent / "rules"
+        if candidate.is_dir():
+            return candidate
+    tool_dir = run("uv", "tool", "dir").stdout.strip()
+    if not tool_dir:
+        return None
+    for name in TOOL_NAMES:
+        for site in Path(tool_dir, name).glob("lib/python*/site-packages"):
+            candidate = site / "ion_score" / "rules"
+            if candidate.is_dir():
+                return candidate
+    return None
+
+
+def grid_rules_between(
+    previous: str, current: str, rules_dir: Path | None = None
+) -> list[tuple[str, str]]:
+    """Grid rules whose `since` falls after `previous` and up to `current`."""
+    prev_key, curr_key = release_key(previous), release_key(current)
+    if prev_key is None or curr_key is None:
+        return []
+    directory = rules_dir or grid_rules_dir()
+    if directory is None or not directory.is_dir():
+        return []
+    found: list[tuple[tuple[int, int, int, int], str, str]] = []
+    for path in sorted(directory.rglob("*.toml")):
+        try:
+            data = tomllib.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        since = str(data.get("since", "")).strip()
+        since_key = release_key(since if since.startswith("v") else f"v{since}")
+        if since_key is not None and prev_key[:3] < since_key[:3] <= curr_key[:3]:
+            rule_id = str(data.get("id", "")).strip()
+            title = str(data.get("title", "")).strip()
+            if rule_id:
+                found.append((since_key, rule_id, title))
+    found.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    return [(rule_id, title) for _, rule_id, title in found]
+
+
+def read_local_changelog(root: Path | None = None) -> str:
+    """`CHANGELOG.md` from a local checkout or installed `ion-repo` package, if present."""
+    candidates: list[Path] = []
+    if (checkout := kiln_checkout()) is not None:
+        candidates.append(checkout / "CHANGELOG.md")
+    if root is not None and follows_kiln(root):
+        candidates.append(root / "CHANGELOG.md")
+    tool_dir = run("uv", "tool", "dir").stdout.strip()
+    if tool_dir:
+        for name in TOOL_NAMES:
+            for site in Path(tool_dir, name).glob("lib/python*/site-packages"):
+                candidates.append(site / "ion_repo" / "CHANGELOG.md")
+    for path in candidates:
+        if path.is_file():
+            try:
+                return path.read_text(encoding="utf-8")
+            except OSError:
+                continue
+    return ""
+
+
+def changelog_for(
+    tag: str, root: Path | None = None, fetch: Callable[[str], str] | None = None
+) -> str:
+    if fetch is not None:
+        return fetch(tag)
+    local = read_local_changelog(root)
+    # A repo on `edge` has `v0.4.15-354-g5a74186`: the notes of its release, without the network.
+    if local and f"## {tag.partition('-')[0]}" in local:
+        return local
+    return fetch_changelog(tag) or local
+
+
+def rule_notes_between(previous: str, current: str, changelog_text: str) -> list[str]:
+    """Release-note items describing rules added or changed between `previous` and `current`."""
+    changes = changes_between(previous, current, changelog_text)
+    items: list[str] = []
+    for line in (*changes.breaking, *changes.others):
+        if line.startswith(AFTER_UPDATING_MARKERS):
+            continue
+        if RULE_NOTE_WORDS.search(line) or RULE_TAG.search(line):
+            items.append(headline(line))
+    return items
+
+
+def format_rule_changes(
+    previous: str,
+    current: str,
+    note_items: list[str],
+    grid_items: list[tuple[str, str]],
+) -> str:
+    """Format rule changes from release notes and grid `since` in at most three lines."""
+    items = list(note_items)
+    for rule_id, title in grid_items:
+        if not any(rule_id in item for item in items):
+            items.append(f"{rule_id}: {title}" if title else rule_id)
+    if not items:
+        return ""
+    header = f"ion-repo [RULES-CHANGED] ({previous} → {current}):"
+    if len(items) == 1:
+        return f"{header} {items[0]}"
+    if len(items) == 2:
+        return "\n".join([f"{header} {items[0]}", f"- {items[1]}"])
+    rest = len(items) - 3
+    third = f"- {items[2]} (+{rest} more)" if rest > 0 else f"- {items[2]}"
+    return "\n".join([f"{header} {items[0]}", f"- {items[1]}", third])
+
+
+def rule_changes_context(
+    payload: dict[str, Any],
+    changelog: Callable[[str], str] | None = None,
+    rules_dir: Path | None = None,
+) -> str:
+    """At startup after an update, tell Claude once what changed in its rules (<= 3 lines)."""
+    if payload.get("source", STARTUP_SOURCE) != STARTUP_SOURCE:
+        return ""
+    cwd = payload.get("cwd") or "."
+    repo = kiln_repo(cwd)
+    if repo is not None:
+        root, current = repo
+        key = str(root)
+    else:
+        root = git_root(cwd)
+        if root is None or not follows_kiln(root):
+            return ""
+        ver = tool_version(installed_kiln())
+        if ver is None:
+            return ""
+        key, current = TOOL_KEY, ver
+    curr_key = release_key(current)
+    if curr_key is None:
+        return ""
+    seen = load_seen_versions()
+    previous = seen.get(key)
+    if previous is None:
+        seen[key] = current
+        save_seen_versions(seen)
+        return ""
+    prev_key = release_key(previous)
+    if prev_key is None or curr_key[:3] <= prev_key[:3]:
+        if current != previous:
+            seen[key] = current
+            save_seen_versions(seen)
+        return ""
+    seen[key] = current
+    save_seen_versions(seen)
+    notes = changelog_for(current, root, changelog)
+    note_items = rule_notes_between(previous, current, notes)
+    grid_items = grid_rules_between(previous, current, rules_dir)
+    return format_rule_changes(previous, current, note_items, grid_items)
+
+
+def rule_changes(payload: dict[str, Any]) -> str:
+    try:
+        return rule_changes_context(payload)
+    except Exception:
+        return ""
 
 
 if __name__ == "__main__":

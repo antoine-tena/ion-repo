@@ -8,7 +8,7 @@
   authoring, Nothing to do, One measure drives every command), made a ticket on 25 October 2026 at
   antoine's request
 
-Planned in v0.5.10, "`ion repo fix`: more gaps closed, faster, from scripts": The code's own rules get
+Planned in v0.6.0, "`ion repo fix`: more gaps closed, faster, from scripts": The code's own rules get
 converters, the checks run once with a bisection on red, the options kiln-bot and the skills need; a
 fresh `ion repo new` repo leaves `ion repo fix` nothing to do.
 
