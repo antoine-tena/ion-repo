@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test'
 
 test('home page renders', async ({ page }) => {
-  await page.goto('/')
-  await expect(page).toHaveTitle(/.+/)
+  const response = await page.goto('/')
+
+  expect(response?.ok()).toBe(true)
+  await expect(page.locator('#__nuxt')).not.toBeEmpty()
 })

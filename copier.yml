@@ -38,6 +38,8 @@ _skip_if_exists:
   - frontend/vitest.config.ts
   - frontend/test/unit/constants.spec.ts
   - frontend/test/nuxt/app.nuxt.spec.ts
+  - frontend/playwright.config.ts
+  - frontend/test/e2e/home.spec.ts
   - frontend/public/favicon.ico
   - frontend/public/favicon.svg
   - frontend/src-tauri/icons/32x32.png

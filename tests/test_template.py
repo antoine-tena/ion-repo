@@ -1322,7 +1322,8 @@ def test_a_nuxt_front_wires_playwright_recorder_and_e2e_tests(tmp_path: Path) ->
     project_dir = generate(tmp_path / "demo", backend="none", frontend="nuxt", size="large")
     front = project_dir / "frontend"
     package = json.loads((front / "package.json").read_text())
-    assert package["scripts"]["test:e2e"] == "playwright test"
+    # The browser of the pinned version, downloaded once, or the first run fails without it.
+    assert package["scripts"]["test:e2e"] == "playwright install chromium && playwright test"
     assert package["scripts"]["e2e:record"] == "playwright codegen http://localhost:3000"
     assert "@playwright/test" in package["devDependencies"]
     assert (front / "playwright.config.ts").is_file()
