@@ -342,6 +342,18 @@ worker:
   default: "{{ 'celery' if size == 'large' else 'none' }}"
   when: "{{ backend == 'django' }}"
 
+# Reservations of a resource (a room, a person, a table) for a Django backend: the `booking` app
+# (`Resource`, `Booking`, `POST /api/bookings`), two overlapping slots of a resource refused by a
+# PostgreSQL exclusion constraint (409). Off by default; later with `ion repo set booking=true`.
+booking:
+  type: bool
+  help: Booking app (reservations, double bookings refused by PostgreSQL)? Later with `ion repo set booking=true`.
+  default: false
+  when: "{{ backend == 'django' }}"
+  # The exclusion constraint exists only in PostgreSQL, which the containers bring.
+  validator: >-
+    {% if booking and not podman %}The booking app needs PostgreSQL: podman=true.{% endif %}
+
 # Serena (plugin serena@ion-repo): read-only symbol navigation, so that Claude Code reads a function
 # rather than a whole file. Pays off on a big codebase (thousands of files); elsewhere its index
 # and tool definitions cost more than they bring.
