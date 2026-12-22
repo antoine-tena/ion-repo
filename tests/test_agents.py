@@ -339,8 +339,13 @@ def test_enter_takes_the_agents_of_a_machine_without_claude_code(
 
 def test_the_machine_is_asked_once(monkeypatch: pytest.MonkeyPatch) -> None:
     asked: list[str] = []
+
+    def answer_none() -> tuple[str, ...]:
+        asked.append("")
+        return ()
+
     monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
-    monkeypatch.setattr(agents, "ask_agents", lambda: asked.append("") or ())
+    monkeypatch.setattr(agents, "ask_agents", answer_none)
 
     agents.ensure_agents(load_config())
 
