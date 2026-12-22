@@ -13,7 +13,7 @@ from packaging.version import Version
 from ion_repo import github_ci, quality_sheet, release, shipping
 from ion_repo.config import UserConfig
 from ion_repo.release import Evidence, Tag, read_tags
-from ion_repo.shell import KilnError
+from ion_repo.shell import KilnError, capture, run
 
 CHANGELOG = "# What's new\n\nHeader.\n\n## v0.1.0 — 2026-10-01\n- First release.\n"
 _REAL_REQUIRE_PUBLIC_REHEARSAL = shipping._require_public_rehearsal
@@ -424,7 +424,7 @@ def test_measure_reference_repo_runs_read_only_and_fixes_local_copy(
     git(ref, "init", "-q")
     git(ref, "remote", "add", "origin", "https://example.org/ref.git")
     git(ref, "commit", "-q", "--allow-empty", "-m", "chore: start")
-    real_capture, real_run = shipping.capture, shipping.run
+    real_capture, real_run = capture, run
     scored: list[tuple[Path, str]] = []
 
     def play_capture(command: list[str], cwd: Path) -> str:

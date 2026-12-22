@@ -7,6 +7,8 @@ releases a project crosses; `kiln version cut` drafts the entry of the release i
 entries before v0.4.0 quote kiln's former French names.
 
 ## Unreleased
+- Nuxt: `experimentalMinChunkSize` leaves `nuxt.config.ts`: Vite 8 refuses this Rollup option, which only made `nuxt typecheck` fail.
+- `ion repo dev` finds more of what a repo runs (workspaces, poe tasks, Laravel, .NET Aspire) and never starts a server twice.
 - Docs: short guides in `docs/`, from the first score to the updates, a page per theme of the Ion standard, and ion-repo compared with its neighbours.
 - `ion repo set --global telemetry=on|off`: opt-in command counts, off by default. Nothing is asked nor sent yet: [Telemetry](docs/telemetry.md).
 - ion-repo is now under `MIT OR Apache-2.0`, your choice; what it writes in your repo is yours, under MIT-0: no notice to keep.
@@ -15,6 +17,9 @@ entries before v0.4.0 quote kiln's former French names.
 - `ion repo new` in a repo that already holds code offers `ion repo adopt`.
 - `ion repo ci` replays the `sbom` workflow too; as on GitHub it is informative: red, it is written so in the verdict, which stays green.
 - **Breaking**: the release channels change names: `beta` is now the release candidates, open to anyone (the former `internal`), and ion-repo's own development, read live from its checkout, is `edge` (the former `beta`). A machine keeps what it follows: its setting is read under the new name at once, and rewritten by `ion repo update`.
+- `ion repo status --releases` shows what each repo has to release: commits ahead of `main`, last release tag, license, `pypi_name`, deployment and what blocks a release.
+- `ion repo update --all --prepare` prepares every repo on its branch, reports each one, and merges only the clean ones after a yes; the next run takes up what was left, conflicts settled or checks fixed by hand.
+- `ion repo status` is faster: copier is no longer imported, and the repos and the latest release are read at the same time.
 - A compaction no longer loses the session's place: branch, ticket, uncommitted files, open tasks, last request and last words are handed back to Claude right after it.
 - Near the end of the 5-hour usage window (90 %, or sooner at a fast pace), Claude is told to finish its step, commit and pause the session (needs ion-repo's status line).
 - Claude can no longer call a task done with findings it just added: when it stops, the charter's bans and ratchets are checked on the files the session edited, and only what was added comes back to it, once. `ion repo set stop_check=all|bans|off`.

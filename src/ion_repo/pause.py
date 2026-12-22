@@ -97,15 +97,20 @@ def auto_name(
     if not current_branch or current_branch in SHARED_BRANCHES:
         return None
     sessions = config.state_dir() / SESSIONS_DIR
+    # Asked for by a subagent, which has this session id (noted by the PreToolUse hook).
+    if (sessions / f"{session}.subagent-branches" / current_branch.replace("/", "-")).exists():
+        return None
     path = sessions / f"{session}.json"
     existing = _read_session(path)
     # A record written before `manual` existed carries the person's name too.
     if existing.get("manual", "paused" in existing):
         return None
-    if transcript_custom_title(session, claude_dir):
+    custom = transcript_custom_title(session, claude_dir)
+    ours = existing.get("titles")  # given to Claude Code by a hook
+    if custom and not (isinstance(ours, list) and custom in ours):
         return None
     record = _session_record(cwd, session, name, manual=False, branch=current_branch)
-    for key in ("next", "paused"):
+    for key in ("next", "paused", "titles"):
         if key in existing:
             record[key] = existing[key]
     sessions.mkdir(parents=True, exist_ok=True)
@@ -129,6 +134,8 @@ def pause(cwd: Path, name: str, next_step: str) -> Path | None:
     sessions = config.state_dir() / SESSIONS_DIR
     sessions.mkdir(parents=True, exist_ok=True)
     path = sessions / f"{session}.json"
+    if titles := _read_session(path).get("titles"):
+        record["titles"] = titles
     path.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     ui.success(f"Paused: {name}")
     ui.note(f"Listed at the next session start; resume with: claude --resume {session}")

@@ -1,6 +1,7 @@
 """What modernize tells ion-repo, only with a yes (ion-repo#T-137, ion-repo#T-204 O12)."""
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -78,7 +79,7 @@ def test_never_is_kept(fakes: Fakes) -> None:
 
 
 def test_without_gh_a_link_is_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(upstream.shutil, "which", lambda _: None)
+    monkeypatch.setattr(shutil, "which", lambda _: None)
     _twice()
 
     [sent] = upstream.propose(None, yes=True)

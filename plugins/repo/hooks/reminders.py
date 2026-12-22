@@ -102,9 +102,9 @@ def migrate(state: State) -> State:
         if colon and kind == "maj":
             key = TOOL_KEY if rest == "outil" else rest
         questions[key] = {
-            "sessions": int(entry.get("sessions", 0)),
-            "refusals": int(entry.get("refusals", entry.get("refus", 0))),
-            "next": int(entry.get("next", entry.get("prochaine", 0))),
+            "sessions": int(entry.get("sessions") or 0),
+            "refusals": int(entry.get("refusals", entry.get("refus")) or 0),
+            "next": int(entry.get("next", entry.get("prochaine")) or 0),
         }
         if entry.get("never") or entry.get("jamais"):
             questions[key]["never"] = True
@@ -141,7 +141,7 @@ def is_due(state: State, key: str) -> bool:
         return False
     if key in NEWS:
         return int(entry.get("version", 0)) < NEWS[key]
-    return entry["sessions"] >= entry["next"]
+    return int(entry["sessions"]) >= int(entry["next"])
 
 
 def is_spaced(state: State, key: str, pace: str, now: float) -> bool:
