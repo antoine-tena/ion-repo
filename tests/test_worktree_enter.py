@@ -23,13 +23,13 @@ def repo(tmp_path: Path) -> Path:
     return root
 
 
-def open_session(home: Path, name: str, cwd: Path) -> None:
+def open_session(home: Path, name: str, cwd: Path, account: str = ".claude") -> None:
     """A running session (this test process) that last wrote in `cwd`."""
-    folder = home / ".claude" / "projects" / "launch"
+    folder = home / account / "projects" / "launch"
     folder.mkdir(parents=True, exist_ok=True)
     line = json.dumps({"cwd": str(cwd), "gitBranch": "feat/cart"})
     (folder / f"{name}.jsonl").write_text(line + "\n", encoding="utf-8")
-    records = home / ".claude" / "sessions"
+    records = home / account / "sessions"
     records.mkdir(exist_ok=True)
     (records / f"{os.getpid()}.json").write_text(json.dumps({"sessionId": name}))
 
@@ -98,3 +98,11 @@ def test_the_open_sessions_are_listed_before_a_prompt_is_written(
     listed = run_hook("others.py", tmp_path, "", repo)
 
     assert "- feat/cart, session aaa" in listed.stdout
+
+
+def test_a_session_of_another_account_counts(tmp_path: Path, repo: Path) -> None:
+    worktree = repo / ".claude" / "worktrees" / "cart"
+    open_session(tmp_path, "aaa", worktree, account=".claude-second")
+    refused = enter(tmp_path, repo, name="cart")
+    assert refused.returncode == 2
+    assert "aaa" in refused.stderr

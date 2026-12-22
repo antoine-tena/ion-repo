@@ -7,7 +7,8 @@ listed before a prompt is written (`/repo:prompt`, `python3 others.py`).
 
 A session counts when it is still running (Claude Code's `~/.claude/sessions/<pid>.json`) and its
 transcript (`~/.claude/projects/<launch folder>/<id>.jsonl`) was written in the last minutes with a
-`cwd` in the repo or its worktrees, wherever it was launched from.
+`cwd` in the repo or its worktrees, wherever it was launched from and whatever the account
+(`~/.claude-*` beside `~/.claude`).
 """
 
 import json
@@ -21,6 +22,12 @@ import paused
 CLAUDE_DIR = Path.home() / ".claude"
 RECENT_SECONDS = 10 * 60
 TAIL_BYTES = 256 * 1024
+
+
+def claude_dirs() -> list[Path]:
+    """`~/.claude`, then those of the machine's other accounts (`CLAUDE_CONFIG_DIR=~/.claude-…`)."""
+    others = sorted(CLAUDE_DIR.parent.glob(f"{CLAUDE_DIR.name}-*"))
+    return [CLAUDE_DIR, *(folder for folder in others if (folder / "sessions").is_dir())]
 
 
 def context(cwd: str, current: str, now: float | None = None) -> str:
@@ -68,7 +75,8 @@ def listing(cwd: str, current: str) -> str:
 
 
 def _format_session(branch: str, session_id: str, same_worktree: bool) -> str:
-    label = paused.session_name(session_id, claude_dir=CLAUDE_DIR)
+    names = (paused.session_name(session_id, claude_dir=folder) for folder in claude_dirs())
+    label = next(filter(None, names), "")
     who = f"{label} ({session_id})" if label else session_id
     return f"- {branch or 'no branch'}, session {who}{' (same worktree)' if same_worktree else ''}"
 
@@ -120,7 +128,10 @@ def _working_on(
 ) -> list[tuple[str, str, bool]]:
     running = _running_sessions()
     found: dict[str, tuple[float, str, bool]] = {}
-    for transcript in (CLAUDE_DIR / "projects").glob("*/*.jsonl"):
+    transcripts = (
+        path for folder in claude_dirs() for path in (folder / "projects").glob("*/*.jsonl")
+    )
+    for transcript in transcripts:
         name = transcript.stem
         if name == current or name not in running:
             continue
@@ -146,7 +157,8 @@ def _working_on(
 
 def _running_sessions() -> set[str]:
     running = set()
-    for record in (CLAUDE_DIR / "sessions").glob("*.json"):
+    records = (path for folder in claude_dirs() for path in (folder / "sessions").glob("*.json"))
+    for record in records:
         try:
             session = json.loads(record.read_text(encoding="utf-8"))["sessionId"]
             os.kill(int(record.stem), 0)
