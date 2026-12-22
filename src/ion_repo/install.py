@@ -25,6 +25,7 @@ from ion_repo.stack import (
     load_stack,
 )
 from ion_repo.statusline import apply_statusline_settings, ensure_palette, ensure_statusline
+from ion_repo.telemetry import ensure_telemetry
 from ion_repo.trailers import ensure_trailers
 from ion_repo.versions import ION_REPO_GIT_URL
 
@@ -124,7 +125,7 @@ def install_project(root: Path) -> None:
     step("git guards (hooks) and status line")
     install_git_hooks(root)
     apply_statusline_settings(root)
-    ensure_trailers(ensure_palette(ensure_statusline(config)))
+    ensure_telemetry(ensure_trailers(ensure_palette(ensure_statusline(config))))
     command_name = answers_if_any(root).get("name", "<command>")
     ui.success(f"Ready. {launch_hint(stack, command_name)}")
 
@@ -171,7 +172,7 @@ def install_machine() -> None:
         if LEGACY_MARKETPLACE in known:
             step("kiln's catalogue of Claude Code plugins removed")
             run(["claude", "plugin", "marketplace", "remove", LEGACY_MARKETPLACE], Path.cwd())
-    ensure_profile(ensure_trailers(ensure_palette(ensure_statusline(config))))
+    ensure_telemetry(ensure_profile(ensure_trailers(ensure_palette(ensure_statusline(config)))))
     ui.success("ion-repo is set up on this machine. Check it: ion repo doctor")
 
 

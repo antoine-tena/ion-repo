@@ -75,6 +75,8 @@ DEFAULT_PALETTE = "stone-fire"
 # disclosed by default, as the AI policies of several large open-source projects ask.
 DISCLOSE_TRAILERS, NO_TRAILERS = "disclose", "never"
 TRAILER_CHOICES = (DISCLOSE_TRAILERS, NO_TRAILERS)
+TELEMETRY_ON, TELEMETRY_OFF = "on", "off"
+TELEMETRY_CHOICES = (TELEMETRY_ON, TELEMETRY_OFF)
 # How often session start may ask again whether to update: the question is spaced, never the
 # updates (ion-repo#T-45).
 UPDATE_PACES = ("each", "daily", "weekly")
@@ -92,6 +94,7 @@ class UserConfig:
     statusline: str | None = None  # None: not chosen yet (ion repo install sets it)
     statusline_palette: str | None = None  # None: not chosen yet (ion repo install asks)
     ai_trailers: str | None = None  # None: not chosen yet (ion repo install asks)
+    telemetry: str | None = None  # None: not asked yet; "on" or "off" (opt-in)
     update_reminders: str | None = None  # None: weekly
     # Repos of the code folder `ion repo update --all` leaves as they are (a witness repo kept at an
     # old release on purpose), by their path in it.
@@ -172,6 +175,7 @@ def load_config() -> UserConfig:
         if palette
         else None,
         ai_trailers=values.get("ai_trailers"),
+        telemetry=values.get("telemetry") if values.get("telemetry") in TELEMETRY_CHOICES else None,
         update_reminders=values.get("update_reminders"),
         frozen_repos=tuple(str(repo) for repo in frozen) if isinstance(frozen, list) else (),
         reference_repo=Path(reference).expanduser() if reference else None,
@@ -216,6 +220,8 @@ def save_config(config: UserConfig) -> None:
         lines.append(f'statusline_palette = "{config.statusline_palette}"')
     if config.ai_trailers:
         lines.append(f'ai_trailers = "{config.ai_trailers}"')
+    if config.telemetry in TELEMETRY_CHOICES:
+        lines.append(f'telemetry = "{config.telemetry}"')
     if config.update_reminders:
         lines.append(f'update_reminders = "{config.update_reminders}"')
     if config.frozen_repos:
