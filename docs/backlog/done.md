@@ -6,6 +6,7 @@ The closed tickets of kiln, most recent first, one line each:
 
 Earlier months: [done/](done/).
 
+- **2026-12-22** · ion-repo#T-153 · `statusline.ci locale`: a French value left in generated repos — `statusline.ci` says `local`, the former `locale` still read and converted by `ion repo update` (fix/t153-t385-t386-local-and-sessions) · opened 2026-10-20
 - **2026-12-22** · ion-repo#T-416 · Django template: Cloudflare Turnstile that fails open — Turnstile on public forms, off without its key, open when Cloudflare is down, a 400 with an error code otherwise (feat/t413-t416-django-booking-turnstile) · opened 2026-11-02
 - **2026-12-22** · ion-repo#T-413 · Django template: double bookings refused by the database — `ion repo set booking=true`: a booking app whose overlapping slots PostgreSQL refuses, answered 409 with an error code, also when asked at once (feat/t413-t416-django-booking-turnstile) · opened 2026-11-02
 - **2026-12-22** · ion-repo#T-345 · The licence: `MIT OR Apache-2.0`, the template's output free of attribution — `LICENSE-MIT`, `LICENSE-APACHE` (the official text, checked by its hash), `MIT OR Apache-2.0` in the package; what ion-repo writes in a repo is under MIT-0 (feat/t345-dual-license) · opened 2026-10-26
