@@ -6,6 +6,7 @@ The closed tickets of kiln, most recent first, one line each:
 
 Earlier months: [done/](done/).
 
+- **2026-12-22** · ion-repo#T-359 · ion-repo's own engines weighed against existing tools: keep, wrap or replace — five engines measured: `ion repo ci` and the converters kept, `ion repo dev`'s runner to pilot under pitchfork (ion-repo#T-491), the charter's syntax rules to ast-grep (ion-repo#T-492), the detectors rule by rule in ion-score (its #T-25, T-41, T-52, T-53, T-144); report in `docs/_archive/2026-12-22-engines-weighed/` (docs/t359-engines-weighed) · opened 2026-10-26
 - **2026-12-22** · ion-repo#T-490 · `ion repo dev` crashes on a `Procfile.dev` service with its own name and port — `ion repo dev` starts a `Procfile.dev` service of its own name on its own port, and names who holds it when it is taken (fix/t490-procfile-dev-port) · opened 2026-12-22
 - **2026-12-22** · ion-repo#T-357 · Every agent, or none: the instructions laid for the agent the person uses — a repo works with Claude Code, Codex, Gemini or none; ion repo doctor and install ask nothing of Claude Code where it is not used (feat/t357-any-agent) · opened 2026-10-26
 - **2026-12-22** · ion-repo#T-439 · See and merge several worktrees at once — `ion repo worktree` lists every worktree with its verdict from a real `git status`; `--merge` and `--delete` take the chosen ones, keep what is uncommitted or unmerged, a refused push undone (feat/t467-t439-worktrees) · opened 2026-11-09
