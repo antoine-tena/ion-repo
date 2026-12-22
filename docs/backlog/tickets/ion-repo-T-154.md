@@ -1,7 +1,7 @@
 # ion-repo#T-154 · Show your score: a badge other repos display
 - **Type**: improvement
 - **Priority**: 🟠 important
-- **Status**: todo (badge and report written in ion-score, `feat/t154-t346-score-output`; left: publishing the JSON, README)
+- **Status**: todo — badge (label `ion score`, decided) and report in ion-score's develop since 2026-12-22; waits for its next release ([the list](../releases/README.md#waits-for-ion-scores-next-release)), then who publishes the live badge's JSON, the README section
 - **Opened**: 2026-10-20
 - **Effort**: S · **Owner**: @antoine-tena · **Due**: —
 - **Origin**: README study, 20 October 2026; after ion-repo#T-46

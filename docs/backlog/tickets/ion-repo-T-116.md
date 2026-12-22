@@ -1,7 +1,7 @@
 # ion-repo#T-116 · An accessible CLI: `NO_COLOR`, `--plain`, screen readers, CI logs
 - **Type**: improvement
 - **Priority**: ⚪ background
-- **Status**: todo (ion-score prints the bare message on `feat/t154-t346-score-output`; waits for its release)
+- **Status**: todo — the bare message printed by ion-score's develop since 2026-12-22; waits for its next release ([the list](../releases/README.md#waits-for-ion-scores-next-release))
 - **Opened**: 2026-10-16
 - **Effort**: S · **Owner**: a contributor (good first issue at the launch) · **Due**: —
 - **Origin**: growth review, second batch, 16 October 2026

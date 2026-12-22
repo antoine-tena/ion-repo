@@ -1,7 +1,7 @@
 # ion-repo#T-192 · The score in Claude Code's session, context files under a budget
 - **Type**: improvement
 - **Priority**: 🟡 normal
-- **Status**: todo (AI05 written in ion-score, `feat/t154-t346-score-output`; waits for its release)
+- **Status**: todo — K17 done, AI05 in ion-score's develop since 2026-12-22; waits for its next release ([the list](../releases/README.md#waits-for-ion-scores-next-release))
 - **Opened**: 2026-10-25
 - **Effort**: S · **Owner**: — · **Due**: —
 - **Origin**: ion-repo score ideas of 24 October 2026 (Nothing to do, AI-assisted development), made a

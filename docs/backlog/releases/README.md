@@ -23,6 +23,10 @@ file has the detail.
 |---|---|---|
 | ion-repo#T-176 | merged | the options of `fix` in `docs/reference.md` and `README.md`; `scripts/standard_pages.py`, `scripts/screenshots.py`; `keepers.run_tool` stubbed in `tests/test_bot.py`; `bot.body` may reuse `pull_request.body` |
 | ion-repo#T-195 | merged | `score --fix`, the `[fix]` blocks and the tools kept, in the same documents |
+| ion-repo#T-346 | merged | nothing to write: the report says "the Ion standard" by itself; the box ticked but for the launch texts |
+| ion-repo#T-154 | merged | the README section "Show your score" (its text is in the ticket), `--badge --json` and `--endpoint` in `docs/reference.md` |
+| ion-repo#T-116 | merged | the `ui.is_styled(sys.stderr)` branch of `cli.main` dropped |
+| ion-repo#T-192 | merged | `scripts/standard_pages.py` for `CONTEXT-BUDGET` |
 | ion-repo#T-454 | written, `fix/roadmap-write-backlog-folder` | `--roadmap --write` said as it is in `docs/reference.md`, the ticket closed |
 | ion-repo#T-194 | to write (I11: a rule that counts from a later version) | the rules announced before they count |
 | ion-repo#T-220 | to write (the labelled corpus, ion-score#T-30) | precision and recall in the quality sheet |
