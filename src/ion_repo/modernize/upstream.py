@@ -12,6 +12,7 @@ import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from ion_score import facts, gap_report, ui
 from ion_score.versions import installed_version
@@ -184,7 +185,7 @@ def _gh(*args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.CompletedProcess(["gh", *args], 1, "", "timeout")
 
 
-def _read_state(path: Path) -> dict:
+def _read_state(path: Path) -> dict[str, Any]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         return {"never": bool(data["never"]), "proposed": list(data["proposed"])}
@@ -192,6 +193,6 @@ def _read_state(path: Path) -> dict:
         return {"never": False, "proposed": []}
 
 
-def _write_state(path: Path, state: dict) -> None:
+def _write_state(path: Path, state: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
