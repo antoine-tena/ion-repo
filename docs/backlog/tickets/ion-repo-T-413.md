@@ -1,7 +1,7 @@
 # ion-repo#T-413 · Django template: double bookings refused by the database
 - **Type**: improvement
 - **Priority**: 🟠 important
-- **Status**: todo
+- **Status**: in progress — branch feat/t413-t416-django-booking-turnstile, since 2026-12-22
 - **Opened**: 2026-11-02
 - **Effort**: S · **Owner**: — · **Due**: —
 - **Origin**: `studio/docs/business/fabrication/reservation.md`, "Ce qui va dans un outil Ion" (booking)
