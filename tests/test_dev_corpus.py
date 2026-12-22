@@ -184,6 +184,36 @@ def test_declared_poe_task_runs_an_adopted_python_backend(tmp_path: Path) -> Non
     assert dev_processes(tmp_path) == [Command("django", ".", ("uv", "run", "poe", "start"))]
 
 
+@pytest.mark.parametrize(
+    "task",
+    [
+        'dev = "python manage.py runserver"',
+        'watch = "ptw --now"',
+        'start = "celery -A config worker"',
+        'dev = "docker compose up db --watch"',
+    ],
+)
+def test_a_generated_backend_keeps_runserver_beside_other_poe_tasks(
+    tmp_path: Path, task: str
+) -> None:
+    lay(
+        tmp_path,
+        {
+            ".copier-answers.yml": "backend: django\nfrontend: nuxt\n",
+            "backend/manage.py": "",
+            "backend/uv.lock": "",
+            "backend/pyproject.toml": f"[tool.poe.tasks]\n{task}\n",
+            "frontend/package.json": '{"scripts": {"dev": "nuxt dev"}}',
+            "frontend/pnpm-lock.yaml": "",
+        },
+    )
+
+    assert dev_processes(tmp_path) == [
+        Command("django", "backend", ("uv", "run", "python", "manage.py", "runserver")),
+        Command("nuxt", "frontend", ("pnpm", "dev")),
+    ]
+
+
 def test_poe_task_of_a_folder_without_stack(tmp_path: Path) -> None:
     lay(tmp_path, {"poetry.lock": "", "pyproject.toml": '[tool.poe.tasks]\ndev = "flask run"\n'})
 

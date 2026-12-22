@@ -32,6 +32,7 @@ import yaml
 
 from ion_repo.dev.ports import Ports
 from ion_repo.dev.providers import (
+    APP_SERVER,
     devcontainer_commands,
     dir_prefix,
     laravel_server,
@@ -139,11 +140,11 @@ def dev_processes(root: Path) -> list[Command]:
 
 
 def _server(root: Path, stack: Stack, command: Command) -> Command:
-    """A stack's server as this repo runs it: a Python backend through the poe task it declares
-    (`uvicorn` where `manage.py` suggests `runserver`), a front through the manager of its
-    lock."""
+    """A stack's server as this repo runs it: a Python backend through the poe task that serves it
+    (`uvicorn` where `manage.py` suggests `runserver`; a watcher or a worker replaces nothing), a
+    front through the manager of its lock."""
     python_server = command.label == stack.backend and command.label in ("django", "fastapi")
-    if python_server and (task := poe_task(root / command.directory)):
+    if python_server and (task := poe_task(root / command.directory, APP_SERVER)):
         return Command(command.label, command.directory, task[1])
     return through_lock_manager(root, command)
 

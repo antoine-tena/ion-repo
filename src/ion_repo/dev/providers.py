@@ -48,6 +48,11 @@ _RUST_WEB_LIBS = ("axum", "actix-web", "rocket", "warp", "poem", "salvo", "tide"
 _STARTS_SERVER = re.compile(
     r"\b(dev|serve|server|start|watch|runserver|uvicorn|gunicorn|flask|http\.server)\b"
 )
+# What may stand in for a stack's own server: a program that serves the application. `runserver`
+# is left out: the stack runs it already, and `--port` knows how to move that one.
+APP_SERVER = re.compile(
+    r"\b(uvicorn|gunicorn|hypercorn|daphne|granian|runserver_plus|fastapi (dev|run))\b"
+)
 _PREPARES_CONTAINER = re.compile(r"\bsudo\b|\bapt(-get)?\b|\bgit config\b|--global\b|/workspaces?/")
 _GO_CMD_PRIORITY = ("server", "api", "web", "app")
 
@@ -77,8 +82,10 @@ def task_runner_commands(root: Path, directory: str) -> list[Command]:
     return []
 
 
-def poe_task(folder: Path) -> tuple[str, tuple[str, ...]] | None:
-    """The first dev task of `[tool.poe.tasks]` that starts a server, with its command."""
+def poe_task(
+    folder: Path, runs: re.Pattern[str] = _STARTS_SERVER
+) -> tuple[str, tuple[str, ...]] | None:
+    """The first dev task of `[tool.poe.tasks]` whose line matches `runs`, with its command."""
     try:
         project = tomllib.loads((folder / "pyproject.toml").read_text(encoding="utf-8"))
     except OSError, UnicodeDecodeError, tomllib.TOMLDecodeError:
@@ -89,7 +96,7 @@ def poe_task(folder: Path) -> tuple[str, tuple[str, ...]] | None:
     for name in TASK_TARGETS:
         task = tasks.get(name) if isinstance(tasks, dict) else None
         line = (task.get("cmd") or task.get("shell")) if isinstance(task, dict) else task
-        if isinstance(line, str) and _starts_server(line):
+        if isinstance(line, str) and runs.search(line):
             _, module_prefix = _python_runner(folder)
             module = "poethepoet" if module_prefix[-1] == "-m" else "poe"
             return name, (*module_prefix, module, name)
