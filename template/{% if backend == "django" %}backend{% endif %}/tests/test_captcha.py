@@ -2,13 +2,14 @@
 
 import json
 from http.client import IncompleteRead, RemoteDisconnected
-from typing import Any
+from typing import Self
 from urllib.error import URLError
 from urllib.parse import parse_qs
 from urllib.request import Request
 
 import pytest
 from django.test import RequestFactory
+from pytest_django import Settings
 
 from config import captcha
 from config.api import handle_app_error
@@ -23,7 +24,7 @@ class _FakeResponse:
     def read(self) -> bytes:
         return self._body
 
-    def __enter__(self) -> "_FakeResponse":
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *args: object) -> None:
@@ -31,7 +32,7 @@ class _FakeResponse:
 
 
 def test_disabled_when_secret_key_is_empty(
-    settings: Any, monkeypatch: pytest.MonkeyPatch
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     settings.TURNSTILE_SECRET_KEY = ""
     called = False
@@ -47,7 +48,7 @@ def test_disabled_when_secret_key_is_empty(
     assert called is False
 
 
-def test_missing_token_raises_required(settings: Any) -> None:
+def test_missing_token_raises_required(settings: Settings) -> None:
     settings.TURNSTILE_SECRET_KEY = "secret-key"
 
     with pytest.raises(CaptchaError) as exc_info:
@@ -56,9 +57,9 @@ def test_missing_token_raises_required(settings: Any) -> None:
     assert exc_info.value.code == "CAPTCHA_REQUIRED"
 
 
-def test_valid_token_passes(settings: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_valid_token_passes(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
     settings.TURNSTILE_SECRET_KEY = "secret-key"
-    captured: dict[str, Any] = {}
+    captured: dict[str, object] = {}
 
     def fake_urlopen(request: Request, *, timeout: int) -> _FakeResponse:
         captured["url"] = request.full_url
@@ -73,6 +74,7 @@ def test_valid_token_passes(settings: Any, monkeypatch: pytest.MonkeyPatch) -> N
 
     assert captured["url"] == VERIFY_URL
     assert captured["method"] == "POST"
+    assert isinstance(captured["body"], bytes)
     assert parse_qs(captured["body"].decode("utf-8")) == {
         "secret": ["secret-key"],
         "response": ["valid-token"],
@@ -80,7 +82,7 @@ def test_valid_token_passes(settings: Any, monkeypatch: pytest.MonkeyPatch) -> N
     }
 
 
-def test_rejected_token_raises_failed(settings: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_rejected_token_raises_failed(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
     settings.TURNSTILE_SECRET_KEY = "secret-key"
     monkeypatch.setattr(
         captcha,
@@ -107,7 +109,7 @@ def test_rejected_token_raises_failed(settings: Any, monkeypatch: pytest.MonkeyP
     ],
 )
 def test_cloudflare_outage_fails_open(
-    settings: Any, monkeypatch: pytest.MonkeyPatch, outcome: object
+    settings: Settings, monkeypatch: pytest.MonkeyPatch, outcome: object
 ) -> None:
     settings.TURNSTILE_SECRET_KEY = "secret-key"
 
@@ -122,7 +124,7 @@ def test_cloudflare_outage_fails_open(
     require_captcha("any-token", "203.0.113.1")
 
 
-def test_refusal_is_an_api_error_not_a_crash(settings: Any, rf: RequestFactory) -> None:
+def test_refusal_is_an_api_error_not_a_crash(settings: Settings, rf: RequestFactory) -> None:
     settings.TURNSTILE_SECRET_KEY = "secret-key"
 
     with pytest.raises(AppError) as exc_info:

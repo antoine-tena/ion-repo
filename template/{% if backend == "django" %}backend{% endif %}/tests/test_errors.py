@@ -47,23 +47,22 @@ def test_app_error_handler_returns_structured_409_response(rf: RequestFactory) -
 
 
 def test_guard_slot_conflict_turns_exclusion_violation_into_409() -> None:
-    with pytest.raises(ConflictError) as exc_info:
-        with guard_slot_conflict(constraint_name="booking_no_overlap"):
-            raise _integrity_error("23P01", "booking_no_overlap")
+    with (
+        pytest.raises(ConflictError) as exc_info,
+        guard_slot_conflict(constraint_name="booking_no_overlap"),
+    ):
+        raise _integrity_error("23P01", "booking_no_overlap")
 
     assert exc_info.value.status_code == 409
     assert exc_info.value.code == "SLOT_ALREADY_BOOKED"
 
 
 def test_guard_slot_conflict_reraises_unrelated_integrity_errors() -> None:
-    with pytest.raises(IntegrityError):
-        with guard_slot_conflict(constraint_name="booking_no_overlap"):
-            raise _integrity_error("23P01", "other_constraint")
+    with pytest.raises(IntegrityError), guard_slot_conflict(constraint_name="booking_no_overlap"):
+        raise _integrity_error("23P01", "other_constraint")
 
-    with pytest.raises(IntegrityError):
-        with guard_slot_conflict(constraint_name="booking_no_overlap"):
-            raise _integrity_error("23505", "booking_unique_ref")
+    with pytest.raises(IntegrityError), guard_slot_conflict(constraint_name="booking_no_overlap"):
+        raise _integrity_error("23505", "booking_unique_ref")
 
-    with pytest.raises(IntegrityError):
-        with guard_slot_conflict():
-            raise IntegrityError("plain sqlite error")
+    with pytest.raises(IntegrityError), guard_slot_conflict():
+        raise IntegrityError("plain sqlite error")

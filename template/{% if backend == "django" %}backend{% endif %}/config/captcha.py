@@ -51,7 +51,7 @@ def require_captcha(token: str, client_ip: str = "") -> None:
         ) as response:
             verdict = json.loads(response.read().decode("utf-8"))
     # OSError: unreachable, timeout, reset; HTTPException: a truncated answer.
-    except (OSError, HTTPException, ValueError):
+    except OSError, HTTPException, ValueError:
         logger.warning("captcha.verification_unavailable")
         return
     if not isinstance(verdict, dict):
