@@ -1,7 +1,6 @@
 import subprocess
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -56,10 +55,13 @@ def test_a_yes_runs_update_on_a_branch_and_merges_when_checks_pass(
         True,
     )
     merged: list[PreparedRepo] = []
+
+    def merge(item: PreparedRepo) -> str:
+        merged.append(item)
+        return "merged into develop"
+
     monkeypatch.setattr(fleet, "prepare_one", lambda root, allow_major=False: prepared)
-    monkeypatch.setattr(
-        fleet, "merge_prepared", lambda item: merged.append(item) or "merged into develop"
-    )
+    monkeypatch.setattr(fleet, "merge_prepared", merge)
 
     repo_update.offer("status", cwd=repo_terminal, now=DAY)
 
@@ -93,6 +95,18 @@ def test_a_conflict_sends_the_user_to_repo_update_skill(
     assert "pyproject.toml" in out
 
 
+def test_a_yes_that_updated_nothing_is_not_asked_at_the_next_command(
+    monkeypatch: pytest.MonkeyPatch, repo_terminal: Path
+) -> None:
+    prompts = answer(monkeypatch, "y")
+    monkeypatch.setattr(repo_update, "_apply_update", lambda root, tag: None)
+
+    repo_update.offer("status", cwd=repo_terminal, now=DAY)
+    repo_update.offer("status", cwd=repo_terminal, now=DAY + 60)
+
+    assert len(prompts) == 1
+
+
 def test_failed_checks_do_not_merge(
     monkeypatch: pytest.MonkeyPatch, repo_terminal: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -120,7 +134,7 @@ def test_a_no_waits_at_the_pace_of_update_reminders(
     monkeypatch: pytest.MonkeyPatch, repo_terminal: Path
 ) -> None:
     prompts = answer(monkeypatch, "n")
-    monkeypatch.setattr(config, "load_config", lambda: SimpleNamespace(update_reminders="weekly"))
+    monkeypatch.setattr(config, "load_config", lambda: config.UserConfig(update_reminders="weekly"))
 
     repo_update.offer("status", cwd=repo_terminal, now=DAY)
     repo_update.offer("status", cwd=repo_terminal, now=2 * DAY)
@@ -130,7 +144,7 @@ def test_a_no_waits_at_the_pace_of_update_reminders(
 
     prompts.clear()
     base = DAY + tool_update.REFUSAL_DELAY + DAY
-    monkeypatch.setattr(config, "load_config", lambda: SimpleNamespace(update_reminders="daily"))
+    monkeypatch.setattr(config, "load_config", lambda: config.UserConfig(update_reminders="daily"))
     monkeypatch.setattr(repo_update, "latest_release", lambda: "v0.4.3")
     repo_update.offer("status", cwd=repo_terminal, now=base)
     repo_update.offer("status", cwd=repo_terminal, now=base + 3600)
@@ -211,6 +225,16 @@ def test_find_repo_skips_opted_out_and_frozen_and_non_ion_repos(
     frozen = _init_repo(tmp_path / "frozen")
     (frozen / fleet.FROZEN_MARKER).write_text("")
     assert repo_update.find_repo(frozen) is None
+
+    kept = _init_repo(tmp_path / "kept")
+    settings = config.UserConfig(code_dir=tmp_path, frozen_repos=("kept",))
+    monkeypatch.setattr(config, "load_config", lambda: settings)
+    assert repo_update.find_repo(kept) is None
+
+    worktree = _init_repo(tmp_path / "worktree")
+    (worktree / ".git").rmdir()
+    (worktree / ".git").write_text("gitdir: elsewhere\n")
+    assert repo_update.find_repo(worktree) is None
 
     opted_out = _init_repo(tmp_path / "opted")
     monkeypatch.setattr(

@@ -7,7 +7,7 @@ paths:
   - "src/ion_repo/github_ci.py"
   - "tests/test_shipping.py"
   - "scripts/refresh_images.py"
-  - ".github/workflows/kiln.yml"
+  - ".github/workflows/ion-repo.yml"
   - ".github/workflows/pypi.yml"
   - "plugins/repo/skills/release/**"
 ---
@@ -27,13 +27,15 @@ The number dates a release; the release note says what changes. From Next.js, th
 (candidates, breaking changes first in the notes, automatic migration), not the numbering.
 - In 0.x every release bumps the patch (`v0.3.1`, `v0.3.2`… `v0.3.192` if need be).
 - The minor moves about every ten releases (`ion repo version cut --minor`), at a themed milestone
-  holding its breaking changes, as uv and ruff do (antoine, 26 October 2026). Decided before
-  that rule, until ion-repo#T-360 renumbers them:
-  v0.5.0 public launch (ion-repo#T-03), v0.6.0 Claude works alone in the repo, v0.7.0 ion-repo for teams and
-  organizations, v0.8.0 every common stack scored, v0.9.0 any CI, machine and size, v1.0.0 the
-  stability promise, just before the community modules (ion-repo#T-69). Their content and the v1.0.0 bar
-  are in the backlog (`docs/backlog/releases/`, `docs/backlog/vision.md`); `ROADMAP.md`'s two hand-written
-  milestone tables follow them.
+  holding its breaking changes, as uv and ruff do (antoine, 26 October 2026):
+  v0.5.0 public launch (ion-repo#T-03), v0.6.x safe, automated and agent-ready, v0.7.0 Claude works
+  alone in the repo, v0.8.x precision, deep checks and every kind of repo, v0.9.0 ion-repo for teams
+  and organizations, v1.0.0 the stability promise, just before the community modules (ion-repo#T-69).
+  Their content and the v1.0.0 bar are in the backlog (`docs/backlog/releases/`,
+  `docs/backlog/vision.md`); `ROADMAP.md`'s two hand-written milestone tables follow them.
+- Leaving 0.x: `ion repo version cut --stable`, once `CHANGELOG.md` on `develop` holds a
+  `## v1.0.0` note stating the promise (what is public API, the grid format included; how long a
+  major is supported).
 - From 1.0, strict semver like Next.js: breaking → major (rare and planned), `feat` → minor, the
   rest → patch. `ion repo version` (`release.py`) proposes the number and says which candidates are
   ready.
@@ -44,7 +46,7 @@ run on the `internal` channel before its promotion (promoted 45 minutes after it
 candidate has checked nothing). Breaking changes stay grouped at the milestones; a security fix
 ships at once. What spares users is grouping the question: `ion repo update` crosses every late
 release at once (one note per release crossed), the in-session reminder only comes back at the
-pace set by `ion repo set update-reminders` (once a week by default, ion-repo#T-45), and kiln-bot (ion-repo#T-59) will
+pace set by `ion repo set update-reminders` (once a week by default, ion-repo#T-45), and ion-repo-bot (ion-repo#T-59) will
 make the update free.
 
 **Two stages**, through `/repo:release` (no deployment: the promoted tag makes its GitHub Release

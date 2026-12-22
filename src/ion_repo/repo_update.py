@@ -32,8 +32,8 @@ REMINDER_LABELS = {
     "daily": "tomorrow",
     "weekly": "in a week",
 }
-DEFAULT_REMINDER_PACE = "weekly"
-UPDATE_CHECK_GIT_CONFIG = "ion-repo.update-check"
+# The hook's opt-outs, `kiln.` before ion-repo 0.4.15.
+UPDATE_CHECK_GIT_CONFIGS = ("ion-repo.update-check", "kiln.update-check")
 
 State = dict[str, Any]
 
@@ -60,33 +60,35 @@ def should_check(command: str | None) -> bool:
 
 
 def find_repo(cwd: Path | None = None) -> tuple[Path, str] | None:
-    """The ion-repo-generated repo containing `cwd` and its `_commit`, or None."""
+    """The ion-repo-generated repo containing `cwd` and its `_commit`; None for a worktree (its
+    work is on another branch), a repo left at an old release on purpose or opted out."""
     start = (cwd or Path.cwd()).resolve()
-    for candidate in (start, *start.parents):
-        if (candidate / ANSWERS_FILE).is_file() and (candidate / ".git").exists():
-            if (candidate / fleet.FROZEN_MARKER).exists():
-                return None
-            answers = read_answers(candidate)
-            source = str(answers.get("_src_path", ""))
-            if not any(marker in source for marker in fleet.ION_REPO_SOURCE_MARKERS):
-                return None
-            if _is_opted_out(candidate):
-                return None
-            return candidate, str(answers.get("_commit", ""))
-        if (candidate / ".git").exists():
-            return None
-    return None
+    root = next((place for place in (start, *start.parents) if (place / ".git").exists()), None)
+    if root is None or not (root / ".git").is_dir() or not (root / ANSWERS_FILE).is_file():
+        return None
+    answers = read_answers(root)
+    source = str(answers.get("_src_path", ""))
+    if not any(marker in source for marker in fleet.ION_REPO_SOURCE_MARKERS):
+        return None
+    if _is_frozen(root) or _is_opted_out(root):
+        return None
+    return root, str(answers.get("_commit", ""))
+
+
+def _is_frozen(root: Path) -> bool:
+    settings = config.load_config()
+    frozen = {(settings.code_dir / repo).resolve() for repo in settings.frozen_repos}
+    return root in frozen or (root / fleet.FROZEN_MARKER).exists()
 
 
 def _is_opted_out(root: Path) -> bool:
-    result = subprocess.run(
-        ["git", "config", "--get", UPDATE_CHECK_GIT_CONFIG],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return result.returncode == 0 and result.stdout.strip().lower() == "false"
+    for key in UPDATE_CHECK_GIT_CONFIGS:
+        result = subprocess.run(
+            ["git", "config", "--get", key], cwd=root, capture_output=True, text=True, check=False
+        )
+        if result.stdout.strip().lower() == "false":
+            return True
+    return False
 
 
 def cached_latest_release(state: State, now: float) -> str | None:
@@ -107,16 +109,16 @@ def is_repo_late(commit: str, tag: str) -> bool:
 
 
 def reminder_pace() -> str:
-    pace = getattr(config.load_config(), "update_reminders", DEFAULT_REMINDER_PACE)
-    return pace if pace in REMINDER_DELAYS else DEFAULT_REMINDER_PACE
+    pace = config.load_config().update_reminders
+    return pace if pace in REMINDER_DELAYS else config.DEFAULT_UPDATE_PACE
 
 
-def is_due(state: State, root: Path, tag: str, now: float) -> bool:
+def is_due(state: State, root: Path, now: float) -> bool:
+    """The question is spaced from the last time, whichever release it was about."""
     entry = state.get("repos", {}).get(str(root), {})
-    if not isinstance(entry, dict):
+    if not isinstance(entry, dict) or "asked_at" not in entry:
         return True
-    delay = REMINDER_DELAYS[reminder_pace()]
-    return entry.get("refused") != tag or now - float(entry.get("refused_at", 0)) >= delay
+    return now - float(entry["asked_at"]) >= REMINDER_DELAYS[reminder_pace()]
 
 
 def _apply_update(root: Path, tag: str) -> None:
@@ -151,7 +153,7 @@ def offer(command: str | None, *, cwd: Path | None = None, now: float | None = N
     now = time.time() if now is None else now
     state = load()
     tag = cached_latest_release(state, now)
-    if tag is None or not is_repo_late(commit, tag) or not is_due(state, root, tag, now):
+    if tag is None or not is_repo_late(commit, tag) or not is_due(state, root, now):
         save(state)
         return
     print()
@@ -161,16 +163,13 @@ def offer(command: str | None, *, cwd: Path | None = None, now: float | None = N
     except EOFError, KeyboardInterrupt:
         answer = "n"
         print()
-    if answer in ("", "y", "yes", "o", "oui"):
-        repos = state.get("repos")
-        if isinstance(repos, dict):
-            repos.pop(str(root), None)
-        save(state)
-        _apply_update(root, tag)
-        return
+    # A yes counts too: an update that stops on a conflict must not be offered at each command.
     repos = state.setdefault("repos", {})
     if isinstance(repos, dict):
-        repos[str(root)] = {"refused": tag, "refused_at": now}
+        repos[str(root)] = {"asked_at": now}
     save(state)
+    if answer in ("", "y", "yes", "o", "oui"):
+        _apply_update(root, tag)
+        return
     when = REMINDER_LABELS[reminder_pace()]
     ui.note(f"Offered again {when}. Never: export {tool_update.OPT_OUT_VARIABLE}=1.")
