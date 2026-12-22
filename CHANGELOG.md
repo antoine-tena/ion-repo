@@ -7,6 +7,9 @@ releases a project crosses; `kiln version cut` drafts the entry of the release i
 entries before v0.4.0 quote kiln's former French names.
 
 ## Unreleased
+- `ion repo status --releases` shows what each repo has to release: commits ahead of `main`, last release tag, license, `pypi_name`, deployment and what blocks a release.
+- `ion repo update --all --prepare` prepares every repo on its branch, reports each one, and merges only the clean ones after a yes; the next run takes up what was left, conflicts settled or checks fixed by hand.
+- `ion repo status` is faster: copier is no longer imported, and the repos and the latest release are read at the same time.
 - CI: the coverage and reports of a project in a nested folder (`app/api`) are uploaded: the reusable `python`, `django`, `maven` and `pnpm` workflows replace the `/` an artifact name may not hold.
 - The branch guard refuses bulk staging (`git add -A`, `git add --all`, `git add .`, `git commit -a`, `git commit --all`) and asks Claude to name the files.
 - `ion repo check` without `--tests` now ends on "All checks pass (tests not run: --tests).", not as if the tests had passed.
