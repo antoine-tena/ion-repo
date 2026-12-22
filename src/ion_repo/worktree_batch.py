@@ -23,12 +23,14 @@ class _LeftError(Exception):
 
 def merge_batch(cwd: Path, branches: list[str]) -> bool:
     """Merge each branch into the integration branch, push, then remove what is merged and free.
-    False when a branch was left."""
+    A refused push is undone: the integration branch stays as it was. False when a branch was
+    left."""
     repo = worktree_list.load_repo(cwd)
     removed: list[dict[str, str | None]] = []
     left = 0
-    with _integration_tree(repo) as tree:
+    with _undo_kept(repo, removed), _integration_tree(repo) as tree:
         for position, branch in enumerate(branches):
+            before = capture(["git", "rev-parse", "HEAD"], tree)
             try:
                 _merge_one(repo, tree, branch)
             except _LeftError as reason:
@@ -37,14 +39,12 @@ def merge_batch(cwd: Path, branches: list[str]) -> bool:
                 continue
             if repo.has_origin and not _push(tree, repo.integration):
                 left += len(branches) - position
-                ui.error(f"{branch}: merged in local {repo.integration}, push refused")
+                ui.error(f"{branch}: left, {_undo_merge(repo, tree, before)}")
                 for untried in branches[position + 1 :]:
                     ui.error(f"{untried}: left, not tried after the refused push")
                 break
             ui.success(f"{branch}: merged into {repo.integration}")
             _remove_one(repo, branch, removed)
-    if removed:
-        cleanup._save_undo(repo.main_tree, removed)
     return not left
 
 
@@ -52,10 +52,19 @@ def delete_batch(cwd: Path, branches: list[str]) -> bool:
     """Remove the worktree of each branch, and the branch once merged. False when one was kept."""
     repo = worktree_list.load_repo(cwd)
     removed: list[dict[str, str | None]] = []
-    kept = [branch for branch in branches if not _remove_one(repo, branch, removed)]
-    if removed:
-        cleanup._save_undo(repo.main_tree, removed)
+    with _undo_kept(repo, removed):
+        kept = [branch for branch in branches if not _remove_one(repo, branch, removed)]
     return not kept
+
+
+@contextmanager
+def _undo_kept(repo: Repo, removed: list[dict[str, str | None]]) -> Iterator[None]:
+    """What was removed is kept for `ion repo cleanup --undo`, also when the batch breaks off."""
+    try:
+        yield
+    finally:
+        if removed:
+            cleanup._save_undo(repo.main_tree, removed)
 
 
 def _entry(repo: Repo, branch: str) -> cleanup._WorktreeEntry | None:
@@ -119,6 +128,18 @@ def _abort_own_merge(tree: Path, branch: str) -> None:
 def _push(tree: Path, integration: str) -> bool:
     done = subprocess.run(["git", "push", "-q", "origin", integration], cwd=tree, check=False)
     return done.returncode == 0
+
+
+def _undo_merge(repo: Repo, tree: Path, before: str) -> str:
+    """Back to the commit of before the merge, which its branch still holds: `--keep` refuses
+    rather than touch a file changed since. Returns what is to be said."""
+    if capture(["git", "rev-parse", "HEAD^1"], tree) == before:
+        done = subprocess.run(
+            ["git", "reset", "-q", "--keep", before], cwd=tree, capture_output=True, check=False
+        )
+        if done.returncode == 0:
+            return f"push refused: {repo.integration} is back as it was"
+    return f"push refused, and its merge is still in local {repo.integration}"
 
 
 @contextmanager

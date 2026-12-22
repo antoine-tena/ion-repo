@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from ion_repo import cleanup, worktree_batch, worktree_list
+from ion_repo.shell import KilnError
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -116,10 +117,17 @@ def test_a_refused_push_stops_the_batch_and_removes_nothing(
     hook = repo.parent / "remote.git" / "hooks" / "pre-receive"
     hook.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
     hook.chmod(0o755)
+    (repo / "note.txt").write_text("untracked\n", encoding="utf-8")
+    develop, clean = (_git(repo, "rev-parse", name) for name in ("develop", "feat/clean"))
 
     assert not worktree_batch.merge_batch(repo, ["feat/clean", "feat/wip"])
 
-    assert "feat/wip: left, not tried" in capsys.readouterr().err
+    said = capsys.readouterr().err
+    assert "feat/clean: left, push refused: develop is back as it was" in said
+    assert "feat/wip: left, not tried" in said
+    assert _git(repo, "rev-parse", "develop") == develop
+    assert _git(repo, "rev-parse", "feat/clean") == clean
+    assert _git(repo, "status", "--porcelain") == "?? note.txt"
     assert (repo / ".claude" / "worktrees" / "feat-clean").is_dir()
 
 
@@ -130,3 +138,29 @@ def test_delete_keeps_uncommitted_work_and_unmerged_commits(repo: Path) -> None:
     assert {"develop", "feat/conflict", "feat/wip"} <= set(branches)
     assert not (repo / ".claude" / "worktrees" / "feat-conflict").exists()
     assert (repo / ".claude" / "worktrees" / "feat-wip" / "draft.txt").is_file()
+
+
+def test_a_merge_git_refuses_leaves_develop_as_it_was(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A file of the main tree git does not track, where the branch brings one of the same name.
+    (repo / "clean.txt").write_text("mine\n", encoding="utf-8")
+    develop = _git(repo, "rev-parse", "develop")
+
+    assert not worktree_batch.merge_batch(repo, ["feat/clean"])
+
+    assert "feat/clean: left, git refused the merge" in capsys.readouterr().err
+    assert _git(repo, "rev-parse", "develop") == develop
+    assert (repo / "clean.txt").read_text(encoding="utf-8") == "mine\n"
+    assert (repo / ".claude" / "worktrees" / "feat-clean").is_dir()
+
+
+def test_work_uncommitted_in_the_main_tree_stops_the_batch(repo: Path) -> None:
+    (repo / "shared.txt").write_text("being edited\n", encoding="utf-8")
+    develop = _git(repo, "rev-parse", "develop")
+
+    with pytest.raises(KilnError, match="nothing merged"):
+        worktree_batch.merge_batch(repo, ["feat/clean"])
+
+    assert _git(repo, "rev-parse", "develop") == develop
+    assert (repo / "shared.txt").read_text(encoding="utf-8") == "being edited\n"
