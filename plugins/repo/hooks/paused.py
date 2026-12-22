@@ -11,6 +11,7 @@ import json
 import subprocess
 from pathlib import Path
 
+import agent_io
 import reminders
 
 SESSIONS_DIR = reminders.ION_REPO_STATE / "sessions"
@@ -62,10 +63,43 @@ def session_name(session_id: str, transcript_path: str = "", claude_dir: Path | 
     record = _read_record(SESSIONS_DIR / f"{session_id}.json")
     if record.get("manual") and isinstance(record.get("name"), str) and record["name"]:
         return record["name"]
-    if custom := transcript_custom_title(session_id, transcript_path, claude_dir):
+    custom = transcript_custom_title(session_id, transcript_path, claude_dir)
+    if custom and custom not in _titles(record):  # one ion-repo set may be out of date
         return custom
     name = record.get("name")
     return name if isinstance(name, str) else ""
+
+
+def _titles(record: dict[str, object]) -> list[str]:
+    """The titles ion-repo gave the session in Claude Code: any other one is the person's."""
+    titles = record.get("titles")
+    return [str(one) for one in titles] if isinstance(titles, list) else []
+
+
+def title_to_set(payload: dict) -> str:
+    """The kept name, for a hook to give Claude Code as `sessionTitle` (the effect of `/rename`);
+    `""` when it has it already, or the person gave the session a title of their own."""
+    session_id = str(payload.get("session_id") or "")
+    if agent_io.agent_of(payload) != agent_io.CLAUDE or not session_id or "/" in session_id:
+        return ""
+    path = SESSIONS_DIR / f"{session_id}.json"
+    record = _read_record(path)
+    name = record.get("name")
+    if not isinstance(name, str) or not name:
+        return ""
+    current = str(payload.get("session_title") or "") or transcript_custom_title(
+        session_id, str(payload.get("transcript_path") or "")
+    )
+    titles = _titles(record)
+    if current and current != name and current not in titles:
+        return ""
+    if name not in titles:
+        record["titles"] = [*titles, name]
+        try:
+            path.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", "utf-8")
+        except OSError:
+            return ""  # a title not noted would pass for the person's ever after
+    return "" if current == name else name
 
 
 def auto_name(
@@ -84,7 +118,8 @@ def auto_name(
     # A record `ion repo pause` wrote before `manual` existed carries the person's name too.
     if existing.get("manual", "paused" in existing):
         return None
-    if transcript_custom_title(session_id, transcript_path, claude_dir):
+    custom = transcript_custom_title(session_id, transcript_path, claude_dir)
+    if custom and custom not in _titles(existing):
         return None
     root = _git(repo_path, "rev-parse", "--show-toplevel") or str(repo_path)
     common = _git(repo_path, "rev-parse", "--path-format=absolute", "--git-common-dir")
@@ -96,7 +131,7 @@ def auto_name(
         "repo": root,
         "branch": branch,
     }
-    for key in ("next", "paused"):
+    for key in ("next", "paused", "titles"):
         if key in existing:
             record[key] = existing[key]
     SESSIONS_DIR.mkdir(parents=True, exist_ok=True)
@@ -139,7 +174,8 @@ def listing(current: str = "", now: datetime.datetime | None = None) -> str:
         if record.get("id") == current:
             continue
         if not _still_there(record):
-            path.unlink(missing_ok=True)
+            if not _titles(record):  # kept: without it, our title passes for the person's
+                path.unlink(missing_ok=True)
             continue
         raw_paused = record.get("paused")
         if not raw_paused:

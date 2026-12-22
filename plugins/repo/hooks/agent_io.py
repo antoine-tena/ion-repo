@@ -83,11 +83,14 @@ def report(call: Call, text: str) -> NoReturn:
     sys.exit(2)
 
 
-def session_context(payload: dict[str, Any], text: str) -> str:
-    """The answer of a SessionStart hook that adds `text` to the session."""
+def session_context(payload: dict[str, Any], text: str, title: str = "") -> str:
+    """The answer of a SessionStart hook that adds `text` to the session, and names it `title`
+    (Claude Code only)."""
     if agent_of(payload) == AGY:
         answer: dict[str, Any] = {"injectSteps": [{"systemMessage": {"systemMessage": text}}]}
     else:
         hook_output = {"hookEventName": "SessionStart", "additionalContext": text}
+        if title:
+            hook_output["sessionTitle"] = title
         answer = {"hookSpecificOutput": hook_output}
     return json.dumps(answer, ensure_ascii=False)

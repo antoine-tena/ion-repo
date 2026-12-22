@@ -1719,7 +1719,11 @@ def session_name(sid: str, transcript_path: str = "") -> str:
     name = str(record.get("name") or "")
     if name and record.get("manual"):
         return name
-    return (renamed(sid, transcript_path) if transcript_path else "") or name
+    custom = renamed(sid, transcript_path) if transcript_path else ""
+    titles = record.get("titles")
+    if isinstance(titles, list) and custom in titles:  # ion-repo's own, maybe out of date
+        return name or custom
+    return custom or name
 
 
 def collect_session(status: Status, d: dict, main: str) -> None:
