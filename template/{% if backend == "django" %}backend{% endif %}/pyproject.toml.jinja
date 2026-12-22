@@ -63,12 +63,17 @@ django_settings_module = "config.settings"
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.settings"
 python_files = ["test_*.py"]
+{% if booking | default(false) -%}
+# The test database replays the migrations: the exclusion constraint of `booking` needs the
+# `btree_gist` extension, which only a migration creates (no `--nomigrations` here).
+{% else -%}
 # --nomigrations: the test database is built from the models, not by replaying the migrations
 # (CI runs `manage.py migrate` on its own); a test of a migration runs with `--migrations`.
+{% endif -%}
 # -rR: the tests that were rerun are listed at the end.
 # Parallel workers (`-n auto --dist worksteal`) cost more to start than a small suite saves:
 # enable them here only once the suite is large enough to gain.
-addopts = "--strict-markers --nomigrations -rR"
+addopts = "--strict-markers{{ '' if booking | default(false) else ' --nomigrations' }} -rR"
 # A test stuck for a minute is a failure, whatever it waits for.
 timeout = 60
 timeout_method = "thread"

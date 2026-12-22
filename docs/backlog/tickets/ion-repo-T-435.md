@@ -14,5 +14,7 @@ flash flows back along its trail, the head bobs and sheds particles that cool fr
 violet, then the frame melts pixel for pixel into the static logo; 7 ms a frame, synchronized
 output. Only a terminal typed in by a person shows it (not Claude's Bash, not the session-start
 notice, not logs or CI), and it delays the command.
-- [ ] Decide where: the home screen alone (`ion-repo`, `--help`), about 1.2 s, any key skips it;
-  the README's logo as an animated SVG, where most people would see it.
+- [x] The README's logo as an animated SVG, where most people see it (`scripts/flight.py`, drawn by
+  `scripts/screenshots.py`; played once, the still logo for who asked for less motion).
+- [ ] Decide for the terminal: the home screen alone (`ion-repo`, `--help`), about 1.2 s, any key
+  skips it.

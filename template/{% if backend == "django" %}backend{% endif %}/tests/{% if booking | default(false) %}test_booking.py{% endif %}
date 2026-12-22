@@ -1,0 +1,178 @@
+"""Booking a slot through the API, on the real PostgreSQL: its constraint alone refuses."""
+
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from django.contrib.auth.models import User
+from django.db import connection, transaction
+from django.test import Client
+from django.test.utils import CaptureQueriesContext
+
+from booking.models import Booking, Resource
+from privacy.export import export_user_data
+
+BOOKINGS_URL = "/api/bookings"
+JSON = "application/json"
+TEN = datetime(2030, 1, 15, 10, tzinfo=UTC)
+HOUR = timedelta(hours=1)
+WAIT_DEADLINE_SECONDS = 4
+WAIT_POLL_SECONDS = 0.01
+
+
+@pytest.fixture
+def user(db: None) -> User:
+    return User.objects.create_user(username="ada")
+
+
+@pytest.fixture
+def signed_in(client: Client, user: User) -> Client:
+    client.force_login(user)
+    return client
+
+
+@pytest.fixture
+def room(db: None) -> Resource:
+    return Resource.objects.create(name="Room A")
+
+
+def book(
+    client: Client, resource_id: int, starts_at: datetime, ends_at: datetime
+) -> tuple[int, dict[str, object]]:
+    """POST one booking: the status and the body."""
+    slot = {
+        "resource_id": resource_id,
+        "starts_at": starts_at.isoformat(),
+        "ends_at": ends_at.isoformat(),
+    }
+    response = client.post(BOOKINGS_URL, slot, content_type=JSON)
+    return response.status_code, response.json()
+
+
+@pytest.mark.django_db
+def test_an_overlapping_slot_is_refused_with_409(signed_in: Client, room: Resource) -> None:
+    first, _ = book(signed_in, room.pk, TEN, TEN + HOUR)
+    second, refusal = book(signed_in, room.pk, TEN + HOUR / 2, TEN + 2 * HOUR)
+
+    assert (first, second) == (201, 409)
+    assert refusal["code"] == "SLOT_ALREADY_BOOKED"
+    assert Booking.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_adjacent_slots_are_both_accepted(signed_in: Client, room: Resource) -> None:
+    middle, _ = book(signed_in, room.pk, TEN, TEN + HOUR)
+    after, _ = book(signed_in, room.pk, TEN + HOUR, TEN + 2 * HOUR)
+    before, _ = book(signed_in, room.pk, TEN - HOUR, TEN)
+
+    assert (middle, after, before) == (201, 201, 201)
+
+
+@pytest.mark.django_db
+def test_the_same_slot_on_two_resources_is_accepted(signed_in: Client, room: Resource) -> None:
+    other = Resource.objects.create(name="Room B")
+
+    first, _ = book(signed_in, room.pk, TEN, TEN + HOUR)
+    second, _ = book(signed_in, other.pk, TEN, TEN + HOUR)
+
+    assert (first, second) == (201, 201)
+
+
+def wait_until_blocked(count: int) -> None:
+    """Return once that many connections wait for a lock in this database."""
+    deadline = time.monotonic() + WAIT_DEADLINE_SECONDS
+    with connection.cursor() as cursor:
+        while time.monotonic() < deadline:
+            # The activity view is frozen for a transaction until cleared.
+            cursor.execute("SELECT pg_stat_clear_snapshot()")
+            cursor.execute(
+                "SELECT count(*) FROM pg_stat_activity"
+                " WHERE datname = current_database() AND wait_event_type = 'Lock'"
+            )
+            if cursor.fetchone()[0] == count:
+                return
+            time.sleep(WAIT_POLL_SECONDS)
+    pytest.fail(f"{count} requests never waited together")
+
+
+def book_at_once(clients: list[Client], resource_id: int, starts_at: datetime) -> list[int]:
+    """The same slot asked by every client at the same time, each on its own connection: the
+    bookings' table is held until all are waiting inside the database, then released."""
+
+    def request(client: Client) -> int:
+        try:
+            status, _ = book(client, resource_id, starts_at, starts_at + HOUR)
+            return status
+        finally:
+            connection.close()
+
+    with ThreadPoolExecutor(max_workers=len(clients)) as pool:
+        with transaction.atomic(), connection.cursor() as cursor:
+            cursor.execute(f"LOCK TABLE {Booking._meta.db_table} IN SHARE MODE")
+            answers = [pool.submit(request, client) for client in clients]
+            wait_until_blocked(len(clients))
+        return sorted(answer.result() for answer in answers)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_two_concurrent_requests_give_one_201_and_one_409(user: User, room: Resource) -> None:
+    clients = [Client(), Client()]
+    for client in clients:
+        client.force_login(user)
+
+    statuses = book_at_once(clients, room.pk, TEN)
+
+    assert statuses == [201, 409]
+    assert Booking.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_the_resource_is_locked_before_the_slot_is_written(
+    signed_in: Client, room: Resource
+) -> None:
+    # Two inserts at the same instant can deadlock (a 500) instead of one 409, too rarely for
+    # the concurrent test to show it: the lock that prevents it is checked here.
+    with CaptureQueriesContext(connection) as queries:
+        book(signed_in, room.pk, TEN, TEN + HOUR)
+
+    statements = [query["sql"] for query in queries.captured_queries]
+    lock = next(i for i, sql in enumerate(statements) if "FOR NO KEY UPDATE" in sql)
+    insert = next(i for i, sql in enumerate(statements) if sql.startswith("INSERT"))
+    assert lock < insert
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("duration", [timedelta(0), -HOUR])
+def test_a_slot_ending_before_it_starts_is_invalid(
+    signed_in: Client, room: Resource, duration: timedelta
+) -> None:
+    status, _ = book(signed_in, room.pk, TEN, TEN + duration)
+
+    assert status == 422
+
+
+@pytest.mark.django_db
+def test_an_unknown_resource_is_not_found(signed_in: Client) -> None:
+    status, refusal = book(signed_in, 0, TEN, TEN + HOUR)
+
+    assert (status, refusal["code"]) == (404, "RESOURCE_NOT_FOUND")
+
+
+@pytest.mark.django_db
+def test_booking_asks_for_a_signed_in_user(client: Client, room: Resource) -> None:
+    status, _ = book(client, room.pk, TEN, TEN + HOUR)
+
+    assert status == 401
+    assert not Booking.objects.exists()
+
+
+@pytest.mark.django_db
+def test_a_persons_bookings_are_exported_with_them(
+    signed_in: Client, user: User, room: Resource
+) -> None:
+    book(signed_in, room.pk, TEN, TEN + HOUR)
+
+    exported = export_user_data(user)["data"]["booking.Booking"]
+
+    assert [(row["resource"], row["starts_at"]) for row in exported] == [(room.pk, TEN)]

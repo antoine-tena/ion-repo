@@ -36,10 +36,11 @@ STATUSLINE_STYLES = ("plain", "band", "classic", "classic-band")
 NO_STATUSLINE, CUSTOM_STATUSLINE = "none", "custom"
 STATUSLINE_CHOICES = (*STATUSLINE_STYLES, NO_STATUSLINE, CUSTOM_STATUSLINE)
 DEFAULT_STATUSLINE = "plain"
-# Its colors: ion-repo's stone and fire, the chat's (the person's and Claude's, after Claude Code's
-# theme), one hue, or a palette the terminal world knows; each in a dark and a light version,
-# after Claude Code's theme.
+# Its colors: the Ion logo's, ion-repo's former stone and fire, the chat's (the person's and
+# Claude's, after Claude Code's theme), one hue, or a palette the terminal world knows; each in a
+# dark and a light version, after Claude Code's theme.
 STATUSLINE_PALETTES = (
+    "ion",
     "stone-fire",
     "chat",
     # One hue each, all well to urgent from the least to the most striking.
@@ -70,11 +71,13 @@ STATUSLINE_PALETTES = (
     "slate",
     "zenburn",
 )
-DEFAULT_PALETTE = "stone-fire"
+DEFAULT_PALETTE = "ion"
 # Whether Claude's commits and pull requests say Claude helped (`Co-Authored-By: Claude`):
 # disclosed by default, as the AI policies of several large open-source projects ask.
 DISCLOSE_TRAILERS, NO_TRAILERS = "disclose", "never"
 TRAILER_CHOICES = (DISCLOSE_TRAILERS, NO_TRAILERS)
+TELEMETRY_ON, TELEMETRY_OFF = "on", "off"
+TELEMETRY_CHOICES = (TELEMETRY_ON, TELEMETRY_OFF)
 # How often session start may ask again whether to update: the question is spaced, never the
 # updates (ion-repo#T-45).
 UPDATE_PACES = ("each", "daily", "weekly")
@@ -92,12 +95,18 @@ class UserConfig:
     statusline: str | None = None  # None: not chosen yet (ion repo install sets it)
     statusline_palette: str | None = None  # None: not chosen yet (ion repo install asks)
     ai_trailers: str | None = None  # None: not chosen yet (ion repo install asks)
+    telemetry: str | None = None  # None: not asked yet; "on" or "off" (opt-in)
     update_reminders: str | None = None  # None: weekly
     # Repos of the code folder `ion repo update --all` leaves as they are (a witness repo kept at an
     # old release on purpose), by their path in it.
     frozen_repos: tuple[str, ...] = ()
     # Reference repo measured read-only and after `ion repo fix` at `ion repo version cut`.
     reference_repo: Path | None = None
+    # What `ion repo new` asks once per machine: the language of the person's repos, whether they
+    # code, and what they know, box to level (`profile.py`; None: never asked, empty: declined).
+    language: str | None = None
+    developer: bool | None = None
+    profile: tuple[tuple[str, str], ...] | None = None
 
 
 def config_dir() -> Path:
@@ -154,6 +163,8 @@ def load_config() -> UserConfig:
     palette = values.get("statusline_palette")
     frozen = values.get("frozen_repos", [])
     reference = values.get("reference_repo")
+    developer = values.get("developer")
+    profile = values.get("profile")
     return UserConfig(
         system=values.get("system"),
         owner=values.get("owner"),
@@ -165,9 +176,15 @@ def load_config() -> UserConfig:
         if palette
         else None,
         ai_trailers=values.get("ai_trailers"),
+        telemetry=values.get("telemetry") if values.get("telemetry") in TELEMETRY_CHOICES else None,
         update_reminders=values.get("update_reminders"),
         frozen_repos=tuple(str(repo) for repo in frozen) if isinstance(frozen, list) else (),
         reference_repo=Path(reference).expanduser() if reference else None,
+        language=values.get("language"),
+        developer=developer if isinstance(developer, bool) else None,
+        profile=tuple((box, str(level)) for box, level in profile.items())
+        if isinstance(profile, dict)
+        else None,
     )
 
 
@@ -204,12 +221,20 @@ def save_config(config: UserConfig) -> None:
         lines.append(f'statusline_palette = "{config.statusline_palette}"')
     if config.ai_trailers:
         lines.append(f'ai_trailers = "{config.ai_trailers}"')
+    if config.telemetry in TELEMETRY_CHOICES:
+        lines.append(f'telemetry = "{config.telemetry}"')
     if config.update_reminders:
         lines.append(f'update_reminders = "{config.update_reminders}"')
     if config.frozen_repos:
         lines.append("frozen_repos = [" + ", ".join(f'"{r}"' for r in config.frozen_repos) + "]")
     if config.reference_repo:
         lines.append(f'reference_repo = "{config.reference_repo}"')
+    if config.language:
+        lines.append(f'language = "{config.language}"')
+    if config.developer is not None:
+        lines.append(f"developer = {str(config.developer).lower()}")
+    if config.profile is not None:  # a table: last, after every plain key
+        lines += ["", "[profile]", *(f'{box} = "{level}"' for box, level in config.profile)]
     path = config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines) + "\n")

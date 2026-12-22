@@ -9,5 +9,9 @@
   paid"; Q96: people who can't use a terminal), decision 38
 
 Publishing is free (the VS Code Marketplace and Open VSX, which Cursor and VSCodium read).
-- [ ] The score and the findings in the editor, from `ion repo score --json` and the SARIF of ion-repo#T-91: a
+- [x] The score and the findings in the editor, from `ion repo score --json` and the SARIF of ion-repo#T-91: a
   finding on its line, its why and its fix one click away; no logic of its own.
+- [ ] Tried in a real VS Code (its tests run in Node, its parser was read a real `score --json`; the
+  editor side was never opened): the finding on its line, the quick fix, the status bar.
+- [ ] Published on the VS Code Marketplace and Open VSX: the accounts and the yes are antoine's; an
+  icon and a `.vsix` attached to the release before that.

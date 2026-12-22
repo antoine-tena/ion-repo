@@ -38,6 +38,8 @@ _skip_if_exists:
   - frontend/vitest.config.ts
   - frontend/test/unit/constants.spec.ts
   - frontend/test/nuxt/app.nuxt.spec.ts
+  # A front alone: the smoke test of its built site, the project's once written.
+  - frontend/test/smoke.test.mjs
   - frontend/public/favicon.ico
   - frontend/public/favicon.svg
   - frontend/src-tauri/icons/32x32.png
@@ -356,6 +358,18 @@ payments:
   when: "{{ backend == 'django' }}"
   validator: >-
     {% if payments != 'none' and backend != 'django' %}The payments module is only shipped for a Django backend.{% elif payments != 'none' and worker != 'none' %}The payments module uses the jobs Outbox: worker=none.{% endif %}
+
+# Reservations of a resource (a room, a person, a table) for a Django backend: the `booking` app
+# (`Resource`, `Booking`, `POST /api/bookings`), two overlapping slots of a resource refused by a
+# PostgreSQL exclusion constraint (409). Off by default; later with `ion repo set booking=true`.
+booking:
+  type: bool
+  help: Booking app (reservations, double bookings refused by PostgreSQL)? Later with `ion repo set booking=true`.
+  default: false
+  when: "{{ backend == 'django' }}"
+  # The exclusion constraint exists only in PostgreSQL, which the containers bring.
+  validator: >-
+    {% if booking and not podman %}The booking app needs PostgreSQL: podman=true.{% endif %}
 
 # Serena (plugin serena@ion-repo): read-only symbol navigation, so that Claude Code reads a function
 # rather than a whole file. Pays off on a big codebase (thousands of files); elsewhere its index
