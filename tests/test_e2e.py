@@ -275,7 +275,7 @@ def released_kiln(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
     )
     config_dir = root / "config" / "kiln"
     config_dir.mkdir(parents=True)
-    # The internal channel: the release under test is a candidate.
+    # The candidates' channel, by its old name any release reads: the one under test is one.
     (config_dir / "config.toml").write_text(
         'system = "linux"\nstatusline = "custom"\nchannel = "internal"\n'
     )
