@@ -1,7 +1,7 @@
 # ion-repo#T-58 · A public roadmap on GitHub Projects
 - **Type**: idea
 - **Priority**: 🟡 normal
-- **Status**: blocked — waiting for antoine (urgent.md); code on feat/t58-t350-project-and-metrics
+- **Status**: blocked — waiting for antoine: docs/backlog/urgent.md
 - **Opened**: 2026-10-16
 - **Effort**: M · **Owner**: @antoine-tena · **Due**: —
 - **Origin**: growth review, 16 October 2026

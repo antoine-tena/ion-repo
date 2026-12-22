@@ -1,7 +1,7 @@
 # ion-repo#T-350 · Launch metrics kept in ion-repo-measures
 - **Type**: task
 - **Priority**: 🟡 normal
-- **Status**: blocked — waiting for antoine (urgent.md) and ion-repo#T-348; code in ion-repo-measures, branch feat/t350-launch-metrics, not pushed
+- **Status**: blocked — waiting for antoine: docs/backlog/urgent.md (code on feat/t350-launch-metrics of ion-repo-measures, not pushed)
 - **Opened**: 2026-10-26
 - **Effort**: S · **Owner**: — · **Due**: launch week
 - **Origin**: antoine's answers of 26 October 2026 (Q138: "in ion-repo-measures, that would be
