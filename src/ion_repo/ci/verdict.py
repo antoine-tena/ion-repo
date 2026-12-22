@@ -33,6 +33,11 @@ class JobOutcome:
     failed_step: str = ""
     duration_seconds: float | None = field(default=None, compare=False)
     kept_from: str = ""  # the commit whose green verdict stands, the job's files being the same
+    is_informative: bool = False  # red or green, the verdict does not depend on it
+
+    @property
+    def is_blocking(self) -> bool:
+        return not self.is_success and not self.is_informative
 
 
 @dataclass(frozen=True)
@@ -47,7 +52,7 @@ class Verdict:
     @property
     def is_success(self) -> bool:
         is_replayed = bool(self.outcomes) and not self.own_gaps
-        return is_replayed and all(outcome.is_success for outcome in self.outcomes)
+        return is_replayed and not any(outcome.is_blocking for outcome in self.outcomes)
 
     def render(self) -> str:
         minutes, seconds = divmod(round(self.duration_seconds), SECONDS_PER_MINUTE)
@@ -79,6 +84,8 @@ def _outcome_text(outcome: JobOutcome) -> str:
         base = f"{outcome.name} ok"
     else:
         base = f"{outcome.name} FAILED ({outcome.failed_step})"
+        if outcome.is_informative:
+            base = f"{base}, informative"
     if outcome.duration_seconds is None:
         return base
     return f"{base} ({_format_duration(outcome.duration_seconds)})"
