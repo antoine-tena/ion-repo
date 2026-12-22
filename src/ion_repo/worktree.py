@@ -1,6 +1,7 @@
 """`ion repo worktree`: create a work branch in a ready-to-use git worktree (ion-repo#T-467)."""
 
 import subprocess
+import time
 from importlib import resources
 from pathlib import Path
 
@@ -9,6 +10,9 @@ from ion_repo.fleet import WORKTREES_DIR, _has_ref, integration_branch
 from ion_repo.shell import KilnError, run
 
 PREPARE_SCRIPT_REL = Path("plugins") / "repo" / "scripts" / "prepare-worktree.sh"
+# Sessions starting worktrees at once fetch at once, and git refuses the loser of the ref update.
+FETCH_TRIES = 5
+FETCH_PAUSE_SECONDS = 0.3
 
 
 def create_worktree(cwd: Path, branch: str) -> Path:
@@ -71,12 +75,23 @@ def _prepare_base_ref(main_tree: Path) -> str:
         == 0
     )
     if has_origin:
-        run(["git", "fetch", "-q", "origin", integration], main_tree)
+        fetch_branch(main_tree, integration)
         if _has_ref(main_tree, f"refs/remotes/origin/{integration}"):
             return f"origin/{integration}"
     if _has_ref(main_tree, f"refs/heads/{integration}"):
         return integration
     return "HEAD"
+
+
+def fetch_branch(main_tree: Path, branch: str) -> None:
+    """`git fetch origin <branch>`, again when another one updated the ref at the same time."""
+    command = ["git", "fetch", "-q", "origin", branch]
+    for attempt in range(1, FETCH_TRIES):
+        done = subprocess.run(command, cwd=main_tree, capture_output=True, check=False)
+        if done.returncode == 0:
+            return
+        time.sleep(FETCH_PAUSE_SECONDS * attempt)
+    run(command, main_tree)
 
 
 def _ensure_worktrees_ignored(main_tree: Path) -> None:
