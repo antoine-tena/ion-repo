@@ -90,6 +90,15 @@ def test_frozen_repos_are_kept_by_the_machine_and_can_be_cleared() -> None:
     assert apply_machine(config, ["frozen_repos="]).frozen_repos == ()
 
 
+def test_reference_repo_is_kept_by_the_machine_and_can_be_cleared() -> None:
+    config = apply_machine(UserConfig(), ["reference_repo=/tmp/ref-repo"])
+    save_config(config)
+
+    assert load_config().reference_repo == Path("/tmp/ref-repo")
+    assert only_machine_keys(["reference_repo=/tmp/ref-repo"])
+    assert apply_machine(config, ["reference_repo="]).reference_repo is None
+
+
 def test_the_settings_of_before_ion_repo_0_4_14_move_to_their_new_place() -> None:
     legacy = config_path().parent.parent / "kiln" / "config.toml"
     legacy.parent.mkdir(parents=True)

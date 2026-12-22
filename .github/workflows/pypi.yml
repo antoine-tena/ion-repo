@@ -2,7 +2,7 @@ name: pypi
 
 # ion-repo goes on PyPI no more, and on no Homebrew tap either (ion-repo#T-482): this workflow, kept under its
 # name so that the file disabled on GitHub stays the same, builds the packages at the tag of a promoted
-# release, `vX.Y.Z` (never a candidate `-rc.N`, which only the internal channel follows, through git), and makes
+# release, `vX.Y.Z` (never a candidate `-rc.N`, which only the beta channel follows, through git), and makes
 # the GitHub Release of the tag: its notes taken from the tag's `CHANGELOG.md` entry, the packages attached,
 # with a build provenance attestation (Sigstore, ion-repo#T-90):
 # `gh attestation verify ion_repo-X.Y.Z-py3-none-any.whl -R antoine-tena/ion-repo`. Nothing is published anywhere

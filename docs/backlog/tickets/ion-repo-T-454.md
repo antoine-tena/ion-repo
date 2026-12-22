@@ -1,7 +1,7 @@
 # ion-repo#T-454 · `ion repo score --roadmap --write` writes into the backlog folder
 - **Type**: bug
 - **Priority**: 🟠 important
-- **Status**: todo
+- **Status**: todo — blocked: ion-score (0.1.2) still writes the single `backlog.md`; it needs its own session and a release first
 - **Opened**: 2026-11-17
 - **Effort**: S · **Owner**: — · **Due**: —
 - **Origin**: ion-repo#T-453, 17 November 2026: the backlog became a folder, ion-score still

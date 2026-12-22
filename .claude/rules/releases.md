@@ -33,13 +33,16 @@ The number dates a release; the release note says what changes. From Next.js, th
   and organizations, v1.0.0 the stability promise, just before the community modules (ion-repo#T-69).
   Their content and the v1.0.0 bar are in the backlog (`docs/backlog/releases/`,
   `docs/backlog/vision.md`); `ROADMAP.md`'s two hand-written milestone tables follow them.
+- Leaving 0.x: `ion repo version cut --stable`, once `CHANGELOG.md` on `develop` holds a
+  `## v1.0.0` note stating the promise (what is public API, the grid format included; how long a
+  major is supported).
 - From 1.0, strict semver like Next.js: breaking → major (rare and planned), `feat` → minor, the
   rest → patch. `ion repo version` (`release.py`) proposes the number and says which candidates are
   ready.
 
 **Rhythm**: one release every two days (the session budget: the how-to of
 `docs/backlog/how-to.md`). The second day of a release absorbs overruns and lets the candidate
-run on the `internal` channel before its promotion (promoted 45 minutes after it came out, a
+run on the `beta` channel before its promotion (promoted 45 minutes after it came out, a
 candidate has checked nothing). Breaking changes stay grouped at the milestones; a security fix
 ships at once. What spares users is grouping the question: `ion repo update` crosses every late
 release at once (one note per release crossed), the in-session reminder only comes back at the
@@ -64,8 +67,8 @@ through git, the last `kiln-cli` on PyPI stays at v0.4.11):
    Then: tag `vX.Y.Z` on the exact commit of its last candidate, merge into `main`, back into
    `develop`.
 
-**Channels**: `public` (the default) only sees promoted releases; machines on `internal`
-(`ion repo set channel=internal`) follow the candidates; antoine's machine is on `beta` (his choice:
+**Channels**: `public` (the default) only sees promoted releases; anyone can follow the candidates
+on `beta` (`ion repo set channel=beta`); antoine's machine is on `edge` (his choice:
 while ion-repo improves fast, a new feature must serve at once): the tool is the ion-repo
 checkout (`~/code/Ion/repo/ion-repo`) installed as editable, so `develop` read live, with neither version nor update;
 releases remain what goes out to others.
