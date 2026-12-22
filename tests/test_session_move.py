@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from ion_repo import config, session_move
+from ion_repo import config, session_guess, session_move
 from ion_repo.shell import KilnError
 
 
@@ -89,7 +89,7 @@ def test_guess_repo_from_tools_and_bash_and_skips_multi_repo(
     code_dir, repo, claude_dir = env
     other = code_dir / "Ion" / "repo"
     (other / ".git").mkdir(parents=True)
-    repos = session_move.repos_below(code_dir)
+    repos = session_guess.repos_below(code_dir)
     old_time = time.time() - 3600
 
     single = claude_dir / "projects" / "tmp" / "s1.jsonl"
@@ -118,7 +118,7 @@ def test_guess_repo_from_tools_and_bash_and_skips_multi_repo(
         ],
         old_time,
     )
-    assert session_move.guess_repo(single, code_dir, repos) == repo
+    assert session_guess.guess_repo(single, code_dir, repos) == repo
 
     multi = claude_dir / "projects" / "tmp" / "s2.jsonl"
     _write_transcript(
@@ -145,13 +145,13 @@ def test_guess_repo_from_tools_and_bash_and_skips_multi_repo(
         ],
         old_time,
     )
-    assert session_move.guess_repo(multi, code_dir, repos) is None
+    assert session_guess.guess_repo(multi, code_dir, repos) is None
 
 
 def test_guess_repo_remaps_old_paths(env: tuple[Path, Path, Path]) -> None:
     code_dir, repo, claude_dir = env
     old_repo = code_dir / "mobilite"
-    repos = session_move.repos_below(code_dir)
+    repos = session_guess.repos_below(code_dir)
     transcript = claude_dir / "projects" / "tmp" / "s3.jsonl"
     _write_transcript(
         transcript,
@@ -172,7 +172,7 @@ def test_guess_repo_remaps_old_paths(env: tuple[Path, Path, Path]) -> None:
         ],
         time.time() - 3600,
     )
-    assert session_move.guess_repo(transcript, code_dir, repos, path_map={old_repo: repo}) == repo
+    assert session_guess.guess_repo(transcript, code_dir, repos, path_map={old_repo: repo}) == repo
 
 
 def test_split_session_appends_tail_to_head_and_merges_missing_memory(
@@ -312,15 +312,15 @@ def test_guess_repo_follows_a_reorganised_folder_and_ignores_fragments(
     env: tuple[Path, Path, Path], tmp_path: Path
 ) -> None:
     code_dir, repo, _claude_dir = env
-    repos = session_move.repos_below(code_dir)
+    repos = session_guess.repos_below(code_dir)
     moved, noise = tmp_path / "moved.jsonl", tmp_path / "noise.jsonl"
     _write_transcript(moved, _reading(code_dir, f"cat {code_dir}/mobilite/src/a.py"), 0)
     _write_transcript(
         noise, _reading(code_dir, "curl https://example.org/mobilite; ls x/mobilite /y/Polytech"), 0
     )
 
-    assert session_move.guess_repo(moved, code_dir, repos) == repo
-    assert session_move.guess_repo(noise, code_dir, repos) is None
+    assert session_guess.guess_repo(moved, code_dir, repos) == repo
+    assert session_guess.guess_repo(noise, code_dir, repos) is None
 
 
 def test_the_account_in_use_and_a_folder_with_a_space(

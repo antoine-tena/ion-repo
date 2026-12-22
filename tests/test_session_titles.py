@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -29,7 +30,7 @@ def _record(home: Path, **fields: object) -> Path:
     return path
 
 
-def _hook(script: str, payload: dict[str, object]) -> dict:
+def _hook(script: str, payload: dict[str, str]) -> dict[str, Any]:
     done = subprocess.run(
         [sys.executable, str(PLUGIN / "hooks" / script)],
         input=json.dumps({"session_id": SID, **payload}),
@@ -41,8 +42,8 @@ def _hook(script: str, payload: dict[str, object]) -> dict:
     return json.loads(done.stdout) if done.stdout.strip() else {}
 
 
-def _title(answer: dict) -> str:
-    return answer.get("hookSpecificOutput", {}).get("sessionTitle", "")
+def _title(answer: dict[str, Any]) -> str:
+    return str(answer.get("hookSpecificOutput", {}).get("sessionTitle", ""))
 
 
 def test_the_next_prompt_sets_the_kept_name_and_follows_it(home: Path) -> None:
