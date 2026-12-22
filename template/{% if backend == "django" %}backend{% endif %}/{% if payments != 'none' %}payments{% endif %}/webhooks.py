@@ -13,6 +13,7 @@ from django.db.models import F
 from django.utils import timezone
 
 from jobs.handlers import is_registered
+from jobs.models import OutboxEvent, OutboxStatus
 from jobs.publisher import publish
 from payments.models import PaymentProvider, WebhookEvent, WebhookEventStatus
 from payments.stripe_client import as_record
@@ -27,6 +28,7 @@ HTTP_OK = 200
 HTTP_BAD_REQUEST = 400
 HTTP_SERVER_ERROR = 500
 REFERENCE_LOG_LIMIT = 20
+REFERENCE_MAX_LENGTH = 100
 EVENT_HELLOASSO_NOTIFICATION = "payments.helloasso.notification"
 
 
@@ -141,15 +143,20 @@ def queue_helloasso_notification(reference: object) -> bool:
     """Queue a HelloAsso notification for API verification in the Outbox.
 
     HelloAsso does not sign notifications: the reference only tells the worker which record
-    to read back from HelloAsso's API.
+    to read back from HelloAsso's API. It sends several per order (order, payment, refund), and
+    anyone can send one: a reference is merged only with one still waiting, never with one already
+    read, or an early or forged call would hide the payment that follows.
     """
     ref = str(reference or "").strip()
-    if not ref:
+    if not ref or len(ref) > REFERENCE_MAX_LENGTH:
         logger.info("payments.helloasso_notification_ignored", reference=ref[:REFERENCE_LOG_LIMIT])
         return False
-    publish(
-        EVENT_HELLOASSO_NOTIFICATION,
-        {"reference": ref},
-        idempotency_key=f"webhook:helloasso:{ref}",
-    )
+    is_waiting = OutboxEvent.objects.filter(
+        event_type=EVENT_HELLOASSO_NOTIFICATION,
+        status=OutboxStatus.PENDING,
+        locked_at__isnull=True,
+        payload__reference=ref,
+    ).exists()
+    if not is_waiting:
+        publish(EVENT_HELLOASSO_NOTIFICATION, {"reference": ref})
     return True

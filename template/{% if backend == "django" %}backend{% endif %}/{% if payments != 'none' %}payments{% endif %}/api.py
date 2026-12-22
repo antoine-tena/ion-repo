@@ -19,7 +19,7 @@ class DetailSchema(Schema):
 class HelloAssoNotificationIn(Schema):
     """Unsigned HelloAsso notification: only the order reference in `metadata` is read."""
 
-    metadata: dict[str, str | int | None] | None = None
+    metadata: dict[str, object] | None = None
 
 
 # [PERMISSIONS]: public webhook endpoint; authenticity is checked via Stripe signature.

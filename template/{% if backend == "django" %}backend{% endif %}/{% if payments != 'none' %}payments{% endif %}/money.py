@@ -6,19 +6,20 @@ NARROW_NBSP = "\u202f"
 
 
 def prorate(total_cents: int, weights: list[int]) -> list[int]:
-    """Split `total_cents` proportionally to `weights`, putting any remainder on the last share."""
+    """Split `total_cents` by `weights`; the remainder goes to the last share that weighs."""
     if not weights:
         return []
     base = sum(weights)
     if not total_cents or not base:
         return [0] * len(weights)
     shares = [total_cents * weight // base for weight in weights]
-    shares[-1] += total_cents - sum(shares)
+    last = max(index for index, weight in enumerate(weights) if weight)
+    shares[last] += total_cents - sum(shares)
     return shares
 
 
 def cents_to_euros(cents: int) -> float:
-    """Convert integer cents to a euro float for API contracts or display only."""
+    """Convert integer cents to a euro float, for display only: an API carries cents."""
     return round(cents / CENTS_PER_EURO, 2)
 
 

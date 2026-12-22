@@ -8,7 +8,7 @@ import structlog
 
 from jobs.handlers import handler
 from payments.models import PaymentProvider
-from payments.refunds import issue_refund
+from payments.refunds import RefundOutcome, issue_refund
 from payments.stripe_client import get_stripe_client
 from payments.webhooks import EVENT_HELLOASSO_NOTIFICATION
 
@@ -16,8 +16,9 @@ logger = structlog.get_logger(__name__)
 
 EVENT_STRIPE_REFUND = "payments.stripe.refund"
 EVENT_STRIPE_DELETE_COUPON = "payments.stripe.delete_coupon"
+STRIPE_MISSING_CODE = "resource_missing"
 
-type RefundCallback = Callable[[dict[str, Any], int | None], None]
+type RefundCallback = Callable[[dict[str, Any], RefundOutcome], None]
 type HelloAssoNotificationCallback = Callable[[str], None]
 
 _refund_callbacks: list[RefundCallback] = []
@@ -25,7 +26,10 @@ _helloasso_callbacks: list[HelloAssoNotificationCallback] = []
 
 
 def on_refund_issued(callback: RefundCallback) -> RefundCallback:
-    """Register a project callback invoked after `issue_refund` completes."""
+    """Register a project callback called after `issue_refund`, again on a retry: idempotent.
+
+    With `outcome.is_manual` (HelloAsso) no money moved: never mark the order as refunded there.
+    """
     _refund_callbacks.append(callback)
     return callback
 
@@ -41,7 +45,7 @@ def on_helloasso_notification(
 @handler(EVENT_STRIPE_REFUND)
 def handle_stripe_refund(payload: dict[str, Any]) -> None:
     """Issue a refund idempotently via Stripe (or manual for HelloAsso) and notify callbacks."""
-    cumulative = issue_refund(
+    outcome = issue_refund(
         provider=str(payload.get("provider", PaymentProvider.STRIPE)),
         amount_cents=int(payload["amount_cents"]),
         idempotency_key=str(payload["idempotency_key"]),
@@ -49,7 +53,7 @@ def handle_stripe_refund(payload: dict[str, Any]) -> None:
         checkout_session_id=payload.get("checkout_session_id"),
     )
     for callback in _refund_callbacks:
-        callback(payload, cumulative)
+        callback(payload, outcome)
 
 
 @handler(EVENT_STRIPE_DELETE_COUPON)
@@ -59,6 +63,8 @@ def handle_stripe_delete_coupon(payload: dict[str, Any]) -> None:
     try:
         get_stripe_client().v1.coupons.delete(coupon_id)
     except stripe.InvalidRequestError as exc:
+        if exc.code != STRIPE_MISSING_CODE:
+            raise
         logger.info("payments.stripe_coupon_already_absent", coupon_id=coupon_id, error=str(exc))
 
 

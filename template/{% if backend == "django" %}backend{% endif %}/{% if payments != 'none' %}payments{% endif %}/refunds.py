@@ -1,5 +1,6 @@
 """Idempotent Stripe and HelloAsso refund helpers called from the Outbox."""
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import stripe
@@ -14,6 +15,16 @@ if TYPE_CHECKING:
 logger = structlog.get_logger(__name__)
 
 REFUND_LIST_LIMIT = 100
+DEAD_REFUND_STATES = ("failed", "canceled")
+
+
+@dataclass(frozen=True)
+class RefundOutcome:
+    """What a refund did: `is_manual` means no money moved yet, someone must pay it back by hand."""
+
+    is_manual: bool
+    # Total refunded on the payment so far; None when the provider did not say.
+    cumulative_cents: int | None = None
 
 
 def cumulative_refunded_cents(client: stripe.StripeClient, refund: object) -> int | None:
@@ -48,21 +59,21 @@ def resolve_payment_intent_id(
 
 
 def existing_refund(
-    client: stripe.StripeClient, payment_intent_id: object, idempotency_key: str
+    client: stripe.StripeClient, payment_intent_id: str, idempotency_key: str
 ) -> dict[str, Any] | None:
-    """Return an already-created Stripe refund matching `idempotency_key` in metadata, or None."""
-    if not isinstance(payment_intent_id, str) or not payment_intent_id:
-        return None
-    try:
-        refunds = client.v1.refunds.list(
-            params={"payment_intent": payment_intent_id, "limit": REFUND_LIST_LIMIT}
-        )
-    except stripe.StripeError:
-        logger.warning("payments.refund_lookup_failed", payment_intent_id=payment_intent_id)
-        return None
+    """Return an already-created Stripe refund matching `idempotency_key` in metadata, or None.
+
+    A failed lookup raises, so the Outbox retries: Stripe forgets an idempotency key after about a
+    day, and refunding without knowing could refund twice.
+    """
+    refunds = client.v1.refunds.list(
+        params={"payment_intent": payment_intent_id, "limit": REFUND_LIST_LIMIT}
+    )
     for refund in as_records(getattr(refunds, "data", None)) or []:
         metadata = refund.get("metadata") or {}
-        if metadata.get("idempotency_key") == idempotency_key and refund.get("status") != "failed":
+        if metadata.get("idempotency_key") == idempotency_key and (
+            refund.get("status") not in DEAD_REFUND_STATES
+        ):
             logger.info("payments.refund_reused_existing", idempotency_key=idempotency_key)
             return refund
     return None
@@ -80,12 +91,13 @@ def issue_stripe_refund(
     resolved_intent = resolve_payment_intent_id(
         client, payment_intent_id=payment_intent_id, checkout_session_id=checkout_session_id
     )
+    if resolved_intent is None:
+        raise ValueError("Refund without a Stripe payment to refund.")
     params: RefundCreateParams = {
         "amount": amount_cents,
         "metadata": {"idempotency_key": idempotency_key},
+        "payment_intent": resolved_intent,
     }
-    if resolved_intent is not None:
-        params["payment_intent"] = resolved_intent
     refund = existing_refund(client, resolved_intent, idempotency_key) or client.v1.refunds.create(
         params=params, options={"idempotency_key": idempotency_key}
     )
@@ -99,13 +111,15 @@ def issue_refund(
     idempotency_key: str,
     payment_intent_id: str | None = None,
     checkout_session_id: str | None = None,
-) -> int | None:
-    """Issue a refund for `provider`; HelloAsso refunds stay manual unless reconciled via API."""
+) -> RefundOutcome:
+    """Refund through Stripe; for HelloAsso nothing is sent, the outcome says it is manual."""
     if provider == PaymentProvider.HELLOASSO:
-        return None
-    return issue_stripe_refund(
+        logger.warning("payments.refund_to_pay_by_hand", idempotency_key=idempotency_key)
+        return RefundOutcome(is_manual=True)
+    cumulative = issue_stripe_refund(
         amount_cents=amount_cents,
         idempotency_key=idempotency_key,
         payment_intent_id=payment_intent_id,
         checkout_session_id=checkout_session_id,
     )
+    return RefundOutcome(is_manual=False, cumulative_cents=cumulative)

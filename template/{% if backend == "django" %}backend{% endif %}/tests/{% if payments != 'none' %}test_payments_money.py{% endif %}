@@ -8,6 +8,7 @@ pytestmark = pytest.mark.money
 def test_prorate_distributes_remainder_to_last_share() -> None:
     assert prorate(1000, [1, 1, 1]) == [333, 333, 334]
     assert prorate(100, [1, 2]) == [33, 67]
+    assert prorate(101, [1, 1, 0]) == [50, 51, 0]
 
 
 def test_prorate_handles_zero_total_or_empty_weights() -> None:

@@ -8,6 +8,7 @@ import pytest
 from django.core.cache import cache
 from django.test import Client, override_settings
 
+from jobs.dispatch import dispatch_due
 from jobs.handlers import handler
 from jobs.models import OutboxEvent
 from payments.models import PaymentProvider, WebhookEvent, WebhookEventStatus
@@ -131,4 +132,14 @@ def test_helloasso_webhook_queues_notification_only_with_reference(client: Clien
 
     assert empty_resp.status_code == 200
     assert valid_resp.status_code == 200
-    assert OutboxEvent.objects.filter(idempotency_key="webhook:helloasso:42").count() == 1
+    waiting = OutboxEvent.objects.filter(payload__reference="42")
+    assert waiting.count() == 1
+
+    # Sent again while it waits: one read is enough. Sent after it was read: a new one.
+    body = json.dumps({"metadata": {"order_id": 42}})
+    client.post("/api/payments/webhook/helloasso/", body, content_type="application/json")
+    assert waiting.count() == 1
+    assert dispatch_due() == 1
+    client.post("/api/payments/webhook/helloasso/", body, content_type="application/json")
+    assert waiting.count() == 1
+    assert OutboxEvent.objects.count() == 2

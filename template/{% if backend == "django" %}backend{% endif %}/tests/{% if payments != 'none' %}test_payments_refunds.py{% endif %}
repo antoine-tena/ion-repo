@@ -14,7 +14,7 @@ from payments.jobs_handlers import (
     on_refund_issued,
 )
 from payments.models import PaymentProvider
-from payments.refunds import issue_refund
+from payments.refunds import RefundOutcome, issue_refund
 from payments.webhooks import EVENT_HELLOASSO_NOTIFICATION
 
 pytestmark = [pytest.mark.django_db, pytest.mark.money]
@@ -33,15 +33,39 @@ def test_helloasso_refunded_cents_excludes_failed_operations() -> None:
     assert refunded_cents({}) == 0
 
 
-def test_issue_refund_for_helloasso_returns_none() -> None:
-    assert (
-        issue_refund(
-            provider=PaymentProvider.HELLOASSO,
-            amount_cents=1500,
-            idempotency_key="ref-ha-1",
-        )
-        is None
+def test_a_helloasso_refund_says_no_money_moved() -> None:
+    outcome = issue_refund(
+        provider=PaymentProvider.HELLOASSO, amount_cents=1500, idempotency_key="ref-ha-1"
     )
+    assert outcome == RefundOutcome(is_manual=True)
+
+
+def test_a_refund_whose_lookup_fails_is_retried_never_sent_blind(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    created: list[object] = []
+
+    class _DownRefunds:
+        def list(self, *, params: dict[str, Any]) -> None:
+            raise stripe.APIConnectionError("down")  # type: ignore[no-untyped-call]
+
+        def create(self, **kwargs: object) -> None:
+            created.append(kwargs)
+
+    client = SimpleNamespace(v1=SimpleNamespace(refunds=_DownRefunds()))
+    monkeypatch.setattr("payments.refunds.get_stripe_client", lambda: client)
+    stripe_provider = PaymentProvider.STRIPE
+
+    with pytest.raises(stripe.APIConnectionError):
+        issue_refund(
+            provider=stripe_provider,
+            amount_cents=1000,
+            idempotency_key="k3",
+            payment_intent_id="pi_1",
+        )
+    with pytest.raises(ValueError, match="without a Stripe payment"):
+        issue_refund(provider=stripe_provider, amount_cents=1000, idempotency_key="k3")
+    assert created == []
 
 
 def test_issue_stripe_refund_reuses_existing_and_reads_cumulative(
@@ -85,7 +109,7 @@ def test_issue_stripe_refund_reuses_existing_and_reads_cumulative(
         idempotency_key="k1",
         payment_intent_id="pi_1",
     )
-    assert reused == 2500
+    assert reused == RefundOutcome(is_manual=False, cumulative_cents=2500)
     assert created_calls == []
 
     fresh = issue_refund(
@@ -94,7 +118,7 @@ def test_issue_stripe_refund_reuses_existing_and_reads_cumulative(
         idempotency_key="k2",
         payment_intent_id="pi_1",
     )
-    assert fresh == 2500
+    assert fresh == RefundOutcome(is_manual=False, cumulative_cents=2500)
     assert len(created_calls) == 1
     assert created_calls[0]["options"] == {"idempotency_key": "k2"}
 
@@ -102,12 +126,12 @@ def test_issue_stripe_refund_reuses_existing_and_reads_cumulative(
 def test_outbox_refund_and_coupon_handlers_run_idempotently(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    recorded: list[tuple[str, int | None]] = []
+    recorded: list[tuple[str, RefundOutcome]] = []
     helloasso_refs: list[str] = []
 
     @on_refund_issued
-    def _track_refund(payload: dict[str, Any], cumulative: int | None) -> None:
-        recorded.append((str(payload["idempotency_key"]), cumulative))
+    def _track_refund(payload: dict[str, Any], outcome: RefundOutcome) -> None:
+        recorded.append((str(payload["idempotency_key"]), outcome))
 
     @on_helloasso_notification
     def _track_ha(ref: str) -> None:
@@ -115,9 +139,12 @@ def test_outbox_refund_and_coupon_handlers_run_idempotently(
 
     class _FakeCoupons:
         def delete(self, coupon_id: str) -> None:
-            raise stripe.InvalidRequestError("No such coupon", param="id")  # type: ignore[no-untyped-call]
+            raise stripe.InvalidRequestError("No such coupon", param="id", code="resource_missing")  # type: ignore[no-untyped-call]
 
-    monkeypatch.setattr("payments.jobs_handlers.issue_refund", lambda **kwargs: 1500)
+    monkeypatch.setattr(
+        "payments.jobs_handlers.issue_refund",
+        lambda **kwargs: RefundOutcome(is_manual=False, cumulative_cents=1500),
+    )
     monkeypatch.setattr(
         "payments.jobs_handlers.get_stripe_client",
         lambda: SimpleNamespace(v1=SimpleNamespace(coupons=_FakeCoupons())),
@@ -140,5 +167,5 @@ def test_outbox_refund_and_coupon_handlers_run_idempotently(
     )
 
     assert dispatch_due() == 3
-    assert ("ref-1", 1500) in recorded
+    assert ("ref-1", RefundOutcome(is_manual=False, cumulative_cents=1500)) in recorded
     assert helloasso_refs == ["order-99"]
