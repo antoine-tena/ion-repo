@@ -9,16 +9,16 @@ last minutes reaches the limit within 15 minutes and before the window resets, o
 Claude Code only.
 """
 
-import json
+import os
 import sys
 import time
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import agent_io
-import reminders
-
-USAGE_DIR = reminders.ION_REPO_STATE / "usage"
+# Runs after every tool call: `json`, `pathlib` and `agent_io`, twice the cost of a bare `python3`,
+# are imported only once the usage moved since the last look (`nothing_new`).
+USAGE_DIR = os.path.join(
+    os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "ion-repo", "usage"
+)
+SESSION_KEY = '"session_id"'
 NEAR_PERCENT = 90
 NEAR_MINUTES = 15
 # A pace read over less than this is noise.
@@ -30,28 +30,58 @@ STALE_SECONDS = 600
 
 def main() -> None:
     try:
-        payload = json.load(sys.stdin)
-        session = str(payload.get("session_id") or "")
-        if agent_io.agent_of(payload) != agent_io.CLAUDE or not session or "/" in session:
-            return
-        # A subagent does not pause the session.
-        if payload.get("agent_id"):
-            return
-        usage = USAGE_DIR / f"{session}.json"
-        if not usage.exists():
-            return
-        warning = warn(json.loads(usage.read_text(encoding="utf-8")), time.time())
-        told = USAGE_DIR / f"{session}.told"
-        if not warning:
-            return
-        window, text = warning
-        if told.exists() and told.read_text(encoding="utf-8") == window:
-            return
-        told.write_text(window, encoding="utf-8")
-        hook_output = {"hookEventName": payload["hook_event_name"], "additionalContext": text}
-        print(json.dumps({"hookSpecificOutput": hook_output}, ensure_ascii=False))
+        raw = sys.stdin.read()
+        session = session_of(raw)
+        if session and not nothing_new(session):
+            speak(raw, session)
     except Exception:
         return
+
+
+def session_of(raw: str) -> str:
+    """The payload's session id, without parsing it; "" when it does not name a file."""
+    parts = raw.partition(SESSION_KEY)[2].split('"', 2)
+    session = parts[1] if len(parts) > 1 and parts[0].strip() == ":" else ""
+    return "" if "/" in session or "\\" in session else session
+
+
+def nothing_new(session: str) -> bool:
+    """No usage kept, or none written since the last look (the status line writes once a minute at
+    least)."""
+    base = os.path.join(USAGE_DIR, session)
+    try:
+        written = os.stat(f"{base}.json").st_mtime_ns
+    except OSError:
+        return True
+    try:
+        return os.stat(f"{base}.seen").st_mtime_ns > written
+    except OSError:
+        return False
+
+
+def speak(raw: str, session: str) -> None:
+    import json
+    from pathlib import Path
+
+    sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+    import agent_io
+
+    payload = json.loads(raw)
+    # A subagent does not pause the session.
+    if agent_io.agent_of(payload) != agent_io.CLAUDE or payload.get("agent_id"):
+        return
+    base = Path(USAGE_DIR, session)
+    Path(f"{base}.seen").write_text("", encoding="utf-8")
+    warning = warn(json.loads(Path(f"{base}.json").read_text(encoding="utf-8")), time.time())
+    told = Path(f"{base}.told")
+    if not warning:
+        return
+    window, text = warning
+    if told.exists() and told.read_text(encoding="utf-8") == window:
+        return
+    told.write_text(window, encoding="utf-8")
+    hook_output = {"hookEventName": payload["hook_event_name"], "additionalContext": text}
+    print(json.dumps({"hookSpecificOutput": hook_output}, ensure_ascii=False))
 
 
 def warn(record: dict, now: float) -> tuple[str, str] | None:
