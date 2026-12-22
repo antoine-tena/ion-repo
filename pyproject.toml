@@ -119,6 +119,8 @@ strict = true
 # What `uv run mypy` checks, in the CI as in `kiln fix`: the redirect copies of `plugins/base/`
 # would stop a `mypy .` at once (duplicate module names).
 files = ["src", "tests"]
+# Plugin scripts are no package: tests import them from their folder, put on `sys.path`.
+mypy_path = ["$MYPY_CONFIG_FILE_DIR/plugins/repo/hooks", "$MYPY_CONFIG_FILE_DIR/plugins/repo/scripts"]
 
 [[tool.mypy.overrides]]
 module = ["copier", "copier.*"]

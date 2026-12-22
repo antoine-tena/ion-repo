@@ -20,6 +20,7 @@ from pathlib import Path
 
 import copier
 import pytest
+from ion_score import score
 
 from ion_repo import renames
 from ion_repo.versions import release_version
@@ -129,7 +130,10 @@ def test_a_new_project_passes_its_own_checks(
         "--language", language, cwd=tmp_path, env=kiln_env,
     )  # fmt: skip
     assert_succeeded(created)
-    assert_succeeded(run_kiln("check", cwd=tmp_path / "demo", env=kiln_env))
+    assert_succeeded(run_kiln("check", "--all", cwd=tmp_path / "demo", env=kiln_env))
+    # From this checkout, between two releases, the workflows follow develop: only a release pins
+    # them by SHA (`test_a_released_project_scores_100_on_kiln_grid`).
+    assert {gap.rule for gap in score.score_repo(tmp_path / "demo").gaps} <= {"PINNED-ACTIONS"}
 
 
 def git_tags(*options: str) -> list[str]:
@@ -244,6 +248,8 @@ def test_a_project_of_an_earlier_release_updates_cleanly(
     assert_succeeded(updated)
     assert_updated_cleanly(project, tag)
     assert score_of(project, kiln_env) >= before
+    report = score.score_repo(project)
+    assert (report.score, [gap.rule for gap in report.gaps]) == (100, [])
 
 
 @pytest.fixture(scope="session")

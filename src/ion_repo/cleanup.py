@@ -7,9 +7,9 @@ import os
 import shutil
 import subprocess
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Literal
+from typing import Literal, TypedDict, overload
 
 from ion_score import ui
 
@@ -41,6 +41,37 @@ class _WorktreeEntry:
     locked: bool
 
 
+class ItemReport(TypedDict):
+    """A `CleanupItem` as the JSON report holds it."""
+
+    kind: Kind
+    path: str | None
+    branch: str | None
+    head: str
+    status: Status
+    reasons: list[str]
+    bytes: int
+    last_commit: str
+    removed: bool
+
+
+class Report(TypedDict):
+    """What a cleanup did or would do."""
+
+    integration: str
+    dry_run: bool
+    items: list[ItemReport]
+    removed: list[ItemReport]
+    freed_bytes: int
+    undo_available: bool
+
+
+class UndoReport(TypedDict):
+    """What `--undo` put back: the records of the last cleanup."""
+
+    restored: list[dict[str, str | None]]
+
+
 @dataclass(frozen=True)
 class CleanupItem:
     """One classified worktree or standalone local branch."""
@@ -55,17 +86,39 @@ class CleanupItem:
     last_commit: str
     removed: bool = False
 
-    def to_dict(self) -> dict[str, object]:
-        return asdict(self)
+    def to_dict(self) -> ItemReport:
+        return ItemReport(
+            kind=self.kind,
+            path=self.path,
+            branch=self.branch,
+            head=self.head,
+            status=self.status,
+            reasons=list(self.reasons),
+            bytes=self.bytes,
+            last_commit=self.last_commit,
+            removed=self.removed,
+        )
 
 
+@overload
+def cleanup(
+    root: Path, *, dry_run: bool = False, undo: Literal[False] = False, as_json: bool = False
+) -> Report: ...
+@overload
+def cleanup(
+    root: Path, *, dry_run: bool = False, undo: Literal[True], as_json: bool = False
+) -> UndoReport: ...
+@overload
+def cleanup(
+    root: Path, *, dry_run: bool = False, undo: bool, as_json: bool = False
+) -> Report | UndoReport: ...
 def cleanup(
     root: Path,
     *,
     dry_run: bool = False,
     undo: bool = False,
     as_json: bool = False,
-) -> dict[str, object]:
+) -> Report | UndoReport:
     """Classify worktrees and local branches, remove `safe` ones (unless `dry_run`), or restore
     the last cleanup with `undo`."""
     main_tree = _main_tree(root)
@@ -103,7 +156,7 @@ def cleanup(
         has_origin=has_origin,
     )
 
-    removed_records: list[dict[str, object]] = []
+    removed_records: list[dict[str, str | None]] = []
     updated_items: list[CleanupItem] = []
     if not dry_run:
         for item in items:
@@ -116,19 +169,7 @@ def cleanup(
                         "head": item.head,
                     }
                 )
-                updated_items.append(
-                    CleanupItem(
-                        kind=item.kind,
-                        path=item.path,
-                        branch=item.branch,
-                        head=item.head,
-                        status=item.status,
-                        reasons=item.reasons,
-                        bytes=item.bytes,
-                        last_commit=item.last_commit,
-                        removed=True,
-                    )
-                )
+                updated_items.append(replace(item, removed=True))
             else:
                 updated_items.append(item)
         if removed_records:
@@ -138,7 +179,7 @@ def cleanup(
 
     freed_bytes = sum(item.bytes for item in updated_items if item.removed)
     undo_available = _undo_file(main_tree).is_file()
-    report: dict[str, object] = {
+    report: Report = {
         "integration": integration,
         "dry_run": dry_run,
         "items": [item.to_dict() for item in updated_items],
@@ -235,7 +276,7 @@ def _classify_worktree(
         )
 
     resolved = wt.path.resolve()
-    reasons: list[str] = []
+    reasons = []
     if current_tree.is_relative_to(resolved):
         reasons.append("current")
     if wt.locked:
@@ -422,7 +463,7 @@ def _delete_merged_branch(main_tree: Path, branch: str, head: str, integration_r
     return False
 
 
-def _undo_cleanup(main_tree: Path, *, as_json: bool) -> dict[str, object]:
+def _undo_cleanup(main_tree: Path, *, as_json: bool) -> UndoReport:
     undo_path = _undo_file(main_tree)
     if not undo_path.is_file():
         raise KilnError("nothing to undo: no previous cleanup recorded")
@@ -433,7 +474,7 @@ def _undo_cleanup(main_tree: Path, *, as_json: bool) -> dict[str, object]:
     if not isinstance(records, list) or not records:
         raise KilnError("nothing to undo: previous cleanup record is empty")
 
-    restored: list[dict[str, object]] = []
+    restored: list[dict[str, str | None]] = []
     for record in records:
         kind = record.get("kind")
         path_str = record.get("path")
@@ -474,7 +515,7 @@ def _undo_cleanup(main_tree: Path, *, as_json: bool) -> dict[str, object]:
             restored.append(record)
 
     undo_path.unlink(missing_ok=True)
-    result: dict[str, object] = {"restored": restored}
+    result: UndoReport = {"restored": restored}
     if as_json:
         print(json.dumps(result, indent=2))
     else:
@@ -485,7 +526,7 @@ def _undo_cleanup(main_tree: Path, *, as_json: bool) -> dict[str, object]:
     return result
 
 
-def _save_undo(main_tree: Path, records: list[dict[str, object]]) -> None:
+def _save_undo(main_tree: Path, records: list[dict[str, str | None]]) -> None:
     _undo_file(main_tree).write_text(json.dumps(records, indent=2), encoding="utf-8")
 
 
