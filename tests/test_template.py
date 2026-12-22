@@ -9,7 +9,7 @@ from pathlib import Path
 import copier
 import pytest
 import yaml
-from ion_score import score
+from ion_score import fix, score
 
 TEMPLATE_DIR = Path(__file__).resolve().parent.parent
 ANSWERS = {
@@ -882,6 +882,9 @@ def test_a_released_project_scores_100_on_kiln_grid(
     if backend == "none" and frontend in ("nuxt", "next", "astro"):
         expected.add("TESTS-PRESENT")  # a front alone has no test yet (ion-repo#T-160)
     assert {gap.rule for gap in report.gaps} <= expected
+    # ion-repo#T-195, P02: `ion repo fix` changes nothing there, the lockfiles `ion repo new`
+    # writes itself aside; a rule it would run says the template is behind the grid.
+    assert {rule.id for rule in fix.plan(project_dir)} <= {"LOCKED-DEPENDENCIES"}
 
 
 def test_a_released_tool_published_on_pypi_scores_100_on_kiln_grid(
