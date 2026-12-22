@@ -1,0 +1,145 @@
+import hashlib
+import hmac
+import json
+import time
+from typing import Any
+
+import pytest
+from django.core.cache import cache
+from django.test import Client, override_settings
+
+from jobs.dispatch import dispatch_due
+from jobs.handlers import handler
+from jobs.models import OutboxEvent
+from payments.models import PaymentProvider, WebhookEvent, WebhookEventStatus
+
+pytestmark = pytest.mark.django_db
+
+WEBHOOK_SECRET = "whsec_test_secret"
+RECORDED_STRIPE: list[dict[str, Any]] = []
+
+
+@handler("payments.stripe.checkout.session.completed")
+def _record_checkout_completed(payload: dict[str, Any]) -> None:
+    RECORDED_STRIPE.append(payload)
+
+
+def _signed_stripe_header(body: bytes, secret: str = WEBHOOK_SECRET) -> str:
+    timestamp = int(time.time())
+    signed_payload = f"{timestamp}.".encode() + body
+    signature = hmac.new(secret.encode(), signed_payload, hashlib.sha256).hexdigest()
+    return f"t={timestamp},v1={signature}"
+
+
+@pytest.fixture(autouse=True)
+def _reset_state() -> None:
+    cache.clear()
+    RECORDED_STRIPE.clear()
+
+
+def test_stripe_webhook_requires_configured_secret(client: Client) -> None:
+    with override_settings(STRIPE_WEBHOOK_SECRET=""):
+        response = client.post(
+            "/api/payments/webhook/stripe/", data=b"{}", content_type="application/json"
+        )
+    assert response.status_code == 500
+
+
+def test_stripe_webhook_rejects_invalid_signature(client: Client) -> None:
+    with override_settings(STRIPE_WEBHOOK_SECRET=WEBHOOK_SECRET):
+        response = client.post(
+            "/api/payments/webhook/stripe/",
+            data=b'{"id": "evt_bad"}',
+            content_type="application/json",
+            HTTP_STRIPE_SIGNATURE="t=1,v1=bad",
+        )
+    assert response.status_code == 400
+    assert WebhookEvent.objects.count() == 0
+
+
+def test_stripe_webhook_records_and_queues_outbox_idempotently(client: Client) -> None:
+    body = json.dumps(
+        {
+            "id": "evt_paid_1",
+            "type": "checkout.session.completed",
+            "livemode": False,
+            "data": {"object": {"id": "cs_1"}},
+        }
+    ).encode()
+    header = _signed_stripe_header(body)
+
+    with override_settings(STRIPE_WEBHOOK_SECRET=WEBHOOK_SECRET):
+        first = client.post(
+            "/api/payments/webhook/stripe/",
+            data=body,
+            content_type="application/json",
+            HTTP_STRIPE_SIGNATURE=header,
+        )
+        second = client.post(
+            "/api/payments/webhook/stripe/",
+            data=body,
+            content_type="application/json",
+            HTTP_STRIPE_SIGNATURE=header,
+        )
+        cache.clear()
+        third = client.post(
+            "/api/payments/webhook/stripe/",
+            data=body,
+            content_type="application/json",
+            HTTP_STRIPE_SIGNATURE=header,
+        )
+
+    assert (first.status_code, second.status_code, third.status_code) == (200, 200, 200)
+    record = WebhookEvent.objects.get(provider=PaymentProvider.STRIPE, event_id="evt_paid_1")
+    assert record.status == WebhookEventStatus.PROCESSED
+    assert OutboxEvent.objects.filter(idempotency_key="webhook:stripe:evt_paid_1").count() == 1
+
+
+def test_stripe_webhook_marks_unregistered_event_ignored(client: Client) -> None:
+    body = json.dumps(
+        {
+            "id": "evt_unknown_1",
+            "type": "customer.created",
+            "livemode": False,
+            "data": {"object": {"id": "cus_1"}},
+        }
+    ).encode()
+
+    with override_settings(STRIPE_WEBHOOK_SECRET=WEBHOOK_SECRET):
+        response = client.post(
+            "/api/payments/webhook/stripe/",
+            data=body,
+            content_type="application/json",
+            HTTP_STRIPE_SIGNATURE=_signed_stripe_header(body),
+        )
+
+    assert response.status_code == 200
+    assert WebhookEvent.objects.get(event_id="evt_unknown_1").status == WebhookEventStatus.IGNORED
+    assert OutboxEvent.objects.count() == 0
+
+
+def test_helloasso_webhook_queues_notification_only_with_reference(client: Client) -> None:
+    empty_resp = client.post(
+        "/api/payments/webhook/helloasso/",
+        data=json.dumps({"metadata": {}}),
+        content_type="application/json",
+    )
+    valid_resp = client.post(
+        "/api/payments/webhook/helloasso/",
+        data=json.dumps({"metadata": {"order_id": 42}}),
+        content_type="application/json",
+    )
+
+    assert empty_resp.status_code == 200
+    assert valid_resp.status_code == 200
+    waiting = OutboxEvent.objects.filter(payload__reference="42")
+    assert waiting.count() == 1
+
+    # Sent again while it waits: one read is enough. Sent after it was read: a new one.
+    body = json.dumps({"metadata": {"order_id": 42}})
+    client.post("/api/payments/webhook/helloasso/", body, content_type="application/json")
+    assert waiting.count() == 1
+    assert dispatch_due() == 1
+    client.post("/api/payments/webhook/helloasso/", body, content_type="application/json")
+    assert waiting.count() == 1
+    assert OutboxEvent.objects.count() == 2

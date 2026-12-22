@@ -70,9 +70,8 @@ Run: `ion repo dev`; check: `ion repo check` (ESLint, `nuxt typecheck`).
 
 ## Build and assets
 
-`nuxt.config.ts` groups tiny Rollup chunks (`experimentalMinChunkSize`) so a cold visit does not
-fire hundreds of small requests. When a serverless host's free request quota is tight, serve
-`/_nuxt/` static bundles from object storage (R2, Scaleway, S3):
+A cold visit loads one file per chunk, each a request. When a serverless host's free request quota
+is tight, serve `/_nuxt/` static bundles from object storage (R2, Scaleway, S3):
 
 - Set `app.cdnURL` in `nuxt.config.ts` (for example via `NUXT_APP_CDN_URL`).
 - **CSP**: add the bucket origin explicitly to `script-src`, `style-src`, `img-src`, and

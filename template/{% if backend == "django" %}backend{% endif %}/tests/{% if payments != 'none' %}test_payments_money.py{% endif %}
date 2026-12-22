@@ -1,0 +1,26 @@
+import pytest
+
+from payments.money import cents_to_euros, format_euros, prorate
+
+pytestmark = pytest.mark.money
+
+
+def test_prorate_distributes_remainder_to_last_share() -> None:
+    assert prorate(1000, [1, 1, 1]) == [333, 333, 334]
+    assert prorate(100, [1, 2]) == [33, 67]
+    assert prorate(101, [1, 1, 0]) == [50, 51, 0]
+
+
+def test_prorate_handles_zero_total_or_empty_weights() -> None:
+    assert prorate(0, [1, 2]) == [0, 0]
+    assert prorate(100, [0, 0]) == [0, 0]
+    assert prorate(100, []) == []
+
+
+def test_cents_to_euros_and_format_euros() -> None:
+    assert cents_to_euros(125050) == 1250.5
+    assert format_euros(125000) == "1\u202f250,00 €"
+    assert format_euros(3000, is_compact=True) == "30 €"
+    assert format_euros(3050, is_compact=True) == "30,50 €"
+    assert format_euros(-500) == "-5,00 €"
+    assert format_euros(500, is_signed=True) == "+5,00 €"
