@@ -27,7 +27,8 @@ TEXT_SUFFIXES = frozenset(
      ".yaml", ".sh", ".css", ".txt", ".json", ".jinja", ".cfg", ".ini", ".html", ".env", ""}
 )  # fmt: skip
 Replacement = str | Callable[[re.Match[str]], str]
-REWRITES: tuple[tuple[re.Pattern[str], Replacement], ...] = (
+Rewrites = tuple[tuple[re.Pattern[str], Replacement], ...]
+REWRITES: Rewrites = (
     (re.compile(r"(?<![\w/-])(/?)kiln:(" + "|".join(renames.ION_SKILLS) + r")\b"), r"\1repo:\2"),
     (re.compile(r"\[REPORT-TO-KILN\]"), "[REPORT-TO-ION-REPO]"),
     (
@@ -41,8 +42,10 @@ REWRITES: tuple[tuple[re.Pattern[str], Replacement], ...] = (
     ),
     (re.compile(re.escape(renames.LEGACY_RULES_DIR) + r"\b"), renames.RULES_DIR),
     (re.compile(r"antoine-tena/kiln(?![\w-])"), "antoine-tena/ion-repo"),
-    (re.compile(r"(?<![\w-])" + re.escape(LEGACY_WAIVERS_FILE)), WAIVERS_FILE),
 )
+# Only where the file itself has just moved: ion-score, whose code names both, once saw its two
+# constants become one.
+WAIVERS_REWRITE = (re.compile(r"(?<![\w-])" + re.escape(LEGACY_WAIVERS_FILE)), WAIVERS_FILE)
 
 
 def is_untouched(name: str) -> bool:
@@ -53,7 +56,9 @@ def is_untouched(name: str) -> bool:
 def convert_ion_names(root: Path) -> list[str]:
     """Each conversion done, in one line; nothing in a project without kiln's names."""
     done = []
+    rewrites = REWRITES
     if move_waivers(root):
+        rewrites = (*REWRITES, WAIVERS_REWRITE)
         done.append(f"{LEGACY_WAIVERS_FILE} → {WAIVERS_FILE}")
     moved, left = move_rules(root)
     if moved:
@@ -63,14 +68,14 @@ def convert_ion_names(root: Path) -> list[str]:
             f"left in {renames.LEGACY_RULES_DIR}/, merge them into {renames.RULES_DIR}/ by hand: "
             + ", ".join(left)
         )
-    rewritten = [name for name in _tracked_texts(root) if _rewrite(root / name)]
+    rewritten = [name for name in _tracked_texts(root) if _rewrite(root / name, rewrites)]
     if rewritten:
         done.append("kiln's names (skills, plugins, variables, rules) in " + ", ".join(rewritten))
     return done
 
 
-def rewrite(text: str) -> str:
-    for pattern, replacement in REWRITES:
+def rewrite(text: str, rewrites: Rewrites = REWRITES) -> str:
+    for pattern, replacement in rewrites:
         text = pattern.sub(replacement, text)
     return text
 
@@ -126,12 +131,12 @@ def _tracked_texts(root: Path) -> list[str]:
     ]
 
 
-def _rewrite(path: Path) -> bool:
+def _rewrite(path: Path, rewrites: Rewrites) -> bool:
     try:
         text = path.read_text()
     except OSError, UnicodeDecodeError:
         return False
-    converted = rewrite(text)
+    converted = rewrite(text, rewrites)
     if converted == text:
         return False
     path.write_text(converted)
