@@ -7,6 +7,7 @@ releases a project crosses; `kiln version cut` drafts the entry of the release i
 entries before v0.4.0 quote kiln's former French names.
 
 ## Unreleased
+- `/repo:release` checks that every name `.env.example` declares is set on the host (Worker secrets and variables, or the server's `backend/.env`), by names only: a missing one stops the release with the command that sets it, one marked `optional` only warns.
 - `/repo:release` proves the deployment started: a Cloudflare Worker that built nothing within a minute of the push, or a server still running an older image, is reported instead of waited on.
 - The end-of-work report is drawn in color in Claude Code (a banner for the result, a pill for each part's title), its parts marked `·`, `!`, `›`, `×` instead of `◆`.
 - The end-of-work report reads faster: it opens with the result, Done appears only when it adds to it, Critical keeps what would change your answer, and `detail` gives the rest.
