@@ -16,6 +16,7 @@ def terminal(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[str]:
     monkeypatch.setattr(tool_update, "should_check", lambda command: True)
     monkeypatch.setattr(tool_update, "installed_version", lambda: "v0.4.1")
     monkeypatch.setattr(tool_update, "latest_release", lambda: "v0.4.2")
+    monkeypatch.setattr(tool_update.quality_sheet, "new_rules_in", lambda tag: None)
     monkeypatch.setattr(tool_update, "upgrade_command", lambda tag: f"install {tag}")
     ran: list[str] = []
 

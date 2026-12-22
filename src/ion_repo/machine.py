@@ -18,11 +18,13 @@ from ion_repo.config import (
     CHANNELS,
     DEFAULT_PALETTE,
     DEFAULT_STATUSLINE,
+    DEFAULT_UPDATE_PACE,
     DISCLOSE_TRAILERS,
     STATUSLINE_CHOICES,
     STATUSLINE_PALETTES,
     SYSTEMS,
     TRAILER_CHOICES,
+    UPDATE_PACES,
     UserConfig,
     config_path,
     load_config,
@@ -42,7 +44,9 @@ MACHINE_KEYS = (
     "statusline",
     "statusline_palette",
     "ai_trailers",
+    "update_reminders",
     "frozen_repos",
+    "reference_repo",
 )
 
 
@@ -65,8 +69,17 @@ def show_machine(config: UserConfig) -> None:
             f"{config.ai_trailers or DISCLOSE_TRAILERS} (disclose: Claude's commits and pull "
             "requests say Claude helped; never: they don't)"
         ),
+        "update_reminders": (
+            f"{config.update_reminders or DEFAULT_UPDATE_PACE} ({' / '.join(UPDATE_PACES)}: how "
+            "often session start may ask to update)"
+        ),
         "frozen_repos": (
             f"{', '.join(config.frozen_repos) or '(none)'} (left alone by ion repo update --all)"
+        ),
+        "reference_repo": (
+            str(config.reference_repo)
+            if config.reference_repo
+            else "(none) (measured at ion repo version cut)"
         ),
     }
     width = max(len(key) for key in MACHINE_KEYS)
@@ -78,12 +91,18 @@ def show_machine(config: UserConfig) -> None:
     ui.note("A repo's settings: go into the repo, then ion repo set.")
 
 
+def machine_key(name: str) -> str:
+    """Today's key of `name`, `update-reminders` read as `update_reminders`."""
+    key = name.replace("-", "_")
+    return renames.MACHINE_KEYS.get(key, key)
+
+
 def only_machine_keys(assignments: list[str]) -> bool:
     """Keys that only exist for the machine (`statusline=…`, `channel=…`): `ion repo set` in a repo
     applies them to the machine rather than refusing them."""
     from ion_repo.settings import SETTABLE_KEYS
 
-    keys = [renames.MACHINE_KEYS.get(k, k) for k, _, _ in (a.partition("=") for a in assignments)]
+    keys = [machine_key(k) for k, _, _ in (a.partition("=") for a in assignments)]
     return bool(keys) and all(k in MACHINE_KEYS and k not in SETTABLE_KEYS for k in keys)
 
 
@@ -92,7 +111,7 @@ def apply_machine(config: UserConfig, assignments: list[str]) -> UserConfig:
     updated = config
     for assignment in assignments:
         old_key, separator, value = assignment.partition("=")
-        key = renames.MACHINE_KEYS.get(old_key, old_key)
+        key = machine_key(old_key)
         value = renames.machine_value(key, value.strip())
         if not separator or key not in MACHINE_KEYS:
             raise KilnError(
@@ -108,10 +127,16 @@ def apply_machine(config: UserConfig, assignments: list[str]) -> UserConfig:
             updated = replace(updated, team=_listed(value))
         elif key == "frozen_repos":
             updated = replace(updated, frozen_repos=_listed(value))
+        elif key == "reference_repo":
+            updated = replace(updated, reference_repo=Path(value).expanduser() if value else None)
         elif key == "channel":
             if value not in CHANNELS:
                 raise KilnError(f"channel: {', '.join(CHANNELS)}")
             updated = replace(updated, channel=value)
+        elif key == "update_reminders":
+            if value not in UPDATE_PACES:
+                raise KilnError(f"update_reminders: {', '.join(UPDATE_PACES)}")
+            updated = replace(updated, update_reminders=value)
         elif key == "statusline":
             if value not in STATUSLINE_CHOICES:
                 raise KilnError(f"statusline: {', '.join(STATUSLINE_CHOICES)}")
