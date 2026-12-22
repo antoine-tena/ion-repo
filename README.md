@@ -1,6 +1,9 @@
 <div align="center">
 
-<img src="docs/assets/ion-repo-logo.svg" alt="The Ion logo: an ion in flight, in pixel art" width="270">
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/ion-repo-logo.svg">
+  <img src="docs/assets/ion-repo-logo-flight.svg" alt="The Ion logo: an ion in flight, in pixel art" width="270">
+</picture>
 
 # ion-repo
 

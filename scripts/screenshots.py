@@ -6,7 +6,8 @@ Each terminal image is the screen ion-repo prints, rendered in colour (true-colo
 turned into SVG), for a demo project and without a version number that would date it. The
 diagram is drawn in the logo's colours, in a light and a dark variant; the logo and the social
 preview draw the banner's Ion logo pixel by pixel. `tests/test_docs.py` fails when a committed image
-no longer matches what this script draws: the README never shows an old screen. The animated
+no longer matches what this script draws: the README never shows an old screen. The logo in flight
+is simulated by `scripts/flight.py`. The animated
 demo is recorded apart (`docs/assets/kiln-new.tape`).
 """
 
@@ -22,6 +23,7 @@ from html import escape
 from pathlib import Path
 from unittest import mock
 
+import flight
 from ion_score import ui
 
 from ion_repo import banner, cli, update, versions
@@ -325,6 +327,35 @@ def logo_svg(size: int = 12) -> str:
     return "\n".join([header, *pixels(size), "</svg>", ""])
 
 
+def flight_svg(size: int = 12) -> str:
+    """The logo in flight, once, then the still logo. Under it for who asked for less motion
+    (`prefers-reduced-motion`): the still logo alone."""
+    still = banner.LOGO
+    images = flight.frames(still)
+    shapes = []
+    for row, line in enumerate(still):
+        for column, pixel in enumerate(line):
+            seen = [
+                hex_color(shown) if (shown := image[row][column]) else "none" for image in images
+            ]
+            if pixel is None and set(seen) == {"none"}:
+                continue
+            resting = hex_color(pixel) if pixel else "none"
+            shapes.append(
+                f'<rect x="{size * column}" y="{size * row}" width="{size}" height="{size}" '
+                f'fill="{resting}"><animate attributeName="fill" calcMode="discrete" '
+                f'dur="{len(images) * flight.STEP:g}s" values="{";".join(seen)}"/></rect>'
+            )
+    header, *rest = logo_svg(size).splitlines()
+    style = (
+        "<style>.still{display:none}@media(prefers-reduced-motion:reduce)"
+        "{.flight{display:none}.still{display:inline}}</style>"
+    )
+    still_group = ['<g class="still">', *rest[:-1], "</g>"]
+    flight_group = ['<g class="flight">', *shapes, "</g>"]
+    return "\n".join([header, style, *still_group, *flight_group, "</svg>", ""])
+
+
 # What a shared link shows (X, Bluesky, LinkedIn, Slack, Discord, Reddit): the name, the workshop
 # and the promise, readable as a thumbnail. GitHub takes a PNG: `scripts/social_preview.py`.
 BRAND = "Claude Code's workshop"
@@ -378,6 +409,7 @@ def images() -> dict[Path, str]:
     today."""
     drawn = {
         ASSETS / "ion-repo-logo.svg": logo_svg(),
+        ASSETS / "ion-repo-logo-flight.svg": flight_svg(),
         ASSETS / "ion-repo-home.svg": svg(home_screen(), "ion-repo welcome screen: the commands"),
         ASSETS / "ion-repo-grid.svg": svg(
             grid_screen(), "ion repo standard: the rules ion-repo stands behind"

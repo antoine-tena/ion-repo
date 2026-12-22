@@ -4,6 +4,7 @@ import argparse
 import importlib.util
 import json
 import re
+import sys
 import tomllib
 from pathlib import Path
 from types import ModuleType
@@ -25,6 +26,8 @@ def docs() -> dict[str, str]:
 
 
 def script(name: str) -> ModuleType:
+    if str(ROOT / "scripts") not in sys.path:  # a script imports its neighbours
+        sys.path.insert(0, str(ROOT / "scripts"))
     spec = importlib.util.spec_from_file_location(name, ROOT / f"scripts/{name}.py")
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
