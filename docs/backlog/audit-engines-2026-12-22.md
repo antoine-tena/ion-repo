@@ -8,14 +8,14 @@ what nobody else does).
 |---|---|---|---|
 | `ion repo dev`, process runner | pitchfork, dekit (ex-mprocs), process-compose | **Wrap, after a pilot** (pitchfork) | The only one that refuses a port held by a stranger, as ours does, and is no slower |
 | `ion repo ci`, replay | act | **Keep** | 5 to 10 times faster than act in a container, and plays ion-repo's workflows without a token |
-| Charter, syntax rules | ast-grep, Opengrep, Semgrep | **Wrap** (ast-grep) | Same places found, about 5 times faster, fewer false positives |
+| Charter, syntax rules | ast-grep, Opengrep, Semgrep | **Wrap** (ast-grep) | Same places found, 5 times faster or more, fewer false positives |
 | Charter, the rest | none does it | **Keep** | Ratchets, floors, justified exceptions, rules over a whole repo |
 | Grid detectors | ruff, oxlint, zizmor, hadolint | **Replace rule by rule** | `NO-ANY` misses 44 % of cases, `NOQA-CODES` 95 %; other rules are equal or better |
 | `ion repo fix`, converters | pinact, zizmor, OpenRewrite | **Keep**, except the injection one (zizmor) | Ours pins without GitHub's quota; OpenRewrite's recipes have a closed licence |
 
 ## Conditions
 
-- WSL2, 16 cores, 15 GB. **The machine was loaded by other agents**: load average 20 to 40 in most
+- WSL2, 16 cores, 15 GB. **The machine was loaded by other agents**: load average 12 to 53 in most
   runs, so compare tools within a table, not across tables. Runs of the tools compared alternate or
   follow each other; medians, with min and max.
 - Rules, detectors: every tool under `nice`, pinned to the same 4 cores, 4 threads at most
@@ -27,20 +27,19 @@ what nobody else does).
 
 ## 1. `ion repo dev`: wrap pitchfork, after a pilot
 
-Same `Procfile.dev`: three small HTTP servers and one worker without a port. Seven runs each, in
-milliseconds. Every runner served 3 of 3 and left no process behind.
+Same `Procfile.dev`: three small HTTP servers and one worker without a port. Seven runs each,
+alternated, in milliseconds. Every runner served 3 of 3 and left no process behind.
 
-| Series | Tool | Up, median (min–max) | Down, min–max |
-|---|---|---|---|
-| 1 | ion | 4,177 (3,834–4,923) | 494–1,849 |
-| 1 | dekit 0.12.0 | 1,461 (1,058–2,259) | 153–13,209 |
-| 1 | process-compose 1.130.0 | 2,193 (1,312–3,523) | 97–665 |
-| 2 | ion | 4,614 (4,304–16,559) | 958–2,272 |
-| 2 | pitchfork 2.40.0 | 3,126 (3,076–4,452) | 45–3,101 |
-| 3, servers only | ion | 2,462 (2,022–4,042) | not kept |
-| 3, servers only | pitchfork | 1,328 (1,189–13,579) | not kept |
+| Tool | Up, median (min–max) | Down, median (min–max) |
+|---|---|---|
+| ion | 4,726 (4,420–7,397) | 1,482 (1,094–3,153) |
+| dekit 0.12.0 | 1,205 (1,115–2,695) | 269 (196–1,061) |
+| process-compose 1.130.0 | 2,080 (1,595–4,342) | 306 (137–667) |
+| pitchfork 2.40.0 | 3,395 (3,192–4,120) | 231 (114–678) |
 
-About 3 s of ion's and pitchfork's time in series 1 and 2 is the delay both give a process without a port.
+Load 37 to 53. About 3 s of ion's and pitchfork's time is the delay both give a process without a
+port. With the three servers alone, in another series of 7: ion 2,462 (2,022–4,042), pitchfork
+1,328 (1,189–13,579). Two earlier series gave the same order.
 
 **Precision: a stranger holds the second server's port.**
 
@@ -136,8 +135,9 @@ Five rules written for each tool: `logging`, `signals`, `constant-time`, `person
 
 **Licence and upkeep.** ast-grep: MIT, 0.51.4 of 2026-12-12. Opengrep: LGPL-2.1, 2.2.0 of
 2026-12-16. Semgrep: engine LGPL-2.1, its own rules for internal use only
-(*read*, <https://docs.semgrep.dev/licensing>). Both are out here: slower than the charter in this
-series, and 155 to 347 MB installed.
+(*read*, <https://docs.semgrep.dev/licensing>). Neither is taken: in
+this series Opengrep was no faster than the charter and Semgrep slower, both for 3 to 5 times its
+CPU time, and they weigh 155 to 347 MB installed.
 
 **Stays ours**: ratchets, coverage floors, waivers, written reasons, and rules over a whole repo
 (migrations, versions, copies, plugin). squawk, mypy and coverage are already wrapped.
