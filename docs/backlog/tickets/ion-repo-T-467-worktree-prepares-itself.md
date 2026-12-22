@@ -1,7 +1,7 @@
 # ion-repo#T-467 · `/repo:worktree` prepares the worktree on its own
 - **Type**: bug
 - **Priority**: 🟡 normal
-- **Status**: todo
+- **Status**: done on branch feat/t467-t439-worktrees, 2026-12-22, awaiting merge (command already there; fixed: concurrent fetch, offset-env.py missing from the wheel)
 - **Opened**: 2026-12-08
 - **Effort**: S · **Owner**: — · **Due**: —
 - **Session**: claude sonnet low · agy gemini-4-hydrogen low
@@ -16,11 +16,11 @@ the main tree, JavaScript dependencies, warm caches, then the repo's `.claude/wo
 A step left to Claude gets skipped: the annski worktree had no `backend/.env`, and the contract
 hook crashed on it.
 
-- [ ] Preparing runs by itself when the worktree is made, not as a step Claude may skip: an
+- [x] Preparing runs by itself when the worktree is made, not as a step Claude may skip: an
   `ion repo worktree <branch>` command (fetch, `git worktree add --no-track`, prepare, the repo's
   setup script, prints the path) that the skill calls in one step.
-- [ ] Test: a worktree of a repo whose `backend/.env` is ignored by git receives it.
-- [ ] The skill's steps 2 and 3 become the one call; the reference documents the command.
+- [x] Test: a worktree of a repo whose `backend/.env` is ignored by git receives it.
+- [x] The skill's steps 2 and 3 become the one call; the reference documents the command.
 
 **Decided 2026-12-08, no hook**: Claude Code's hooks docs (code.claude.com/docs/en/hooks) say a
 `WorktreeCreate` hook replaces the whole creation (it must create the worktree and print its
