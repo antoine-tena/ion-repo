@@ -6,7 +6,8 @@
 - **Effort**: M · **Owner**: @antoine-tena · **Due**: —
 - **Origin**: vision of 17 October 2026 (generators without a model first)
 
-- [ ] Schemathesis on the Django Ninja API, Hypothesis for the pure computations (prices,
-  dates) with CrossHair as its engine, snapshot tests to freeze behaviour before a modernization, the Playwright recorder for
-  the Nuxt journeys; each wired in the template and in `ion repo check`, and each a rule of the grid
-  (ion-score#T-11).
+- [x] Schemathesis on the Django Ninja API, Hypothesis for the pure computations with CrossHair as
+  its engine, snapshot tests (syrupy, Vitest), the Playwright recorder and a first browser test for
+  Nuxt: in the template and in `ion repo check --tests`. Run in a generated Django and Nuxt repo on
+  22 December 2026: all pass.
+- [ ] Each a rule of the grid (ion-score#T-11, in ion-score).

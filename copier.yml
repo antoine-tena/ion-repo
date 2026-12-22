@@ -38,6 +38,8 @@ _skip_if_exists:
   - frontend/vitest.config.ts
   - frontend/test/unit/constants.spec.ts
   - frontend/test/nuxt/app.nuxt.spec.ts
+  - frontend/playwright.config.ts
+  - frontend/test/e2e/home.spec.ts
   # A front alone: the smoke test of its built site, the project's once written.
   - frontend/test/smoke.test.mjs
   - frontend/public/favicon.ico
