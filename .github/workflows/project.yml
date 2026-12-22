@@ -1,0 +1,54 @@
+name: Project
+
+# The backlog published one way into the GitHub Project "ion-repo roadmap" (ion-repo#T-58), by
+# script (0 tokens), at each push on develop that changes it. A user's project takes a classic
+# token with the `project` scope (PROJECT_TOKEN); while it is absent every step is skipped.
+on:
+  push:
+    branches: [develop]
+    paths:
+      - "docs/backlog/**"
+      - scripts/project_sync.py
+      - .github/workflows/project.yml
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Print the changes without writing them
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One run at a time, never cancelled halfway: two would add the same card twice.
+concurrency:
+  group: project-sync
+
+jobs:
+  sync:
+    # A run by hand can name any branch: the secret only ever serves develop's script.
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      HAS_TOKEN: ${{ secrets.PROJECT_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.HAS_TOKEN == 'true' || inputs.dry_run
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        if: env.HAS_TOKEN == 'true' || inputs.dry_run
+        with:
+          enable-cache: false
+      - name: Publish the backlog
+        if: env.HAS_TOKEN == 'true' || inputs.dry_run
+        env:
+          PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+        run: |
+          args=()
+          if [ "$DRY_RUN" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          uv run --no-project --python 3.14 --with packaging==26.2 scripts/project_sync.py "${args[@]}"
