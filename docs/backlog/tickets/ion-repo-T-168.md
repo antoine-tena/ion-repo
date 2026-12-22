@@ -1,7 +1,7 @@
 # ion-repo#T-168 · A repo from `ion repo new` + `gh repo create --push` has no CI workflow on GitHub
 - **Type**: bug
 - **Priority**: 🟠 important
-- **Status**: to verify — the next repo made by `ion repo new` or `publish` on GitHub
+- **Status**: to verify — merged on 2026-12-22; left: the next repo made by `ion repo new` or `publish` on GitHub
 - **Opened**: 2026-10-21
 - **Effort**: S · **Owner**: @antoine-tena · **Due**: —
 - **Origin**: ion-repo#T-05 probe, 2026-10-21
