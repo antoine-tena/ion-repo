@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -13,7 +14,7 @@ HOOK = Path(__file__).resolve().parent.parent / "plugins/repo/hooks/compact_plac
 SESSION = "1a2b3c-session"
 
 
-def hook(payload: dict[str, object]) -> str:
+def hook(payload: Mapping[str, object]) -> str:
     done = subprocess.run(
         [sys.executable, str(HOOK)], input=json.dumps(payload), capture_output=True, text=True
     )
@@ -63,7 +64,9 @@ def compact(tmp_path: Path, path: str, cwd: Path) -> str:
         return ""
     answer = json.loads(after)["hookSpecificOutput"]
     assert answer["hookEventName"] == "SessionStart"
-    return answer["additionalContext"]
+    context = answer["additionalContext"]
+    assert isinstance(context, str)
+    return context
 
 
 def test_the_place_comes_back_after_the_compaction(tmp_path: Path, worktree: Path) -> None:
