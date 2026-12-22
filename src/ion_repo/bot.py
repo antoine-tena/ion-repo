@@ -151,8 +151,8 @@ def body(proposal: Proposal) -> str:
     lines = [
         f"## ion repo score: {before} → {after}{delta}",
         "",
-        f"Each commit closes a rule of [ion-repo's grid]({GRID_URL}), proven: its rule passes again"
-        " and no other rule turned red; the repo's own checks judged it where the commit says"
+        f"Each commit closes a rule of [the Ion standard]({GRID_URL}), proven: its rule passes"
+        " again and no other rule turned red; the repo's own checks judged it where the commit says"
         " `Checked:`, none could where it says `unverified`.",
         "",
         "### Commits",

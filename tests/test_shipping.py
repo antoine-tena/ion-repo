@@ -252,7 +252,7 @@ def test_a_release_whose_readmes_say_nothing_new_is_not_tagged(repo: Path) -> No
 
     with pytest.raises(
         KilnError,
-        match=r"neither README\.md nor docs/reference\.md, README\.fr\.md nor .* since v0\.1\.0",
+        match=r"neither README\.md nor docs/reference\.md changed since v0\.1\.0",
     ):
         shipping.cut(repo)
     assert "v0.1.1-rc.1" not in git(repo, "tag")

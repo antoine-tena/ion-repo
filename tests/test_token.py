@@ -5,6 +5,7 @@ import io
 import subprocess
 import sys
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -122,9 +123,16 @@ def test_generate_saves_and_pipes_without_printing(
     repo = _init_repo(tmp_path)
     received: list[str | None] = []
 
+    real_run = subprocess.run
+
     def fake_run(
-        args: list[str], *, input: str | None = None, text: bool = False, check: bool = False
+        args: list[str], *, input: str | None = None, **options: object
     ) -> subprocess.CompletedProcess[str]:
+        if args[0] == "git":
+            return cast(
+                "subprocess.CompletedProcess[str]",
+                real_run(args, input=input, **options),  # type: ignore[call-overload]
+            )
         received.append(input)
         return subprocess.CompletedProcess(args, 0)
 

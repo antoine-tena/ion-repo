@@ -1028,6 +1028,14 @@ def test_no_deployment_cites_no_deploy_workflow(tmp_path: Path) -> None:
     assert not (project_dir / "scripts").exists()
 
 
+def test_project_rules_include_code_ladder(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo")
+
+    rules = (project_dir / ".claude/rules/ion-repo/project.md").read_text()
+    assert "[CODE-LADDER]" in rules
+    assert "validation at boundaries" in rules
+
+
 def test_large_files_kept_on_purpose_pass_the_size_ceiling(tmp_path: Path) -> None:
     default = generate(tmp_path / "default")
     hooks = yaml.safe_load((default / ".pre-commit-config.yaml").read_text())["repos"][0]["hooks"]
@@ -1177,7 +1185,10 @@ def test_a_django_backend_tests_strictly_fast_and_in_random_order(tmp_path: Path
     assert declared == {"quarantine", "money"}
     dev = tomllib.loads((project_dir / "backend/pyproject.toml").read_text())["dependency-groups"]
     names = {re.split(r"[<>=]", requirement)[0] for requirement in dev["dev"]}
-    assert {"pytest-randomly", "pytest-rerunfailures", "pytest-timeout"} <= names
+    assert {"pytest-randomly", "pytest-rerunfailures", "pytest-timeout", "pytest-xdist"} <= names
+    conftest = (project_dir / "backend/conftest.py").read_text()
+    assert "MD5PasswordHasher" in conftest
+    assert "locmem.EmailBackend" in conftest
 
 
 def test_a_fastapi_backend_ships_none_of_the_django_test_setup(tmp_path: Path) -> None:

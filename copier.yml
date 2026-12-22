@@ -463,7 +463,7 @@ ci_runner:
 # default: on a private repo each run spends GitHub minutes. Set with `ion repo set update_bot=weekly`.
 update_bot:
   type: str
-  help: ion-repo-bot, the grid's fixes and ion-repo's updates as a pull request?
+  help: ion-repo-bot, the Ion standard's fixes and ion-repo's updates as a pull request?
   choices:
     "Off": "off"
     "Every Monday": weekly
