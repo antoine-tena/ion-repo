@@ -94,8 +94,10 @@ Built for Claude Code; the score and the fixes need no AI at all.
 ```
 
 What to settle before it goes in, each checked on 22 December 2026:
-- [ ] "It starts at 100" is not true of every type: a `cli` repo made from develop's template scored
-  96 (PINNED-ACTIONS), 100 only once `ion repo update` had pinned its workflows. Replay on a release.
+- [ ] "It starts at 100": true of the default `app` made by v0.4.15 (100/100). With develop's
+  template a `cli` scored 96 (PINNED-ACTIONS, closed by `ion repo update`), and `ion repo new my-app`
+  stopped at its first commit: ruff refuses the generated backend (E501 in `config/errors.py`,
+  ANN401 in `tests/test_captcha.py`). To fix before the next candidate, then replay.
 - [ ] The score's bands (decision 6): ion-score's badge still changes color at 50, 70 and 90, and
   its label still reads `kiln_score`; its report still says `ion repo grid` (ion-repo#T-346).
 - [ ] `antoine-tena/kiln-demo-legacy`, which the README tells readers to clone, is private: 404 for

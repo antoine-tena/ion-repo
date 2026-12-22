@@ -21,3 +21,6 @@ Keep it there:
 
 And [ion-repo compared](comparison.md) with Dependabot, Renovate, Copier, cruft, sp-repo-review,
 OpenRewrite, AWS Transform and Claude Code's `/doctor`.
+
+For those who work on ion-repo itself: [Claude Code mod API](claude-code-mods.md), and
+[CONTRIBUTING](../CONTRIBUTING.md).
