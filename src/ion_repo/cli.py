@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, NoReturn
 
 from ion_score import ui
 
-from ion_repo import banner, renames, repo_update, tool_update
+from ion_repo import banner, renames, repo_update, telemetry, tool_update
 from ion_repo.config import load_config
 from ion_repo.shell import KilnError, repo_root
 from ion_repo.versions import installed_version
@@ -1411,9 +1411,12 @@ def main() -> None:
                 show_home(parser)
                 return
             arguments = parser.parse_args(modernize(raw_args))
+            if not _is_report(arguments):
+                telemetry.ensure_telemetry(load_config())
             started = time.monotonic()
             try:
-                steps = dispatch(arguments)
+                with telemetry.recorded(arguments.command):
+                    steps = dispatch(arguments)
             except KilnError:
                 _recap(arguments, started, succeeded=False)
                 raise
