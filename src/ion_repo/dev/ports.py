@@ -15,6 +15,7 @@ another process answering there is not taken for it. Without `/proc` (macOS), an
 """
 
 import contextlib
+import hashlib
 import os
 import re
 import socket
@@ -42,6 +43,11 @@ DEV_PORTS = {
 }
 # Ports tried after a taken one.
 PORT_TRIES = 100
+# Deterministic port offset range for linked worktrees (so they never collide with main).
+PORT_OFFSET_MIN = 10
+PORT_OFFSET_SPAN = 990
+# Never landed on: ports browsers refuse to open, and those of PostgreSQL, AMQP and VNC.
+PORTS_AVOIDED = frozenset((3659, 5060, 5061, 5432, 5433, 5672, 5900, 6000))
 # Servers told their port by their environment, and the variables they read it from.
 PORT_VARIABLES = {
     "nuxt": ("NUXT_PORT", "PORT"),
@@ -118,6 +124,39 @@ class Ports:
             if name not in current and (moved := moved_url(default, moves)) != default:
                 changed[name] = moved
         return changed
+
+
+def port_offset(name: str) -> int:
+    """Deterministic port offset in [10, 999] derived from a worktree's name; the copied `.env*`
+    get the same one (`plugins/repo/scripts/offset-env.py`, without ion-repo)."""
+    digest = hashlib.sha256(name.encode("utf-8")).digest()
+    step = int.from_bytes(digest[:2], "big") % PORT_OFFSET_SPAN
+    movable = [port for label, port in DEV_PORTS.items() if label != "tauri"]
+    while any(port + PORT_OFFSET_MIN + step in PORTS_AVOIDED for port in movable):
+        step = (step + 1) % PORT_OFFSET_SPAN
+    return PORT_OFFSET_MIN + step
+
+
+def worktree_port_offset(root: Path) -> int:
+    """Deterministic port offset for a linked worktree from its name; 0 in the main tree."""
+    git_dir = _git_path(root, "--git-dir")
+    common_dir = _git_path(root, "--git-common-dir")
+    if git_dir is None or common_dir is None or git_dir == common_dir:
+        return 0
+    return port_offset(root.name)
+
+
+def _git_path(root: Path, flag: str) -> Path | None:
+    completed = subprocess.run(
+        ["git", "rev-parse", "--path-format=absolute", flag],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if completed.returncode != 0 or not completed.stdout.strip():
+        return None
+    return Path(completed.stdout.strip())
 
 
 def parse_ports(raw_ports: list[str] | None, commands: list[Command]) -> dict[str, int]:

@@ -48,6 +48,10 @@ INSTALLED_APPS = [
     "config",
     # Outgoing mail: relay fallback, daily quota, bounces, unsubscribe, HTML allow-list.
     "mailing",
+{%- if booking | default(false) %}
+    # Resources and their bookings, double bookings refused by PostgreSQL.
+    "booking",
+{%- endif %}
 {%- if (worker | default('none')) == 'none' %}
     # Out-of-request work: Outbox, scheduler (jobs in the database), heartbeat for the probe.
     "django_apscheduler",
@@ -98,6 +102,16 @@ DATABASES = {
     ),
 }
 
+{% if booking | default(false) -%}
+# [LOCKS]: a blocking lock (`booking`) gives up after this wait instead of holding a worker.
+LOCK_TIMEOUT_SECONDS = 5
+if DATABASES["default"]["ENGINE"] == "django.db.backends.postgresql":
+    DATABASES["default"]["OPTIONS"] = {
+        **DATABASES["default"].get("OPTIONS", {}),
+        "options": f"-c lock_timeout={LOCK_TIMEOUT_SECONDS}s",
+    }
+
+{% endif -%}
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},

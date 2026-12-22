@@ -18,6 +18,7 @@ from pathlib import Path, PurePosixPath
 from ion_score import detectors, ui
 from ion_score.score import Finding
 
+from ion_repo import palette
 from ion_repo.check import branch_base
 from ion_repo.modernize import standard
 from ion_repo.renames import rule_id
@@ -154,7 +155,7 @@ def _is_test_of(path: str, places: set[str], tree: Path) -> bool:
 
 
 def _imports_a_place(source: str, places: set[str]) -> bool:
-    modules = set()
+    modules: set[str] = set()
     for place in map(PurePosixPath, places):
         if place.suffix != ".py":
             continue
@@ -197,7 +198,7 @@ def show(root: Path, base: str | None = None, rule: str | None = None) -> int:
         ui.success(f"{len(scopes)} modernize commit(s), each within its places and their tests.")
         return 0
     title = f"{len(flagged)} file(s) beyond the places of their rule and their tests:"
-    ui.write_line(ui.paint(title, ui.FIRE, bold=True))
+    ui.write_line(ui.paint(title, palette.TITLE, bold=True))
     for line in flagged:
         print(f"  {line}")
     ui.note("For each: say why the fix needs it, or take it out, before merging.")

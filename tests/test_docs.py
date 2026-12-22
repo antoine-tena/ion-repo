@@ -5,6 +5,7 @@ import hashlib
 import importlib.util
 import json
 import re
+import sys
 import tomllib
 from pathlib import Path
 from types import ModuleType
@@ -18,7 +19,16 @@ APACHE_2_SHA256 = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523
 REFERENCES = ("docs/reference.md",)
 # Where ion-repo goes, for people who never open the backlog: the releases drawn from its plan.
 ROADMAPS = ("ROADMAP.md",)
-DOCS = (*READMES, *REFERENCES, *ROADMAPS, "CONTRIBUTING.md")
+# The guides, a subject each, and the pages of the Ion standard drawn from ion-score's rules.
+GUIDES = tuple(
+    path.relative_to(ROOT).as_posix()
+    for path in sorted((ROOT / "docs").glob("*.md"))
+    if path.name != "reference.md"
+)
+STANDARD = tuple(
+    path.relative_to(ROOT).as_posix() for path in sorted((ROOT / "docs/standard").glob("*.md"))
+)
+DOCS = (*READMES, *REFERENCES, *ROADMAPS, "CONTRIBUTING.md", *GUIDES, *STANDARD)
 MARKETPLACE = json.loads((ROOT / ".claude-plugin/marketplace.json").read_text())
 
 
@@ -27,6 +37,8 @@ def docs() -> dict[str, str]:
 
 
 def script(name: str) -> ModuleType:
+    if str(ROOT / "scripts") not in sys.path:  # a script imports its neighbours
+        sys.path.insert(0, str(ROOT / "scripts"))
     spec = importlib.util.spec_from_file_location(name, ROOT / f"scripts/{name}.py")
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -135,7 +147,7 @@ SALES_WORDS = (
 )  # fmt: skip
 
 
-@pytest.mark.parametrize("readme", (*READMES, *ROADMAPS))
+@pytest.mark.parametrize("readme", (*READMES, *ROADMAPS, *GUIDES))
 def test_a_readme_reads_as_written_by_a_person(readme: str) -> None:
     text = (ROOT / readme).read_text(encoding="utf-8")
     prose = "\n".join(
@@ -149,6 +161,74 @@ def test_a_readme_reads_as_written_by_a_person(readme: str) -> None:
     )
     sales = [word for word in SALES_WORDS if re.search(rf"\b{word}\b", prose, re.I)]
     assert sales == [], f"{readme}: {sales}, a fact says it better"
+
+
+def test_the_pages_of_the_standard_show_the_rules_of_ion_score() -> None:
+    pages = script("standard_pages").pages()
+
+    assert set(STANDARD) == {path.relative_to(ROOT).as_posix() for path in pages}
+    late = [path.name for path, text in pages.items() if path.read_text(encoding="utf-8") != text]
+    assert late == [], f"{late} lag ion-score: uv run python scripts/standard_pages.py"
+
+
+def anchors(text: str) -> set[str]:
+    """The anchors GitHub gives the headings of a page."""
+    headings = re.findall(r"^#+ (.+)$", re.sub(r"```.*?```", "", text, flags=re.S), re.M)
+    return {
+        re.sub(r"[^\w\- ]", "", re.sub(r"\]\([^)]*\)", "", heading))
+        .strip()
+        .lower()
+        .replace(" ", "-")
+        for heading in headings
+    }
+
+
+@pytest.mark.parametrize("page", (*GUIDES, *STANDARD))
+def test_a_page_links_only_what_exists(page: str) -> None:
+    text = (ROOT / page).read_text(encoding="utf-8")
+    broken = []
+    for target in re.findall(r"\]\((?!https?://)([^)\s]+)\)", text):
+        name, _, anchor = target.partition("#")
+        path = (ROOT / page).parent / name if name else ROOT / page
+        if not path.exists() or (
+            anchor and anchor not in anchors(path.read_text(encoding="utf-8"))
+        ):
+            broken.append(target)
+
+    assert broken == [], page
+
+
+@pytest.mark.parametrize("page", (*GUIDES, "docs/standard/README.md"))
+def test_a_guide_types_only_what_ion_repo_offers(page: str) -> None:
+    labels = offered()
+    text = (ROOT / page).read_text(encoding="utf-8")
+    typed = re.findall(r"`([^`\n]+)`", re.sub(r"```.*?```", "", text, flags=re.S))
+    for block in re.findall(r"^```(?:console|sh)\n(.*?)^```", text, re.M | re.S):
+        typed += block.splitlines()
+
+    unknown = []
+    for line in typed:
+        command = line.split("#")[0]
+        for name, arguments in re.findall(
+            r"^(?:\$ )?(?:uvx --from \S+ )?ion[- ]repo ([a-z][a-z-]*)\b(.*)", command
+        ):
+            if name == "ci" and arguments.startswith(":"):
+                continue  # the verdict `ion repo ci` prints
+            if f"command {name}" not in labels and name != "grid":  # former name of `standard`
+                unknown.append(name)
+            unknown += [
+                f"{name} {option}"
+                for option in re.findall(r"(?<!\S)--[a-z][a-z-]*", arguments)
+                if f"option {name} {option}" not in labels
+            ]
+
+    assert unknown == [], page
+
+
+def test_the_index_of_the_docs_lists_every_guide() -> None:
+    index = (ROOT / "docs/README.md").read_text(encoding="utf-8")
+
+    assert [page for page in GUIDES if f"]({Path(page).name})" not in index] == ["docs/README.md"]
 
 
 def test_the_roadmap_shows_the_backlog_plan() -> None:
