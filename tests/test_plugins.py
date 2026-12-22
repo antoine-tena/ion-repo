@@ -13,7 +13,6 @@ CITING = (
     "plugins",
     "src",
     "README.md",
-    "README.fr.md",
     "CONTRIBUTING.md",
     "CLAUDE.md",
     ".claude/rules",

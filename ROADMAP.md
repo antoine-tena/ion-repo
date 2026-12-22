@@ -1,7 +1,5 @@
 # Roadmap
 
-[Français](ROADMAP.fr.md)
-
 Where ion-repo is going, and in what order. This page is drawn from
 [the backlog](docs/backlog/backlog.md#-releases), where every open ticket has its release (the 1,070
 [ion repo score ideas](docs/backlog/backlog.md#-ion-repo-score-the-thesis) included, made tickets; those of the Ion standard moved to ion-score on 13 December 2026),
@@ -45,7 +43,7 @@ the backlog it takes (its tickets). Something missing, or wanted sooner?
 | v0.4.11 | Never lets it rot, ion-repo first | kiln-bot runs ion-repo's workflows with write access in other people's repos: each commit it brings is proven first, and ion-repo's own workflows pass zizmor and carry provenance before anyone runs them. kiln-bot on a test repo is a box of the launch gate (ion-repo#T-03). Before that theme, this release moves everyone to Ion: the last `kiln-cli`, on antoine's request of 1 November 2026. | 3 tickets |
 | v0.4.13 | What the last sessions tripped on | Real sessions of late October hit these, each small: the release, the merge, a long session, a first `ion repo check`. They cost time now, so they go before the moves. | 10 tickets |
 | v0.4.14 | Ion all the way: the last kiln names, a family updated at once | The rename to Ion left names behind and made a family of repos slow to update; both are felt at every update, so they go before the moves, which ship through the same update. | 4 tickets |
-| v0.4.15 | A tool's piece reaches a repo: the small moves | The way decided in ion-repo#T-394 (docs/reference.md, "Pieces of other Ion tools") built into `ion repo new` and `ion repo update`, then proven on the three smallest moves. ⚠ breaking: skill names, each with a forward and its conversion in `ion repo update`. | 4 tickets |
+| v0.4.15 | A tool's piece reaches a repo: the small moves | The way decided in ion-repo#T-394 (docs/reference.md, "Pieces of other Ion tools") built into `ion repo new` and `ion repo update`, then proven on the three smallest moves. ⚠ breaking: skill names, each with a forward and its conversion in `ion repo update`. | 3 tickets |
 | v0.4.16 | The server in ion-host | The biggest move, alone in its release: production deployments depend on it. ⚠ breaking: the generated tree, the `deploy` question, `--vps`, with their conversion. | 1 ticket |
 | v0.4.17 | The grid in ion-score | The last move, after ion-repo runs on ion-render (ion-render#T-07, one engine at a time). It closes the map of the moves. | 2 tickets |
 | v0.4.18 | A client site's foundations: mail, dates, personal data | What annski and the booking site of emberstudio needed and the Django template lacks: mail that arrives, calendar dates that hold across daylight saving, a person's data exported and erased, the stack's versions in one checked file. | 1 ticket |
@@ -56,7 +54,7 @@ the backlog it takes (its tickets). Something missing, or wanted sooner?
 
 | Release | What it brings | Why together | Planned work |
 |---|---|---|---|
-| v0.5.0 | Public launch: the proof and the page | Milestone decided by antoine (16 October 2026), its content defined on 17 October: the version the launch waits for (ion-repo#T-03). The proof (ion-repo's own repos at 100) and the page that shows it, the potential line as its demo. No study and no new demo: the recorded demos stay (antoine, 30 October 2026). | 9 tickets |
+| v0.5.0 | Public launch: the proof and the page | Milestone decided by antoine (16 October 2026), its content defined on 17 October: the version the launch waits for (ion-repo#T-03). The proof (ion-repo's own repos at 100) and the page that shows it, the potential line as its demo. No study and no new demo: the recorded demos stay (antoine, 30 October 2026). | 8 tickets |
 | v0.5.1 | Before the launch: the rehearsal, and the bugs already known | Fixes only from here to the launch. | 12 tickets |
 | v0.5.2 | Before the launch: what the rehearsal found | The fixes of ion-repo#T-142, nothing else. | fixes as they come |
 | v0.5.3 | Launch day | Promoted two days before the launch by the next candidate: the version strangers install. Gate checked that evening at 20:00; nothing is promoted on launch day. | 1 ticket |
@@ -64,7 +62,7 @@ the backlog it takes (its tickets). Something missing, or wanted sooner?
 | v0.5.5 | A score you can trust: the false alarms of real repos, gone | Strangers' repos hold fixtures, vendored and generated code, templates, READMEs in other languages: each class of false alarm is handled once, in the engine, and stays fixed by a test; the reference repo's score in every note says when the standard moved. | 1 ticket |
 | v0.5.6 | Show your score | The image that travels by itself, and anyone's repo scored from its URL: the launch's visitors become its messengers. | 3 tickets |
 | v0.5.7 | Claude pays less per session | Context length is the cost (measured on 22 October): skills that run one ion-repo command, a ladder before writing code, context files kept under a budget, the score shown without Claude asking for it. | 5 tickets |
-| v0.5.8 | ion-repo never makes you wait | The same features, sooner: what was measured slow on 24 October (the suite every release waits for, the session start, `ion repo status`, each Bash call, the install), and the score's own start, benchmarked in CI. | 10 tickets |
+| v0.5.8 | ion-repo never makes you wait | The same features, sooner: what was measured slow on 24 October (the suite every release waits for, the session start, `ion repo status`, each Bash call, the install), and the score's own start, benchmarked in CI. | 9 tickets |
 | v0.5.9 | Updates you take without reading them | Asked at your pace, applied in one step, proven on real upgrade paths, the score before and after shown, Claude told what changed in its rules. | 6 tickets |
 
 <details><summary><b>v0.6.x</b> · 7 releases</summary>
@@ -85,7 +83,7 @@ the backlog it takes (its tickets). Something missing, or wanted sooner?
 
 | Release | What it brings | Why together | Planned work |
 |---|---|---|---|
-| v0.7.0 | Claude closes the gaps alone | Milestone decided by antoine (16 October 2026: Claude does the work in the repo), its content re-scoped to the vision: the roadmap worked unattended within a budget, each pull request kept to its places, the cost of a judgment gap measured, a fix made twice turned into a converter. | 5 tickets |
+| v0.7.0 | Claude closes the gaps alone | Milestone decided by antoine (16 October 2026: Claude does the work in the repo), its content re-scoped to the vision: the roadmap worked unattended within a budget, each pull request kept to its places, the cost of a judgment gap measured, a fix made twice turned into a converter. | 2 tickets |
 | v0.7.1 | Less code to carry | The vision's fourth pillar, measured before anything is built: the compressor's dry run, removals proven by types, tests and behaviour, the slimming rules promoted once precise. | 1 ticket |
 | v0.7.2 | Claude in the team's flow | A red CI made green on the machine, the roadmap as issues and good first issues, a summary a human reads in their language, a file other agents can read too. | 4 tickets |
 | v0.7.3 | The Ion standard kept current: its sources watched | Every week the sources are read, the data bundle refreshed, the rules whose sources moved flagged; each release note carries the standard's diff. | 1 ticket |

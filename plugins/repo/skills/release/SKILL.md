@@ -29,10 +29,21 @@ Ready a worktree before anything is pushed or deployed from it (`git worktree ad
 
 ## 3. Risks since previous release
 - **Migrations** (`*/migrations/`): schema, data, reversible? Deployment applies after backup; flag irreversible.
-- **Settings**: new env variables (`config(`, `runtimeConfig`, `.env.example`); check they exist in production before deploying.
+- **Settings**: new env variables (`config(`, `runtimeConfig`, `.env.example`); the host's secrets below cover what `.env.example` declares, check the others exist in production.
 - **API contract**: routes or fields removed or renamed in `openapi.json`; a cached front calls the old one. Deploy API, then front.
 - **Flags**: features shipped off, planned production state.
 - **Dependencies** added or major-bumped.
+
+**Host secrets**, at every deployment to a host, before the go-ahead: every name `.env.example` declares for what that host runs is set there. Names only: never open the host's `.env`, never read or print a value. From the release worktree, one `--example` per deployed `.env.example`:
+- Cloudflare Workers (`wrangler.jsonc`; from the front's folder; a `vars` entry of the config counts):
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/host_secrets.py" --example .env.example --wrangler wrangler.jsonc --set "ion repo token {name} --to 'pnpm exec wrangler secret put {name}'" -- pnpm exec wrangler secret list
+```
+- VPS (`<host>` and `<remotePath>` from `config/vps/project.json`):
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/host_secrets.py" --example backend/.env.example --set "ion repo token {name} --to 'ssh <host> \"{ echo; printf {name}=; cat; echo; } >> <remotePath>/backend/.env\"'" -- ssh -o BatchMode=yes <host> "sed -nE 's/^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)=..*/\2/p' <remotePath>/backend/.env"
+```
+Another host: the same script, with a command that lists the names one per line. Exit 1: the release stops; give the user each printed command, to run in their own terminal (`/repo:token`), then run the check again. Exit 2: nothing proven, say why. A variable marked `optional` (on its line or in the comment above) only warns: name it at the go-ahead. A commented-out line declares nothing. Never mark a variable optional to pass the check: that is the user's call.
 
 ## 4. Announcement
 Per `CLAUDE.md`, which keeps where it goes and how it is sent. Check it exists for `vX.Y.Z`, describes the risks found, promises neither work left out nor a feature behind a flag staying off. Otherwise write it on the release: through `/words:announce vX.Y.Z` when the `words` plugin is installed (`claude plugin list`), else by hand; either way **have the user approve the text**.
@@ -55,7 +66,11 @@ git push origin main vX.Y.Z && git worktree remove .claude/worktrees/main
 
 ## 8. Deploy
 Project's commands (often `scripts/ops/deploy-backend.sh --dry-run`, then without, then `deploy-frontend.sh`; dashboard alone: `deploy-frontend.sh` only), API before front. Then check: script's smoke test, production logs a few minutes (project's diagnosis skill if any), announcement visible. Breakage: back to the previous release via the project's procedure, and say so.
-No deployment (no `scripts/ops/deploy-*.sh`, nothing in `CLAUDE.md`): release ends at the tag on `main`; say so, go to step 9.
+**Prove the deployment started**: a merge into `main` is not one (a Git build tied to the repo's old owner builds nothing, silently).
+- Cloudflare Workers (`wrangler.jsonc`; the push deploys), right after the push, from the release worktree (the front's folder): `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/deployment_started.py" vX.Y.Z -- pnpm exec wrangler deployments list --json`. It reads for one minute. Exit 1, "no deployment started": stop, never wait longer; report it with the likely causes (Git build disconnected or tied to another repo, production branch other than `main`, build failed or still running) and the direct link to the settings, `https://dash.cloudflare.com/<account_id>/workers/services/view/<worker>/production/settings` (`ion host worker check <worker>`, when installed, compares the linked repo with `origin`). Exit 2: nothing proven, say why.
+- VPS: the running image's tag, the server's `/opt/<name>/DEPLOYED` (over `/host:prod-logs`'s connection), is `git rev-parse vX.Y.Z^{commit}`. Another commit: "no deployment started", stop, naming the deploy script's failure.
+
+No deployment (no `scripts/ops/deploy-*.sh`, no `wrangler.jsonc`, nothing in `CLAUDE.md`): release ends at the tag on `main`; say so, go to step 9.
 PyPI command (`.github/workflows/pypi.yml`, `ion repo set pypi_name=… pypi_publish=true`): pushed tag deploys, version `X.Y.Z` from `vX.Y.Z`. `gh run watch`, then check the JSON API `https://pypi.org/pypi/<pypi_name>/X.Y.Z/json` (the project HTML page returns 200 from an anti-bot page); a red run names its step. First tag needs either a `PYPI_TOKEN` secret in the `pypi` environment ("Entire account" to create the project, `/repo:token`), or a publisher on https://pypi.org/manage/account/publishing/ (repository, workflow `pypi.yml`, environment `pypi`). A PyPI version can never be re-uploaded: fix a broken one with the next tag.
 
 Actions blocked (billing): don't wait on a queued run, whose job can sit for minutes before the refusal shows in its annotations; `gh run cancel` it, so it cannot publish later, and publish from the machine. The repo stays untouched:
