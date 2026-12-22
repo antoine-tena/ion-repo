@@ -64,7 +64,7 @@ server to another. No runner does it.
 foreground mode. pitchfork is young, is a separate binary to install (25 MB), and leaves a
 supervisor running (about 20 MB of memory). The time gained alone would not justify the change.
 
-**Defect found in ours**, still on develop `c55c2525`: a `Procfile.dev` service with its own name
+**Defect found in ours**, still on develop `d5e191b9`: a `Procfile.dev` service with its own name
 and its own port crashes `ion repo dev` with `KeyError: 'web1'` (`Ports.moves()`,
 `src/ion_repo/dev/ports.py`). The timings above work around it by registering the three names.
 

@@ -1,7 +1,7 @@
 # ion-repo#T-359 · ion-repo's own engines weighed against existing tools: keep, wrap or replace
 - **Type**: task
 - **Priority**: 🟡 normal
-- **Status**: in progress — branch docs/t359-engines-weighed, since 2026-12-22
+- **Status**: in progress — branch docs/t359-engines-weighed, since 2026-12-22; report `docs/backlog/audit-engines-2026-12-22.md` written, left: open its proposed tickets, then merge
 - **Opened**: 2026-10-26
 - **Effort**: M · **Owner**: — · **Due**: —
 - **Origin**: antoine's answers of 26 October 2026 (Q5: "ion-repo must use as many tools as possible
