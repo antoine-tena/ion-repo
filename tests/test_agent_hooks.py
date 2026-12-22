@@ -187,3 +187,35 @@ def test_session_start_answers_agy_in_its_format(tmp_path: Path) -> None:
     answer = json.loads(result.stdout)
     assert list(answer) == ["injectSteps"]
     assert "[REPORT-TO-ION-REPO]" in answer["injectSteps"][0]["systemMessage"]["systemMessage"]
+
+
+def test_check_file_names_session_when_backlog_ticket_starts(tmp_path: Path) -> None:
+    repo = repo_on(tmp_path / "shop", "feat/t13-cart")
+    ticket = repo / "docs" / "backlog" / "tickets" / "shop-T-13-cart.md"
+    ticket.parent.mkdir(parents=True)
+    ticket.write_text(
+        "# shop#T-13 · Cart totals\n"
+        "- **Status**: in progress — branch feat/t13-cart, since 2026-10-30\n",
+        encoding="utf-8",
+    )
+    payload = {
+        "session_id": "sess-13",
+        "tool_name": "Edit",
+        "tool_input": {"file_path": str(ticket)},
+        "cwd": str(repo),
+    }
+    state = tmp_path / "state"
+    result = run_hook("check_file.py", payload, XDG_STATE_HOME=str(state), HOME=str(tmp_path))
+    assert result.returncode == 0
+    record = json.loads((state / "ion-repo" / "sessions" / "sess-13.json").read_text())
+    assert record["name"] == "shop#T-13: Cart totals"
+    assert record["branch"] == "feat/t13-cart"
+
+    ticket.write_text(
+        "# shop#T-14 · Another session's ticket\n"
+        "- **Status**: in progress — branch feat/t14-other, since 2026-10-30\n",
+        encoding="utf-8",
+    )
+    run_hook("check_file.py", payload, XDG_STATE_HOME=str(state), HOME=str(tmp_path))
+    record = json.loads((state / "ion-repo" / "sessions" / "sess-13.json").read_text())
+    assert record["name"] == "shop#T-13: Cart totals"

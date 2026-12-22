@@ -287,6 +287,25 @@ def test_a_nuxt_front_groups_chunks_and_guards_image_sizes(tmp_path: Path) -> No
         assert term in rules
 
 
+@pytest.mark.parametrize("stack", [("cli", "none"), ("none", "none")])
+def test_a_description_with_a_colon_keeps_the_plugin_s_skill_readable(
+    tmp_path: Path, stack: tuple[str, str]
+) -> None:
+    backend, frontend = stack
+    root = generate(
+        tmp_path / "demo",
+        backend=backend,
+        frontend=frontend,
+        claude_plugin=True,
+        plugin_root=backend == "none",
+        description='A tool: it "counts" birds.',
+    )
+
+    (skill,) = root.glob("**/skills/run/SKILL.md")
+    header = yaml.safe_load(skill.read_text().split("---")[1])
+    assert "A tool, it 'counts' birds" in header["description"]
+
+
 def test_default_stack_is_django_and_nuxt(tmp_path: Path) -> None:
     project_dir = generate(tmp_path / "demo")
 
@@ -1028,6 +1047,14 @@ def test_no_deployment_cites_no_deploy_workflow(tmp_path: Path) -> None:
     assert not (project_dir / "scripts").exists()
 
 
+def test_project_rules_include_code_ladder(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo")
+
+    rules = (project_dir / ".claude/rules/ion-repo/project.md").read_text()
+    assert "[CODE-LADDER]" in rules
+    assert "validation at boundaries" in rules
+
+
 def test_large_files_kept_on_purpose_pass_the_size_ceiling(tmp_path: Path) -> None:
     default = generate(tmp_path / "default")
     hooks = yaml.safe_load((default / ".pre-commit-config.yaml").read_text())["repos"][0]["hooks"]
@@ -1063,21 +1090,23 @@ def test_protected_branches_replace_develop_beside_main_in_pre_commit(tmp_path: 
 
 
 @pytest.mark.parametrize(("bot", "cron"), [("weekly", "0 6 * * 1"), ("monthly", "0 6 1 * *")])
-def test_kiln_bot_runs_on_its_schedule_and_is_off_by_default(
+def test_ion_repo_bot_runs_on_its_schedule_and_is_off_by_default(
     tmp_path: Path, bot: str, cron: str
 ) -> None:
     """ion-repo#T-59: off by default (a private repo pays its minutes), the answer kept only when
     set."""
     default = generate(tmp_path / "default")
-    assert not (default / ".github/workflows/kiln-bot.yml").exists()
+    assert not (default / ".github/workflows/ion-repo-bot.yml").exists()
     assert "update_bot" not in (default / ".copier-answers.yml").read_text()
 
     project = generate(tmp_path / bot, update_bot=bot)
-    workflow = yaml.safe_load((project / ".github/workflows/kiln-bot.yml").read_text())
+    workflow = yaml.safe_load((project / ".github/workflows/ion-repo-bot.yml").read_text())
     assert workflow[True]["schedule"] == [{"cron": cron}]
     job = workflow["jobs"]["bot"]
     assert job["uses"].startswith("antoine-tena/ion-repo/.github/workflows/bot.yml@")
-    assert job["secrets"] == {"token": "${{ secrets.KILN_BOT_TOKEN }}"}
+    assert job["secrets"] == {
+        "token": "${{ secrets.ION_REPO_BOT_TOKEN || secrets.KILN_BOT_TOKEN }}"
+    }
     assert f"update_bot: {bot}" in (project / ".copier-answers.yml").read_text()
 
 
@@ -1175,7 +1204,10 @@ def test_a_django_backend_tests_strictly_fast_and_in_random_order(tmp_path: Path
     assert declared == {"quarantine", "money"}
     dev = tomllib.loads((project_dir / "backend/pyproject.toml").read_text())["dependency-groups"]
     names = {re.split(r"[<>=]", requirement)[0] for requirement in dev["dev"]}
-    assert {"pytest-randomly", "pytest-rerunfailures", "pytest-timeout"} <= names
+    assert {"pytest-randomly", "pytest-rerunfailures", "pytest-timeout", "pytest-xdist"} <= names
+    conftest = (project_dir / "backend/conftest.py").read_text()
+    assert "MD5PasswordHasher" in conftest
+    assert "locmem.EmailBackend" in conftest
 
 
 def test_a_fastapi_backend_ships_none_of_the_django_test_setup(tmp_path: Path) -> None:

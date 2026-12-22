@@ -35,7 +35,7 @@ def test_a_bare_machine_gets_the_command_the_catalogue_and_the_plugin(
     install.install_machine()
 
     assert machine == [
-        ["uv", "tool", "install", "ion-repo"],
+        ["uv", "tool", "install", "git+https://github.com/antoine-tena/ion-repo"],
         ["claude", "plugin", "marketplace", "add", "antoine-tena/ion-repo"],
         ["claude", "plugin", "install", "repo@ion-repo", "--scope", "user"],
     ]

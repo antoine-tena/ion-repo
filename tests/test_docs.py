@@ -11,11 +11,11 @@ from types import ModuleType
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-READMES = ("README.md", "README.fr.md")
-# The reference, in each language: everything ion-repo offers, looked up there.
-REFERENCES = ("docs/reference.md", "docs/reference.fr.md")
+READMES = ("README.md",)
+# The reference: everything ion-repo offers, looked up there.
+REFERENCES = ("docs/reference.md",)
 # Where ion-repo goes, for people who never open the backlog: the releases drawn from its plan.
-ROADMAPS = ("ROADMAP.md", "ROADMAP.fr.md")
+ROADMAPS = ("ROADMAP.md",)
 DOCS = (*READMES, *REFERENCES, *ROADMAPS, "CONTRIBUTING.md")
 MARKETPLACE = json.loads((ROOT / ".claude-plugin/marketplace.json").read_text())
 
@@ -149,20 +149,6 @@ def test_a_readme_reads_as_written_by_a_person(readme: str) -> None:
     assert sales == [], f"{readme}: {sales}, a fact says it better"
 
 
-def test_both_readmes_say_the_same_things() -> None:
-    english, french = ((ROOT / name).read_text(encoding="utf-8") for name in READMES)
-
-    def outline(text: str) -> list[object]:
-        return [
-            len(re.findall(r"^## ", text, re.M)),
-            len(re.findall(r"^- ", text, re.M)),
-            re.findall(r'src="(docs/assets/[^"]+)"', text),
-            len(re.findall(r"^\| ", text, re.M)),
-        ]
-
-    assert outline(english) == outline(french), "README.fr.md follows README.md"
-
-
 def test_the_roadmap_shows_the_backlog_plan() -> None:
     drawn = script("roadmap").draw()
 
@@ -192,9 +178,9 @@ def test_cited_workflows_exist() -> None:
         assert cited <= workflows, (name, sorted(cited - workflows))
 
 
-# --- The reference describes everything ion-repo offers, at the release it is, in both languages
-# (antoine, 19 October 2026: "the README kept entirely up to date, every time"). A command,
-# option, setting, skill, hook, output style, plugin or workflow added without its line fails here.
+# --- The reference describes everything ion-repo offers, at the release it is (antoine,
+# 19 October 2026: "the README kept entirely up to date, every time"). A command, option,
+# setting, skill, hook, output style, plugin or workflow added without its line fails here.
 # Former names kept for old repos: their new names are documented instead.
 LEGACY = frozenset({"--sauter", "--sans-pousser", "--garder", "--statut", "--poste"})
 
@@ -260,17 +246,8 @@ def test_the_docs_quote_the_release_they_describe() -> None:
         assert quoted <= {version}, f"{name} quotes ion-repo at {quoted}, the release is {version}"
 
 
-@pytest.mark.parametrize(
-    ("readme", "reference", "comparison"),
-    [
-        ("README.md", "docs/reference.md", "comparison.md"),
-        ("README.fr.md", "docs/reference.fr.md", "comparison.fr.md"),
-    ],
-)
-def test_comparison_pages_cover_every_tool_and_are_linked(
-    readme: str, reference: str, comparison: str
-) -> None:
-    text = (ROOT / "docs" / comparison).read_text(encoding="utf-8")
+def test_the_comparison_page_covers_every_tool_and_is_linked() -> None:
+    text = (ROOT / "docs/comparison.md").read_text(encoding="utf-8")
     for tool in (
         "OpenSSF Scorecard",
         "SonarQube",
@@ -280,7 +257,7 @@ def test_comparison_pages_cover_every_tool_and_are_linked(
         "repolinter",
         "CHAOSS",
     ):
-        assert tool in text, f"{comparison} misses {tool}"
+        assert tool in text, f"comparison.md misses {tool}"
     assert [w for w in SALES_WORDS if re.search(rf"\b{w}\b", text, re.I)] == []
-    assert f"](docs/{comparison})" in (ROOT / readme).read_text(encoding="utf-8")
-    assert f"]({comparison})" in (ROOT / reference).read_text(encoding="utf-8")
+    assert "](docs/comparison.md)" in (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "](comparison.md)" in (ROOT / "docs/reference.md").read_text(encoding="utf-8")

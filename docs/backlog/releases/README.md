@@ -6,8 +6,8 @@ work on his machine first), so no release below carries a date. Every open ticke
 1,070 [kiln score ideas](../kiln-score-the-thesis.md) included: each became a box of a ticket (a ticket of its own, or the existing ticket
 it extended; those of the grid moved to ion-score on 13 December 2026, [moved.md](../moved.md)) in the release it was planned in (antoine, 25 October
 2026: everything a ticket, in one format, in its place). A milestone takes its minor in the release
-that reaches it, so the work leading to it carries the minor before: the organisation view of v0.7.0
-ships as v0.6.x. The road to the grid's other milestones (every common stack, any CI) is in
+that reaches it, so the work leading to it carries the minor before: the organisation view of v0.9.0
+ships as v0.8.x. The road to the grid's other milestones (every common stack, any CI) is in
 ion-score's own backlog, with its tickets. The launch's releases (v0.5.0 to v0.5.4) keep their order:
 they are what a launch needs, whenever it comes, and what comes after them is written for after it.
 Once antoine sets a date, they are dated back from it, and he may move other releases ahead of them. The public view of this plan is

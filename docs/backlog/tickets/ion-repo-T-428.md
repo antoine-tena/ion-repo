@@ -12,19 +12,21 @@ Every Bash call starts two Python processes (`branch_guard.py`, `rtk.py`), every
 one (`protect_files.py`). The `repo` plugin's mod (`plugins/repo/hooks/chat.tsx`) already runs
 inside Claude Code: a `tool.check` there costs no process at all. The other Ion tools have no
 hooks; only `repo` is concerned.
-- [ ] Found first, with a throwaway mod and `claude plugin test`: what a mod may do. Read files
+- [x] Found first, with a throwaway mod and `claude plugin test`: what a mod may do. Read files
   and git state, start a process (`rtk`, `ruff`), rewrite a tool's input as `rtk.py` does, deny
-  with a reason Claude reads, add context at `session.start` / `prompt.submit`.
-- [ ] `branch_guard`, `rtk` and `protect_files` moved into the mod's `tool.check` if it can do
-  their job, measured before and after; ion-repo#T-183 is then done by this ticket. Otherwise
-  this box goes to `rejected.md` with why, and ion-repo#T-183 stays.
+  with a reason Claude reads, add context at `session.start` / `prompt.submit`
+  (`docs/claude-code-mods.md`, 2026-12-22).
+- [ ] The branch guard and `protect_files` moved into the mod first, measured before and after on the
+  same machine; then rtk. rtk alone was tried (`perf/t428-mod-hooks`, bea859d3) and left out: since
+  ion-repo#T-183 guard and rtk share one Python process, so it saved none; and a mod's `tool.call` runs
+  before `PreToolUse`, so the guard would read `rtk git commit` and `rtk git add -A`, which it does not
+  recognise. Not worth it once measured: this box goes to `rejected.md` with why.
 - [ ] The context hooks (`session_start`, `reminders`, `others`, `paused`, `place`,
   `first_prompt`) moved too only if the mod reads what they read and it is faster.
 - [ ] Left as they are: `check_file.py` unless a mod can start `ruff`, the status line (no mod
   component draws it).
 - [ ] The old script paths stay as relays: open sessions call the hooks in the main tree, and
-  `tests/test_plugins.py` checks them. Both references and the repo map in `CLAUDE.md`
+  `tests/test_plugins.py` checks them. The reference and the repo map in `CLAUDE.md`
   updated in the same branch.
-- [ ] What the boxes find about the mod API (each event's props, `$` and the shape of what
-  `$.process.run` returns, how `claude plugin test` calls a handler) kept in one reference page of
-  the repo: four sessions of 3 November 2026 rediscovered it from the binary (`/learn:distill`).
+- [x] What the boxes find about the mod API kept in one reference page of the repo
+  (`docs/claude-code-mods.md`).
