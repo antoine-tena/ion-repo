@@ -1,8 +1,7 @@
 # ion-repo#T-30 · README and English docs for strangers, with the demos already recorded
 - **Type**: task
 - **Priority**: 🟠 important
-- **Status**: in progress — branch docs/t30-docs-for-strangers, since 2026-12-22: guides, pages of
-  the standard and comparison done; the README's first screen proposed below, not applied
+- **Status**: todo — since 2026-12-22 the guides, the standard's pages and the comparison are on develop; left: the README's first screen (proposed below), the default branch, a good first issue, the kiln-bot recording
 - **Opened**: 2026-10-16
 - **Effort**: L · **Owner**: @antoine-tena · **Due**: —
 - **Origin**: ion-repo#T-03 prerequisites; issues #37 and #38; rewritten 17 October 2026 for the vision

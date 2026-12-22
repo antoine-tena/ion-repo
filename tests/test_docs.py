@@ -1,6 +1,7 @@
 """The public docs follow the code: a renamed command, plugin or workflow fails here."""
 
 import argparse
+import hashlib
 import importlib.util
 import json
 import re
@@ -12,6 +13,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 READMES = ("README.md",)
+APACHE_2_SHA256 = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
 # The reference: everything ion-repo offers, looked up there.
 REFERENCES = ("docs/reference.md",)
 # Where ion-repo goes, for people who never open the backlog: the releases drawn from its plan.
@@ -321,3 +323,37 @@ def test_the_docs_quote_the_release_they_describe() -> None:
     for name, text in docs().items():
         quoted = set(re.findall(r"antoine-tena/ion-repo/\S+?@v(\d+\.\d+\.\d+)", text))
         assert quoted <= {version}, f"{name} quotes ion-repo at {quoted}, the release is {version}"
+
+
+def test_ion_repo_is_dual_licensed_and_template_output_is_mit_zero() -> None:
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert pyproject["project"]["license"] == "MIT OR Apache-2.0"
+    assert pyproject["project"]["license-files"] == ["LICENSE-MIT", "LICENSE-APACHE"]
+    assert not (ROOT / "LICENSE").exists()
+    mit_text = (ROOT / "LICENSE-MIT").read_text(encoding="utf-8")
+    assert "NathanBarrachin" in mit_text
+    assert "HarshRajSinghania" in mit_text
+    assert "SakarPaisen" in mit_text
+    # The official text, word for word: https://www.apache.org/licenses/LICENSE-2.0.txt
+    apache = (ROOT / "LICENSE-APACHE").read_bytes()
+    assert hashlib.sha256(apache).hexdigest() == APACHE_2_SHA256
+    for name in ("README.md", "CONTRIBUTING.md"):
+        text = (ROOT / name).read_text(encoding="utf-8")
+        assert "LICENSE-MIT" in text and "LICENSE-APACHE" in text and "MIT-0" in text, name
+
+
+def test_the_comparison_page_covers_every_tool_and_is_linked() -> None:
+    text = (ROOT / "docs/comparison.md").read_text(encoding="utf-8")
+    for tool in (
+        "OpenSSF Scorecard",
+        "SonarQube",
+        "Codacy",
+        "DeepSource",
+        "Snyk",
+        "repolinter",
+        "CHAOSS",
+    ):
+        assert tool in text, f"comparison.md misses {tool}"
+    assert [w for w in SALES_WORDS if re.search(rf"\b{w}\b", text, re.I)] == []
+    assert "](docs/comparison.md)" in (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "](comparison.md)" in (ROOT / "docs/reference.md").read_text(encoding="utf-8")
