@@ -27,3 +27,12 @@ Also `src/kiln/`, the `kiln` alias of `ion-repo` and `kiln_move.py`'s state in `
 - [x] ion-score first: `WAIVERS_FILE` (`kiln-waivers.toml`, read under both names), `kiln.report-gaps`,
   `~/.cache/kiln/{worktrees,forge}`, `.git/kiln/fix` (ion-score 0.1.2); then `ion repo update`
   renames the file (breaking: the generated tree) (2026-11-03).
+- [x] The CI's git note is `ion-repo ci: …`, `kiln ci: …` still read, and still written while a
+  repo's own deploy gate reads only that (2026-12-22).
+- [x] `ion-repo-bot` (workflow `ion-repo-bot.yml`, branch `ion-repo/bot`, `ION_REPO_BOT_TOKEN`
+  with `KILN_BOT_TOKEN` still read) (2026-12-22).
+- [x] ion-repo's own CI is `ion-repo.yml`; the drawn images are `docs/assets/ion-repo-*`
+  (2026-12-22).
+- [ ] The two recorded demos (`docs/assets/kiln-new.*`, `kiln-rescue.*`): tapes typing `ion repo`,
+  recorded again (`kiln-rescue` runs a real Claude Code session) and renamed, at the next candidate
+  that shows them.

@@ -3,10 +3,13 @@ date."""
 
 import argparse
 import datetime
+import os
 import re
+import shlex
 import sys
 import time
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn
 
@@ -39,6 +42,7 @@ COMMAND_GROUPS = (
             "dev",
             "open",
             "check",
+            "test",
             "preview",
             "clones",
             "ci",
@@ -54,7 +58,7 @@ COMMAND_GROUPS = (
             "completion",
         ),
     ),
-    ("The grid", ("grid", "score", "fix", "bot")),
+    ("The Ion standard", ("standard", "score", "fix", "modernize", "bot")),
     ("All repos", ("status", "update --all", "version")),
 )
 FLEET_UPDATE_ROLE = "update every ion-repo repo, merged straight away"
@@ -64,6 +68,8 @@ EXAMPLES = (
     "ion repo set podman=true",
     "ion repo set --global             # this machine's settings",
 )
+# Kept as an alias for older docs and skills.
+COMMAND_ALIASES = {"grid": "standard"}
 # French names of kiln 0.3, still accepted with a warning until the next minor release.
 LEGACY_COMMANDS = {"contrat": "contract"}
 LEGACY_OPTIONS = {
@@ -83,7 +89,7 @@ NO_RECAP_COMMANDS = frozenset(
         "doctor",
         "version",
         "waive",
-        "grid",
+        "standard",
         "score",
         "fix",
         "pause",
@@ -92,9 +98,11 @@ NO_RECAP_COMMANDS = frozenset(
         "open",
         "frame",
         "eval-skills",
+        "modernize",
         "bot",
         "clones",
         "preview",
+        "test",
     }
 )
 HELP_FLAGS: tuple[list[str], ...] = ([], ["-h"], ["--help"])
@@ -155,9 +163,11 @@ def _sentence(formatter: argparse.HelpFormatter, source: object) -> str:
 
 
 def modernize(arguments: Sequence[str]) -> list[str]:
-    """The arguments with the names of kiln 0.3 replaced by today's, each one flagged."""
+    """The arguments with aliases and kiln 0.3 names replaced by today's."""
     modern = list(arguments)
-    if modern and modern[0] in LEGACY_COMMANDS:
+    if modern and modern[0] in COMMAND_ALIASES:
+        modern[0] = COMMAND_ALIASES[modern[0]]
+    elif modern and modern[0] in LEGACY_COMMANDS:
         modern[0] = _flag_legacy(modern[0], LEGACY_COMMANDS[modern[0]])
     options = LEGACY_OPTIONS.get(modern[0], {}) if modern else {}
     for index, argument in enumerate(modern[1:], start=1):
@@ -183,6 +193,11 @@ def _size(value: str) -> str:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="ion repo", description=__doc__)
     parser.add_argument("-V", "-v", "--version", action=_VersionAction)
+    parser.add_argument(
+        "--plain",
+        action="store_true",
+        help="plain output: no color, no spinner, no box drawing, words instead of symbols",
+    )
     commands = parser.add_subparsers(dest="command", parser_class=_KilnParser)
     _add_new_command(commands)
     adopt_parser = commands.add_parser("adopt", help="bring an existing repo under ion-repo")
@@ -199,6 +214,10 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("publish", help="create the private GitHub repo and protect its branches")
     _add_update_command(commands)
     _add_dev_command(commands)
+    test_parser = commands.add_parser("test", help="run the project's tests")
+    test_parser.add_argument(
+        "--changed", action="store_true", help="only the tests the edits touch"
+    )
     check_parser = commands.add_parser("check", help="run the project's checks")
     check_parser.add_argument(
         "--tests", action="store_true", help="the test suites too (the release runs them)"
@@ -244,8 +263,14 @@ def build_parser() -> argparse.ArgumentParser:
     version_parser.add_argument(
         "--urgent", action="store_true", help="promote: no soak nor repo, the CI green only"
     )
-    version_parser.add_argument(
+    version_step = version_parser.add_mutually_exclusive_group()
+    version_step.add_argument(
         "--minor", action="store_true", help="the next one is a milestone: bump the minor"
+    )
+    version_step.add_argument(
+        "--stable",
+        action="store_true",
+        help="leave 0.x for 1.0.0 (needs the `## v1.0.0` note stating the promise)",
     )
     doctor_parser = commands.add_parser(
         "doctor", help="diagnose this machine and the repo, with the fixes"
@@ -253,9 +278,10 @@ def build_parser() -> argparse.ArgumentParser:
     doctor_parser.add_argument(
         "--fix", action="store_true", help="apply the safe fixes, after one confirmation"
     )
-    _add_grid_command(commands)
+    _add_standard_command(commands)
     _add_score_command(commands)
     _add_fix_command(commands)
+    _add_modernize_command(commands)
     _add_bot_command(commands)
     _add_pause_command(commands)
     _add_token_command(commands)
@@ -291,36 +317,52 @@ def build_parser() -> argparse.ArgumentParser:
     _add_session_command(commands)
     _add_waive_command(commands)
     completion_parser = commands.add_parser(
-        "completion", help="shell completion script (eval it in ~/.bashrc)"
+        "completion", help="shell completion script (bash, zsh, or fish)"
     )
     completion_parser.add_argument(
-        "shell", nargs="?", default="bash", choices=["bash"], help="target shell (default: bash)"
+        "shell",
+        nargs="?",
+        default="bash",
+        choices=["bash", "zsh", "fish"],
+        help="target shell (default: bash)",
     )
     for choice in commands._choices_actions:
         commands.choices[choice.dest].description = choice.help
     return parser
 
 
-def generate_bash_completion() -> str:
-    """Bash completion script drawn from the parser: commands, then their options and choices."""
+def _subcommand_completions() -> list[tuple[str, str, list[str], list[str]]]:
+    """Return (name, description, sorted options, sorted positional choices) per command."""
     subparsers = next(
         action
         for action in build_parser()._actions
         if isinstance(action, argparse._SubParsersAction)
     )
-    cases: list[str] = []
+    entries: list[tuple[str, str, list[str], list[str]]] = []
     for name, subparser in sorted(subparsers.choices.items()):
-        words: set[str] = set()
+        options: set[str] = set()
+        choices: set[str] = set()
         for action in subparser._actions:
-            words.update(action.option_strings)
+            options.update(action.option_strings)
             if not action.option_strings and action.choices:
-                words.update(str(choice) for choice in action.choices)
+                choices.update(str(choice) for choice in action.choices)
+        description = (subparser.description or "").replace("\n", " ").strip()
+        entries.append((name, description, sorted(options), sorted(choices)))
+    return entries
+
+
+def generate_bash_completion() -> str:
+    """Bash completion script drawn from the parser: commands, then their options and choices."""
+    entries = _subcommand_completions()
+    cases = []
+    for name, _, options, choices in entries:
+        words = " ".join(sorted([*options, *choices]))
         cases.append(
             f"        {name})\n"
-            f'            COMPREPLY=( $(compgen -W "{" ".join(sorted(words))}" -- "$cur") )\n'
+            f'            COMPREPLY=( $(compgen -W "{words}" -- "$cur") )\n'
             f"            ;;"
         )
-    commands = " ".join(sorted(subparsers.choices))
+    commands = " ".join(name for name, _, _, _ in entries)
     return f"""# ion-repo bash completion: eval "$(ion-repo completion bash)"
 _kiln_completion() {{
     local cur="${{COMP_WORDS[COMP_CWORD]}}"
@@ -336,11 +378,84 @@ _kiln_completion() {{
 complete -F _kiln_completion ion-repo kiln"""
 
 
+def generate_zsh_completion() -> str:
+    """Zsh completion script drawn from the parser: commands, then their options and choices."""
+    entries = _subcommand_completions()
+    command_lines = []
+    cases = []
+    for name, description, options, choices in entries:
+        escaped_desc = description.replace("'", "'\\''")
+        entry = f"'{name}:{escaped_desc}'" if escaped_desc else f"'{name}'"
+        command_lines.append(f"            {entry}")
+        words = " ".join(shlex.quote(word) for word in [*options, *choices])
+        cases.append(f"        {name})\n            compadd -- {words}\n            ;;")
+    return f"""#compdef ion-repo kiln
+# ion-repo zsh completion: eval "$(ion-repo completion zsh)"
+_ion_repo_completion() {{
+    local -a commands
+    if (( CURRENT == 2 )); then
+        commands=(
+{"\n".join(command_lines)}
+        )
+        _describe 'command' commands
+        return
+    fi
+    case "${{words[2]}}" in
+{"\n".join(cases)}
+    esac
+}}
+# A fresh ~/.zshrc (macOS) has not started zsh's completion system yet.
+if (( ! $+functions[compdef] )); then
+    autoload -Uz compinit && compinit
+fi
+compdef _ion_repo_completion ion-repo kiln"""
+
+
+def _escape_fish(text: str) -> str:
+    return text.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$")
+
+
+def generate_fish_completion() -> str:
+    """Fish completion script drawn from the parser: commands, then their options and choices."""
+    entries = _subcommand_completions()
+    lines = [
+        "# ion-repo fish completion: ion-repo completion fish | source",
+        "for cmd in ion-repo kiln",
+        "    complete -c $cmd -e",
+    ]
+    for name, description, _, _ in entries:
+        desc = _escape_fish(description)
+        lines.append(f'    complete -c $cmd -f -n "__fish_use_subcommand" -a "{name}" -d "{desc}"')
+    for name, _, options, choices in entries:
+        cond = f"__fish_seen_subcommand_from {name}"
+        for opt in options:
+            if opt.startswith("--"):
+                lines.append(f'    complete -c $cmd -n "{cond}" -l "{opt[2:]}"')
+            elif opt.startswith("-") and len(opt) == 2:
+                lines.append(f'    complete -c $cmd -n "{cond}" -s "{opt[1:]}"')
+            elif opt.startswith("-"):
+                lines.append(f'    complete -c $cmd -n "{cond}" -o "{opt[1:]}"')
+        if choices:
+            lines.append(f'    complete -c $cmd -n "{cond}" -a "{" ".join(choices)}"')
+    lines.append("end")
+    return "\n".join(lines)
+
+
+def generate_completion(shell: str = "bash") -> str:
+    """Shell completion script for bash, zsh, or fish."""
+    generators = {
+        "bash": generate_bash_completion,
+        "zsh": generate_zsh_completion,
+        "fish": generate_fish_completion,
+    }
+    return generators[shell]()
+
+
 def _dispatch_version(arguments: argparse.Namespace, root: Path) -> None:
     if arguments.action == "cut":
         from ion_repo import shipping
 
-        shipping.cut(root, milestone=arguments.minor)
+        shipping.cut(root, milestone=arguments.minor, stable=arguments.stable)
     elif arguments.action == "promote":
         from ion_repo import shipping
 
@@ -348,7 +463,7 @@ def _dispatch_version(arguments: argparse.Namespace, root: Path) -> None:
     else:
         from ion_repo import release
 
-        release.show_release_status(root, milestone=arguments.minor)
+        release.show_release_status(root, milestone=arguments.minor, stable=arguments.stable)
 
 
 def _dispatch_score(arguments: argparse.Namespace) -> None:
@@ -358,13 +473,19 @@ def _dispatch_score(arguments: argparse.Namespace) -> None:
 
     # Only a person at a terminal says yes: a script or a Claude session is never asked.
     score_cli.run_score(arguments, input if is_interactive() else None, sys.stdout)
+    if not (arguments.json or arguments.badge or arguments.roadmap or arguments.rule):
+        from ion_repo import quality_sheet
+
+        print(ui.paint(quality_sheet.grid_date_line(), ui.STONE))
 
 
-def _add_grid_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
+def _add_standard_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
     from ion_score import cli as score_cli
 
     score_cli.add_grid_arguments(
-        commands.add_parser("grid", help="the rules ion-repo holds as the best, with sources")
+        commands.add_parser(
+            "standard", help="the Ion standard: the rules ion-repo holds as the best, with sources"
+        )
     )
 
 
@@ -374,7 +495,7 @@ def _add_score_command(commands: argparse._SubParsersAction[_KilnParser]) -> Non
     score_cli.add_score_arguments(
         commands.add_parser(
             "score",
-            help="any repo measured against the grid, in seconds, no token",
+            help="any repo measured against the Ion standard, in seconds, no token",
         )
     )
 
@@ -389,10 +510,24 @@ def _add_fix_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
     )
 
 
+def _add_modernize_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
+    from ion_repo.modernize import commands as modernize_commands
+
+    modernize_commands.add_arguments(
+        commands.add_parser(
+            "modernize",
+            help="the roadmap's gaps: worked unattended, kept in scope, their cost measured",
+        )
+    )
+
+
 def _add_bot_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
     bot_parser = commands.add_parser(
         "bot",
-        help="kiln-bot's run: ion repo update and ion repo fix on kiln/bot, for one pull request",
+        help=(
+            "ion-repo-bot's run: ion repo update and ion repo fix on ion-repo/bot,"
+            " for one pull request"
+        ),
     )
     bot_parser.add_argument(
         "path", type=Path, nargs="?", default=Path(), help="the repo (default: here)"
@@ -614,6 +749,17 @@ def _add_ci_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
         "--cold", action="store_true", help="ignore the tool caches kept between runs"
     )
     ci_parser.add_argument("--status", action="store_true", help="verdict only, no replay")
+    ci_parser.add_argument(
+        "--fix",
+        action="store_true",
+        help="red: Claude Code fixes it on a new branch, after you typed ok three times",
+    )
+    ci_parser.add_argument(
+        "--attempts", type=int, metavar="N", help="--fix: at most N attempts (default: 3)"
+    )
+    ci_parser.add_argument(
+        "--budget", type=float, metavar="USD", help="--fix: at most this many dollars (default: 2)"
+    )
 
 
 def _add_dev_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
@@ -632,18 +778,31 @@ def _add_dev_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
         "--only", type=lambda names: names.split(","), help="these processes only (django,nuxt)"
     )
     dev_parser.add_argument("-f", "--follow", action="store_true", help="logs: keep following")
-    dev_parser.add_argument("--containers", action="store_true", help="the whole stack in podman")
+    dev_parser.add_argument(
+        "--containers", action="store_true", help="the whole stack in podman or docker"
+    )
+    dev_parser.add_argument(
+        "--all", action="store_true", help="status: every worktree of this repo"
+    )
+    dev_parser.add_argument(
+        "--others", action="store_true", help="stop: every other worktree of this repo"
+    )
+    dev_parser.add_argument("--port", action="append", help="choose a port (PORT or SERVICE=PORT)")
 
 
 def _check_dev_arguments(arguments: argparse.Namespace) -> None:
     if arguments.action != "logs" and (arguments.service or arguments.follow):
         raise KilnError("a service and --follow go with ion repo dev logs")
-    starting = arguments.foreground or arguments.containers or arguments.only
+    if arguments.all and arguments.action != "status":
+        raise KilnError("--all goes with ion repo dev status")
+    if arguments.others and arguments.action != "stop":
+        raise KilnError("--others goes with ion repo dev stop")
+    starting = arguments.foreground or arguments.containers or arguments.only or arguments.port
     if arguments.action is not None and starting:
-        options = "--foreground, --only and --containers"
+        options = "--foreground, --only, --port and --containers"
         raise KilnError(f"{options} start the project, not ion repo dev {arguments.action}")
-    if arguments.containers and arguments.only:
-        raise KilnError("--containers runs the whole stack: no --only")
+    if arguments.containers and (arguments.only or arguments.port):
+        raise KilnError("--containers runs the whole stack: no --only or --port")
 
 
 def _add_update_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
@@ -770,7 +929,7 @@ def dispatch(arguments: argparse.Namespace) -> list[str]:
     `update`, costs 0.4 s on its own, which `status`, `doctor` or `--version` need not pay).
     Returns the next steps to show after the recap, if any."""
     if arguments.command == "completion":
-        print(generate_bash_completion())
+        print(generate_completion(arguments.shell))
         return []
     _show_banner(arguments)
     if arguments.command == "new":
@@ -782,7 +941,7 @@ def dispatch(arguments: argparse.Namespace) -> list[str]:
         from ion_repo import doctor
 
         doctor.run_doctor(Path.cwd(), fix=arguments.fix)
-    elif arguments.command == "grid":
+    elif arguments.command == "standard":
         from ion_score import cli as score_cli
 
         score_cli.run_grid(arguments, sys.stdout)
@@ -792,6 +951,10 @@ def dispatch(arguments: argparse.Namespace) -> list[str]:
         from ion_score import cli as score_cli
 
         score_cli.run_fix(arguments)
+    elif arguments.command == "modernize":
+        from ion_repo.modernize import commands as modernize_commands
+
+        modernize_commands.dispatch(arguments)
     elif arguments.command == "bot":
         from ion_repo import bot
 
@@ -902,9 +1065,16 @@ def _dispatch_in_repo(arguments: argparse.Namespace, root: Path) -> None:
             only=arguments.only,
             follow=arguments.follow,
             service=arguments.service,
+            all_worktrees=arguments.all,
+            others=arguments.others,
+            port=arguments.port,
         )
     elif command == "check":
         _dispatch_check(root, arguments)
+    elif command == "test":
+        from ion_repo import changed_tests
+
+        changed_tests.run_tests(root, changed_only=arguments.changed)
     elif command == "preview":
         from ion_repo import sites
 
@@ -1040,6 +1210,11 @@ def _dispatch_check(root: Path, arguments: argparse.Namespace) -> None:
 def _dispatch_ci(root: Path, arguments: argparse.Namespace) -> None:
     from ion_repo import ci
 
+    if arguments.fix:
+        _dispatch_ci_fix(root, arguments)
+        return
+    if arguments.attempts is not None or arguments.budget is not None:
+        raise KilnError("--attempts and --budget go with --fix")
     if arguments.status:
         if not ci.show_verdict(root, arguments.revision):
             sys.exit(EXIT_FAILURE)
@@ -1060,6 +1235,24 @@ def _dispatch_ci(root: Path, arguments: argparse.Namespace) -> None:
     )
     print("\n" + verdict.render(), end="")
     if not verdict.is_success:
+        sys.exit(EXIT_FAILURE)
+
+
+def _dispatch_ci_fix(root: Path, arguments: argparse.Namespace) -> None:
+    from ion_repo import ci
+    from ion_repo.ci import fix
+
+    if arguments.status or arguments.revision == "status" or arguments.keep:
+        raise KilnError("--fix replays the CI: no status, no --keep")
+    skipped_jobs = frozenset(arguments.skip)
+    ci.require_known_jobs(root, skipped_jobs)
+    bounds = fix.Attempts(
+        fix.DEFAULT_ATTEMPTS if arguments.attempts is None else arguments.attempts,
+        fix.DEFAULT_BUDGET_USD if arguments.budget is None else arguments.budget,
+        skipped_jobs,
+        arguments.cold,
+    )
+    if not fix.fix_ci(root, arguments.revision, bounds, should_push=not arguments.no_push):
         sys.exit(EXIT_FAILURE)
 
 
@@ -1121,32 +1314,69 @@ def show_home(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def main() -> None:
+def _strip_plain(arguments: Sequence[str]) -> tuple[list[str], bool]:
+    """Extracts `--plain` anywhere before `--` so it works before or after a subcommand."""
+    cleaned: list[str] = []
+    plain = False
+    after_separator = False
+    for arg in arguments:
+        if arg == "--":
+            after_separator = True
+        if not after_separator and arg == "--plain":
+            plain = True
+            continue
+        cleaned.append(arg)
+    return cleaned, plain
+
+
+@contextmanager
+def _plain_mode(enabled: bool) -> Iterator[None]:
+    if not enabled:
+        yield
+        return
+    had_no_color = "NO_COLOR" in os.environ
+    previous = os.environ.get("NO_COLOR")
+    os.environ["NO_COLOR"] = "1"
     try:
-        parser = build_parser()
-        if sys.argv[1:] in HELP_FLAGS:
-            show_home(parser)
-            return
-        arguments = parser.parse_args(modernize(sys.argv[1:]))
-        started = time.monotonic()
+        yield
+    finally:
+        if had_no_color and previous is not None:
+            os.environ["NO_COLOR"] = previous
+        elif not had_no_color:
+            os.environ.pop("NO_COLOR", None)
+
+
+def main() -> None:
+    raw_args, plain = _strip_plain(sys.argv[1:])
+    with _plain_mode(plain):
         try:
-            steps = dispatch(arguments)
-        except KilnError:
-            _recap(arguments, started, succeeded=False)
-            raise
-        _recap(arguments, started, succeeded=True)
-        if steps:
-            ui.panel("Next steps", steps)
-        if not _is_report(arguments):
-            tool_update.offer(arguments.command)
-    except KilnError as error:
-        ui.error(str(error))
-        sys.exit(EXIT_FAILURE)
-    except KeyboardInterrupt:
-        # Ctrl-C: the cleanups already ran on the way out (copies, containers), no traceback.
-        print()
-        ui.note("Interrupted.")
-        sys.exit(EXIT_INTERRUPTED)
+            parser = build_parser()
+            if raw_args in HELP_FLAGS:
+                show_home(parser)
+                return
+            arguments = parser.parse_args(modernize(raw_args))
+            started = time.monotonic()
+            try:
+                steps = dispatch(arguments)
+            except KilnError:
+                _recap(arguments, started, succeeded=False)
+                raise
+            _recap(arguments, started, succeeded=True)
+            if steps:
+                ui.panel("Next steps", steps)
+            if not _is_report(arguments):
+                tool_update.offer(arguments.command)
+        except KilnError as error:
+            if ui.is_styled(sys.stderr):
+                ui.error(str(error))
+            else:
+                ui.write_line(f"ion-repo: {error}", sys.stderr)
+            sys.exit(EXIT_FAILURE)
+        except KeyboardInterrupt:
+            # Ctrl-C: the cleanups already ran on the way out (copies, containers), no traceback.
+            print()
+            ui.note("Interrupted.")
+            sys.exit(EXIT_INTERRUPTED)
 
 
 def _is_report(arguments: argparse.Namespace) -> bool:

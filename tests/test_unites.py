@@ -560,6 +560,19 @@ def test_machine_settings_are_parsed_and_checked() -> None:
         apply_machine(UserConfig(), ["system=windows"])
 
 
+def test_the_pace_of_update_reminders_is_a_machine_setting() -> None:
+    from ion_repo.config import UserConfig, load_config, save_config
+    from ion_repo.machine import apply_machine, only_machine_keys
+
+    assert only_machine_keys(["update-reminders=daily"])
+    updated = apply_machine(UserConfig(), ["update-reminders=daily"])
+    assert updated.update_reminders == "daily"
+    save_config(updated)
+    assert load_config().update_reminders == "daily"
+    with pytest.raises(KilnError, match="each, daily, weekly"):
+        apply_machine(UserConfig(), ["update_reminders=monthly"])
+
+
 def test_machine_keys_of_before_kiln_0_4_are_still_accepted() -> None:
     from ion_repo.config import UserConfig
     from ion_repo.machine import apply_machine
@@ -673,7 +686,7 @@ def test_doctor_knows_kilns_own_repo(tmp_path: Path) -> None:
 
 
 def test_dev_prefixes_line_up_outside_a_terminal() -> None:
-    assert service_prefix("nuxt", 6, ui.FIRE) == "nuxt   │ "
+    assert service_prefix("nuxt", 6, ui.FIRE) == "nuxt   : "
 
 
 def test_next_version_bumps_the_patch_in_0x_even_when_breaking() -> None:
