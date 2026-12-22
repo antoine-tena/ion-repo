@@ -53,12 +53,8 @@ Status notes (2026-12-16):
 - `uv run pytest -q` on the 16 cores, load 5.6 at the start (other sessions, not at rest), one run:
   117 s, 1,422 passed, 108 skipped, 3 failed. The 90 s target is not reached and not measured at rest.
   Longest tests 15 to 18 s (`test_deleted_skips.py`, `test_moved_dirs.py`, `test_adopt.py`).
-- The 3 failures also fail alone (`-n 0`), on code of develop (this branch changes this ticket only):
-  `test_install.py::test_a_bare_machine_gets_the_command_the_catalogue_and_the_plugin` (expects
-  `uv tool install ion-repo`, the command installs from GitHub),
-  `test_token.py::test_generate_saves_and_pipes_without_printing` (its fake `subprocess.run` refuses
-  `cwd`), `test_update_conflicts.py::test_the_follow_up_of_a_conflict_runs_the_converters`
-  (`git config statusline.ci` outside a git repo).
+- Those 3 failures were develop's own; all three pass on 2026-12-22 (`test_token.py`'s fake `subprocess.run`
+  now lets git through).
 
 ## Files
 - `tests/conftest.py` — edit (compilation memo, render cache)
