@@ -1,7 +1,7 @@
 # ion-repo#T-144 · Checks as fast as they are precise: oxlint, TypeScript 7, ty or pyrefly, measured
 - **Type**: improvement
 - **Priority**: 🟡 normal
-- **Status**: todo
+- **Status**: in progress — branch feat/t144-fast-checks-measured, since 2026-12-22
 - **Opened**: 2026-10-18
 - **Effort**: M · **Owner**: @antoine-tena · **Due**: —
 - **Origin**: vision of 17 October 2026, doctrine 11 ("the fastest, at equal precision"; on the
