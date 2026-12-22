@@ -11,11 +11,16 @@ default, the user's language when the output is for people who read it, e.g. a F
 1. **Who reads it**: a Claude Code session (here or in another repo), a subagent, a system prompt
    (API, an app), another model or tool. Guess it from the request; ask one short question only
    when the answer changes the prompt and nothing gives it.
-2. **Gather before writing**: the facts this session already holds go into the prompt (paths,
+2. **Nobody on it already**, before a prompt that starts work (a session or a subagent): run
+   `python3 "${CLAUDE_PLUGIN_ROOT}/hooks/others.py"` (the sessions open on this repo, with their
+   branch and name) and `git worktree list` in the target repo, read the ticket's `**Status**`
+   when there is one, and look back for a prompt already given in this conversation. When one
+   covers the same work, say which (session, branch or prompt) and ask before writing another.
+3. **Gather before writing**: the facts this session already holds go into the prompt (paths,
    ticket IDs, commands, the decision taken and the options turned down, what was tried and
    failed): the reader starts cold. Read a file rather than guess it; never invent a fact. A
    secret or real personal data never goes in.
-3. **Write it**, plain and direct, as a brief to a smart colleague who knows nothing of this
+4. **Write it**, plain and direct, as a brief to a smart colleague who knows nothing of this
    conversation:
    - **Goal** first, in one or two sentences, with **why** it matters: the reason lets the
      model make the right call in cases the prompt didn't foresee.
@@ -31,7 +36,7 @@ default, the user's language when the output is for people who read it, e.g. a F
    - Long material (a log, a document, data) goes in XML tags (`<log>…</log>`), before the
      question about it. No shouting (CAPITALS, "CRITICAL"), no padding, no role play unless it
      sets real expertise; as short as the task allows, as long as it needs.
-4. **Sessions on backlog tickets** skip steps 2 and 3: the ticket is the brief. Run
+5. **Sessions on backlog tickets** skip steps 3 and 4: the ticket is the brief. Run
    `ion repo session <repo>#T-NN [<repo>#T-NN…]` in the tickets' repo and give the line it prints,
    in a single `bash` block. It opens in the repo's main tree, names the session after the
    tickets, takes the effort and branch from the ticket's `**Session**` field (else `low` for XS
@@ -46,7 +51,7 @@ default, the user's language when the output is for people who read it, e.g. a F
      gets `--note "Leave <files> alone (<repo>#T-NN, another session)."`: what only holds now
      goes in a note, never in the ticket.
    - Above each line, one line: its tickets, its effort and why.
-5. **Give it** ready to use, then one or two lines: the choices made (reader, language, what was
+6. **Give it** ready to use, then one or two lines: the choices made (reader, language, what was
    left out). For any other Claude Code session:
    - Write the prompt with the Write tool to `/tmp/<repo>-<subject>-prompt.md`, overwritten at each
      new version: a multi-line command pasted from the terminal comes back indented, and a heredoc
