@@ -1,7 +1,7 @@
 # ion-repo#T-354 · Fast CI: the generated test suites in parallel
 - **Type**: improvement
 - **Priority**: 🟡 normal
-- **Status**: todo
+- **Status**: todo — since 2026-12-22 nothing is left out of the replay; left: the measure on the reference repo (a long full run, worthless on a shared machine) and TE19 (ion-score)
 - **Opened**: 2026-10-26
 - **Effort**: M · **Owner**: — · **Due**: —
 - **Origin**: antoine's answers of 26 October 2026 (Q85: "CI is always the longest, but it matters a
@@ -16,5 +16,6 @@
   comment beside `addopts` says when to add `-n auto --dist worksteal`.
 - [ ] TE19 `PARALLEL-TESTS` promoted, judged only on a suite long enough to gain (ion-score).
 - [ ] Measured on a copy of the reference repo, before and after.
-- [ ] What `ion repo ci` does not replay yet, said on 26 October: the end-to-end job (its own
-  services), the `infra` and `sbom` workflows.
+- [x] What `ion repo ci` does not replay yet, said on 26 October: the end-to-end job (its own
+  services, replayed since 29 November), the `infra` workflow (replayed already) and `sbom`
+  (feat/t458-t354-ci-progress, 2026-12-22: informative as on GitHub).
