@@ -19,7 +19,7 @@ from pathlib import Path
 from ion_score import ui
 from ion_score.waivers import Waivers, load
 
-from ion_repo import adopted, rehearsal
+from ion_repo import adopted, palette, rehearsal
 from ion_repo.charter.config import CHARTER_FILE, LEGACY_CHARTER_FILE
 from ion_repo.check import run_checks
 from ion_repo.config import load_config
@@ -182,7 +182,7 @@ class ReleaseStatus:
 
 def show_status(code_dir: Path) -> None:
     header = " ".join(f"{title:<{width}}" for title, width in STATUS_COLUMNS) + " stack"
-    print(" ", ui.paint(header.upper(), ui.STONE, bold=True))
+    print(" ", ui.paint(header.upper(), palette.TITLE, bold=True))
     edge = is_edge()
     with ThreadPoolExecutor(max_workers=32) as pool:
         latest_future = pool.submit(latest_release)
@@ -273,7 +273,7 @@ def _waiver_count(waivers: Waivers) -> str:
 def show_releases(code_dir: Path) -> None:
     """Lists every repo of the code folder with what it has to release and what blocks it."""
     header = " ".join(f"{title:<{width}}" for title, width in RELEASE_COLUMNS) + " blockers"
-    print(" ", ui.paint(header.upper(), ui.STONE, bold=True))
+    print(" ", ui.paint(header.upper(), palette.TITLE, bold=True))
     roots = [repo.root for repo in find_repos(code_dir)] + find_adopted(code_dir)
     ready_count = 0
     blocked_count = 0
@@ -352,6 +352,8 @@ def _license_name(root: Path, answers: dict[str, object]) -> str:
         return configured
     if (root / "LICENSE").is_file() or (root / "LICENSE.md").is_file():
         return "LICENSE"
+    if pair := sorted(path.name for path in root.glob("LICENSE-*")):
+        return " + ".join(pair)
     return "—"
 
 

@@ -357,6 +357,25 @@ def test_a_nuxt_front_groups_chunks_and_guards_image_sizes(tmp_path: Path) -> No
         assert term in rules
 
 
+@pytest.mark.parametrize("stack", [("cli", "none"), ("none", "none")])
+def test_a_description_with_a_colon_keeps_the_plugin_s_skill_readable(
+    tmp_path: Path, stack: tuple[str, str]
+) -> None:
+    backend, frontend = stack
+    root = generate(
+        tmp_path / "demo",
+        backend=backend,
+        frontend=frontend,
+        claude_plugin=True,
+        plugin_root=backend == "none",
+        description='A tool: it "counts" birds.',
+    )
+
+    (skill,) = root.glob("**/skills/run/SKILL.md")
+    header = yaml.safe_load(skill.read_text().split("---")[1])
+    assert "A tool, it 'counts' birds" in header["description"]
+
+
 def test_default_stack_is_django_and_nuxt(tmp_path: Path) -> None:
     project_dir = generate(tmp_path / "demo")
 

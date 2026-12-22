@@ -1,0 +1,56 @@
+name: Watch
+
+# Weekly technology watch (ion-repo#T-363): collects candidates without tokens and opens or
+# updates one issue per week (`Watch, week N`); nothing on an empty week.
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .watch-state.json
+          key: watch-state-${{ github.run_id }}
+          restore-keys: watch-state-
+      - name: Collect candidates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run scripts/watch.py --state .watch-state.json --markdown watch-body.md
+      - name: Open or update weekly issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          if [ ! -s watch-body.md ]; then
+            echo "Empty week, nothing to post."
+            exit 0
+          fi
+          WEEK=$(date -u +%V)
+          TITLE="Watch, week ${WEEK#0}"
+          EXISTING=$(gh issue list -R "$GITHUB_REPOSITORY" --state open \
+            --search "in:title \"$TITLE\"" --json number,title \
+            --jq ".[] | select(.title == \"$TITLE\") | .number" | head -n 1)
+          if [ -n "$EXISTING" ]; then
+            # A second run of the week only finds what the first had not seen: added below it.
+            gh issue view -R "$GITHUB_REPOSITORY" "$EXISTING" --json body --jq .body > week.md
+            grep '^- ' watch-body.md >> week.md
+            gh issue edit -R "$GITHUB_REPOSITORY" "$EXISTING" --body-file week.md
+          else
+            gh issue create -R "$GITHUB_REPOSITORY" --title "$TITLE" --body-file watch-body.md
+          fi
