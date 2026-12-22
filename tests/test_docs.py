@@ -244,3 +244,20 @@ def test_the_docs_quote_the_release_they_describe() -> None:
     for name, text in docs().items():
         quoted = set(re.findall(r"antoine-tena/ion-repo/\S+?@v(\d+\.\d+\.\d+)", text))
         assert quoted <= {version}, f"{name} quotes ion-repo at {quoted}, the release is {version}"
+
+
+def test_the_comparison_page_covers_every_tool_and_is_linked() -> None:
+    text = (ROOT / "docs/comparison.md").read_text(encoding="utf-8")
+    for tool in (
+        "OpenSSF Scorecard",
+        "SonarQube",
+        "Codacy",
+        "DeepSource",
+        "Snyk",
+        "repolinter",
+        "CHAOSS",
+    ):
+        assert tool in text, f"comparison.md misses {tool}"
+    assert [w for w in SALES_WORDS if re.search(rf"\b{w}\b", text, re.I)] == []
+    assert "](docs/comparison.md)" in (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "](comparison.md)" in (ROOT / "docs/reference.md").read_text(encoding="utf-8")
