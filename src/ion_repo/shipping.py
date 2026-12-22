@@ -232,8 +232,8 @@ def bump_package(pyproject: Path, version: str) -> None:
 
 
 # The public docs quote ion-repo's workflows at the release they describe.
-# The docs of each language: the README shows ion-repo, the reference holds everything.
-DOCS_BY_LANGUAGE = (("README.md", "docs/reference.md"), ("README.fr.md", "docs/reference.fr.md"))
+# The README shows ion-repo, the reference holds everything.
+DOCS_BY_LANGUAGE = (("README.md", "docs/reference.md"),)
 READMES = tuple(name for docs in DOCS_BY_LANGUAGE for name in docs)
 DOCS_QUOTING_RELEASES = (*READMES, "CONTRIBUTING.md")
 DOCS_RELEASE_REF = re.compile(r"(antoine-tena/ion-repo/\S+?)@v\d+\.\d+\.\d+(?:-rc\.\d+)?\b")
@@ -330,25 +330,17 @@ def _tag_candidate(root: Path, version: str, tags: list[Tag]) -> None:
 README_UNCHANGED_MARKER = "<!-- readme: unchanged"
 # A drop in the reference repo's score stops the candidate until explained with this marker.
 REFERENCE_DROP_MARKER = "<!-- reference-drop:"
+# Copies of the reference repo: not in /tmp, often held in memory.
+REFERENCE_COPIES = Path.home() / ".cache" / "ion-repo"
 REFERENCE_LINE = re.compile(
     r"^- Reference repo:\s*(?:(\d+)\s*→\s*)?(\d+),\s*and\s*(\d+)\s*with\s*`ion repo fix`\.?$",
     re.MULTILINE,
 )
 
 
-def previous_reference_score(changelog: str, *, before_version: str | None = None) -> int | None:
-    """The reference repo's score in the most recent release entry (skipping `before_version`)."""
-    text = changelog
-    if before_version is not None:
-        headings = list(ENTRY_HEADING.finditer(changelog))
-        for index, heading in enumerate(headings):
-            if heading.group(1) == before_version:
-                next_pos = (
-                    headings[index + 1].start() if index + 1 < len(headings) else len(changelog)
-                )
-                text = changelog[next_pos:]
-                break
-    match = REFERENCE_LINE.search(text)
+def previous_reference_score(changelog: str) -> int | None:
+    """The reference repo's score in the most recent release entry that states one."""
+    match = REFERENCE_LINE.search(changelog)
     return int(match.group(2)) if match else None
 
 
@@ -359,13 +351,20 @@ def format_reference_line(current: int, after_fix: int, previous: int | None = N
     return f"- Reference repo: {current}, and {after_fix} with `ion repo fix`."
 
 
-def _score_json(tree: Path, target: Path, env: dict[str, str]) -> int:
-    output = capture(["uv", "run", "ion-repo", "score", "--json", str(target)], tree, env)
+def _score_json(tree: Path, target: Path) -> int:
+    output = capture(["uv", "run", "ion-repo", "score", "--json", str(target)], tree)
     data = json.loads(output)
     score = data.get("score")
     if not isinstance(score, int):
         raise KilnError(f"reference_repo has no numeric score: {target}")
     return score
+
+
+def _keep_origin(source: Path, copy: Path) -> None:
+    """The copy names the same GitHub repo: its settings count in both scores, not in one."""
+    if "origin" in capture(["git", "remote"], source).split():
+        url = capture(["git", "remote", "get-url", "origin"], source)
+        run(["git", "remote", "set-url", "origin", url], copy)
 
 
 def _measure_reference_repo(tree: Path, reference_repo: Path) -> tuple[int, int]:
@@ -374,17 +373,19 @@ def _measure_reference_repo(tree: Path, reference_repo: Path) -> tuple[int, int]
     if not reference_repo.is_dir():
         raise KilnError(f"reference_repo not found: {reference_repo}")
     env = {key: value for key, value in os.environ.items() if key != "VIRTUAL_ENV"}
-    current = _score_json(tree, reference_repo, env)
-    with tempfile.TemporaryDirectory(prefix="ion-repo-ref-") as tmp:
+    current = _score_json(tree, reference_repo)
+    REFERENCE_COPIES.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="reference-", dir=REFERENCE_COPIES) as tmp:
         copy = Path(tmp) / reference_repo.name
         run(["git", "clone", "-q", "--no-local", str(reference_repo), str(copy)], Path(tmp))
+        _keep_origin(reference_repo, copy)
         run(["uv", "run", "ion-repo", "fix", str(copy)], tree, env)
         fix_branches = capture(
             ["git", "branch", "--list", "ion-repo/fix-*", "--format=%(refname:short)"], copy
         ).split()
         if fix_branches:
             run(["git", "switch", "-q", fix_branches[0]], copy)
-        after_fix = _score_json(tree, copy, env)
+        after_fix = _score_json(tree, copy)
     return current, after_fix
 
 
@@ -437,9 +438,9 @@ def _require_public_rehearsal(root: Path) -> None:
 
 
 def _require_readme_update(tree: Path, version: str, tags: list[Tag]) -> None:
-    """The first candidate of a release changes the docs of each language, its README or its
-    reference: they describe everything ion-repo offers at the release it is (antoine, 19 October
-    2026). A fix candidate (`-rc.2`…) may not."""
+    """The first candidate of a release changes the docs, its README or its reference: they describe
+    everything ion-repo offers at the release it is (antoine, 19 October 2026). A fix candidate
+    (`-rc.2`…) may not."""
     if _last_candidate(version, tags) is not None:
         return
     earlier = [tag for tag in tags if Version(tag.version.base_version) < Version(version)]

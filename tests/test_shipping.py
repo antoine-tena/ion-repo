@@ -249,7 +249,7 @@ def test_a_release_whose_readmes_say_nothing_new_is_not_tagged(repo: Path) -> No
 
     with pytest.raises(
         KilnError,
-        match=r"neither README\.md nor docs/reference\.md, README\.fr\.md nor .* since v0\.1\.0",
+        match=r"neither README\.md nor docs/reference\.md changed since v0\.1\.0",
     ):
         shipping.cut(repo)
     assert "v0.1.1-rc.1" not in git(repo, "tag")
@@ -343,7 +343,6 @@ def test_reference_repo_line_and_previous_score() -> None:
     )
 
     assert shipping.previous_reference_score(changelog) == 61
-    assert shipping.previous_reference_score(changelog, before_version="0.2.0") == 58
     assert shipping.format_reference_line(61, 74, 58) == (
         "- Reference repo: 58 → 61, and 74 with `ion repo fix`."
     )
@@ -415,35 +414,41 @@ def test_cut_stops_candidate_on_reference_score_drop_until_explained(
 def test_measure_reference_repo_runs_read_only_and_fixes_local_copy(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Real git, the real `capture` and `run` signatures: only ion-repo's commands are played."""
     ref = tmp_path / "ref"
     ref.mkdir()
-    commands: list[tuple[list[str], Path]] = []
+    git(ref, "init", "-q")
+    git(ref, "remote", "add", "origin", "https://example.org/ref.git")
+    git(ref, "commit", "-q", "--allow-empty", "-m", "chore: start")
+    real_capture, real_run = shipping.capture, shipping.run
+    scored: list[tuple[Path, str]] = []
 
-    def fake_capture(cmd: list[str], cwd: Path, *_: object) -> str:
-        commands.append((cmd, cwd))
-        if cmd[:4] == ["uv", "run", "ion-repo", "score"]:
-            target = Path(cmd[-1])
-            return '{"score": 58}' if target == ref else '{"score": 74}'
-        if cmd[:3] == ["git", "branch", "--list"]:
-            return "ion-repo/fix-2026-10-17"
-        return ""
+    def play_capture(command: list[str], cwd: Path) -> str:
+        if command[:4] != ["uv", "run", "ion-repo", "score"]:
+            return real_capture(command, cwd)
+        target = Path(command[-1])
+        scored.append((target, git(target, "remote", "get-url", "origin")))
+        fixed = git(target, "branch", "--show-current").startswith("ion-repo/fix-")
+        return '{"score": 74}' if fixed else '{"score": 58}'
 
-    def fake_run(cmd: list[str], cwd: Path, *_: object) -> None:
-        commands.append((cmd, cwd))
+    def play_run(command: list[str], cwd: Path, env: dict[str, str] | None = None) -> None:
+        if command[:4] == ["uv", "run", "ion-repo", "fix"]:
+            git(Path(command[-1]), "branch", "ion-repo/fix-2026-10-17")
+            return
+        real_run(command, cwd, env)
 
-    monkeypatch.setattr(shipping, "capture", fake_capture)
-    monkeypatch.setattr(shipping, "run", fake_run)
+    monkeypatch.setattr(shipping, "capture", play_capture)
+    monkeypatch.setattr(shipping, "run", play_run)
+    monkeypatch.setattr(shipping, "REFERENCE_COPIES", tmp_path / "cache")
 
-    current, after_fix = shipping._measure_reference_repo(tmp_path, ref)
+    assert shipping._measure_reference_repo(tmp_path, ref) == (58, 74)
 
-    assert (current, after_fix) == (58, 74)
-    assert commands[0][0] == ["uv", "run", "ion-repo", "score", "--json", str(ref)]
-    assert commands[1][0][:4] == ["git", "clone", "-q", "--no-local"]
-    assert commands[2][0][:4] == ["uv", "run", "ion-repo", "fix"]
-    assert commands[3][0][:3] == ["git", "branch", "--list"]
-    assert commands[4][0] == ["git", "switch", "-q", "ion-repo/fix-2026-10-17"]
-    assert commands[5][0][:5] == ["uv", "run", "ion-repo", "score", "--json"]
-    assert Path(commands[5][0][-1]) != ref
+    (measured, url), (copy, copy_url) = scored
+    assert measured == ref
+    assert copy.parent.parent == tmp_path / "cache"
+    assert url == copy_url
+    assert not copy.exists()
+    assert "ion-repo/fix" not in git(ref, "branch")
 
 
 def test_measure_reference_repo_fails_when_path_is_missing(tmp_path: Path) -> None:

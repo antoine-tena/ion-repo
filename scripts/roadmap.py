@@ -1,12 +1,12 @@
-"""Draw the release plan of `ROADMAP.md` and `ROADMAP.fr.md` from the backlog.
+"""Draw the release plan of `ROADMAP.md` from the backlog.
 
     uv run python scripts/roadmap.py
 
 The plan lives in `docs/backlog/releases/`, a file per release (`/repo:backlog plan`); the
 roadmap shows it to people who never open the backlog: each release with what it
 brings and why its work goes together, grouped by milestone. Only the part between the markers
-is drawn, the same in both languages (the backlog is written in English); the words around it are
-written by hand. `tests/test_docs.py` fails when the roadmap no longer shows the plan.
+is drawn; the words around it are written by hand. `tests/test_docs.py` fails when the roadmap
+no longer shows the plan.
 """
 
 from pathlib import Path
@@ -14,7 +14,7 @@ from pathlib import Path
 from ion_repo import tracker
 
 ROOT = Path(__file__).resolve().parent.parent
-ROADMAPS = (ROOT / "ROADMAP.md", ROOT / "ROADMAP.fr.md")
+ROADMAPS = (ROOT / "ROADMAP.md",)
 START = "<!-- roadmap:start: drawn from docs/backlog/releases/ by scripts/roadmap.py -->"
 END = "<!-- roadmap:end -->"
 # The milestones whose releases are shown open; the later ones fold, for a page that reads.

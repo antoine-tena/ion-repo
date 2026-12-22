@@ -13,6 +13,7 @@ on the way is noted for the end.
 
 - The working tree is clean. Branch `refactor/prune-<scope>` the way the project's rules say
   (`/repo:worktree`, or a plain branch where they forbid worktrees).
+- `git branch -a --no-merged <integration>` and `git diff --shortstat <integration>...<branch>`: list these branches to the user and warn against starting while a large branch stays unmerged — better merged first.
 - Run the project's tests, type check, lint and build (`ion repo check --all --tests`; the build only when the project has one), and keep the results. Red: stop and say so,
   nothing could prove a removal afterwards. A main journey with no test: suggest `/repo:safeguard`
   first; without it, remove only what a test executes and list the rest in the plan.
