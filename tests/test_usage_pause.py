@@ -27,7 +27,9 @@ def hook(**more: object) -> str:
         return ""
     answer = json.loads(done.stdout)["hookSpecificOutput"]
     assert answer["hookEventName"] == payload["hook_event_name"]
-    return answer["additionalContext"]
+    context = answer["additionalContext"]
+    assert isinstance(context, str)
+    return context
 
 
 def usage_file() -> Path:

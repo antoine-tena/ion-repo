@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
@@ -39,7 +40,7 @@ def repo(tmp_path: Path) -> Path:
     return root
 
 
-def hook(payload: dict[str, object], **env: str) -> str:
+def hook(payload: Mapping[str, object], **env: str) -> str:
     done = subprocess.run(
         [sys.executable, str(HOOK)],
         input=json.dumps(payload),
@@ -66,7 +67,9 @@ def stop(repo: Path, **more: object) -> str:
         return ""
     answer = json.loads(output)
     assert answer["decision"] == "block"
-    return answer["reason"]
+    reason = answer["reason"]
+    assert isinstance(reason, str)
+    return reason
 
 
 def test_only_what_the_session_added_is_told(repo: Path) -> None:

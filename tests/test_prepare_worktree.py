@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from ion_repo import worktree
+from ion_repo.dev import ports
 
 
 def _git(cwd: Path, *args: str) -> None:
@@ -43,6 +44,33 @@ def test_worktree_copies_ignored_env_and_skips_tracked_example(
     )
     assert (created / "frontend" / ".vercel" / "project.json").read_text(encoding="utf-8") == "{}\n"
     assert capsys.readouterr().out.strip().splitlines()[-1] == str(created)
+
+
+def test_worktree_shifts_copied_env_ports_by_worktree_offset(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "develop")
+    (repo / ".gitignore").write_text(".env\n.env.*\n", encoding="utf-8")
+    _git(repo, "add", ".gitignore")
+    _git(repo, "commit", "-q", "-m", "init")
+
+    (repo / ".env").write_text(
+        "# local ports\n"
+        "PORT=8000\n"
+        'NUXT_PORT="3000"\n'
+        "API_URL=http://localhost:8000/api\n"
+        "TIMEOUT=3000\n",
+        encoding="utf-8",
+    )
+
+    created = worktree.create_worktree(repo, "feat/port-check")
+    offset = ports.port_offset("feat-port-check")
+
+    copied = (created / ".env").read_text(encoding="utf-8")
+    assert f"PORT={8000 + offset}" in copied
+    assert f'NUXT_PORT="{3000 + offset}"' in copied
+    assert f"API_URL=http://localhost:{8000 + offset}/api" in copied
+    assert "TIMEOUT=3000" in copied
 
 
 def test_worktree_attaches_a_branch_that_already_exists(tmp_path: Path) -> None:
