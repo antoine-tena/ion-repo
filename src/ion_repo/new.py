@@ -10,7 +10,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ion_repo import engine, github, install, project_context, questions
-from ion_repo.config import load_config
+from ion_repo.agents import COMMANDS, agents_in
+from ion_repo.config import CLAUDE, load_config
 from ion_repo.contract import generate_api_contract
 from ion_repo.deps import lock_dependencies
 from ion_repo.pieces import apply_pieces
@@ -118,13 +119,18 @@ def next_steps(request: NewProjectRequest, root: Path) -> list[str]:
     if not request.should_install:
         lines.append("ion repo install")
     lines.append("ion repo dev" if stack.dev_commands() else "ion repo check")
-    lines.append("claude")
+    agents = agents_in(read_answers(root))
+    if not agents:
+        # Nobody to prompt: what a person does next, in the order it pays.
+        lines += ["ion repo score --roadmap", "", "AGENTS.md says how the repo works."]
+    lines += [COMMANDS[agent] for agent in agents]
     project_type = str(read_answers(root).get("project_type", "app"))
     prompt = FIRST_PROMPTS.get(project_type, FIRST_PROMPTS["app"])
     if stack.backend == stack.frontend == NO_FRAMEWORK:
         prompt = PLUGIN_FIRST_PROMPT
-    lines += ["", f'A first prompt to try: "{prompt}"']
-    if shutil.which("claude") is None:
+    if agents:
+        lines += ["", f'A first prompt to try: "{prompt}"']
+    if CLAUDE in agents and shutil.which("claude") is None:
         lines.append(f"Claude Code is not installed: {CLAUDE_CODE_INSTALL} ({CLAUDE_CODE_DOCS})")
     if not (root / ".git" / "refs" / "remotes").is_dir():
         lines.append("A GitHub repo when you want one: ion repo publish")
