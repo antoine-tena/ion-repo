@@ -47,7 +47,7 @@ def test_saves_token_with_mask_chmod_600_and_git_exclude(
     out = capsys.readouterr().out
     assert "••••••" in out
     assert "(17 chars)" in out
-    assert "✓ Token saved in .pypi/token" in out
+    assert "Token saved in .pypi/token" in out
     assert "pypi-secret-12345" not in out
 
 
@@ -114,7 +114,7 @@ def test_to_command_pipes_without_writing_to_disk(
 
     assert received == [(["wrangler", "secret", "put", "API_KEY"], "cf_token_999")]
     assert not (repo / ".cloudflare" / "token").exists()
-    assert "✓ Token sent to wrangler" in capsys.readouterr().out
+    assert "Token sent to wrangler" in capsys.readouterr().out
 
 
 def test_generate_saves_and_pipes_without_printing(
@@ -148,4 +148,4 @@ def test_generate_saves_and_pipes_without_printing(
     assert received == [saved]
     out = capsys.readouterr().out
     assert saved not in out
-    assert "✓ Token saved in .access/token and sent to wrangler" in out
+    assert "Token saved in .access/token and sent to wrangler" in out
