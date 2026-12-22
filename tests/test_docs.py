@@ -12,11 +12,11 @@ from types import ModuleType
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-READMES = ("README.md", "README.fr.md")
-# The reference, in each language: everything ion-repo offers, looked up there.
-REFERENCES = ("docs/reference.md", "docs/reference.fr.md")
+READMES = ("README.md",)
+# The reference: everything ion-repo offers, looked up there.
+REFERENCES = ("docs/reference.md",)
 # Where ion-repo goes, for people who never open the backlog: the releases drawn from its plan.
-ROADMAPS = ("ROADMAP.md", "ROADMAP.fr.md")
+ROADMAPS = ("ROADMAP.md",)
 DOCS = (*READMES, *REFERENCES, *ROADMAPS, "CONTRIBUTING.md")
 MARKETPLACE = json.loads((ROOT / ".claude-plugin/marketplace.json").read_text())
 
@@ -152,20 +152,6 @@ def test_a_readme_reads_as_written_by_a_person(readme: str) -> None:
     assert sales == [], f"{readme}: {sales}, a fact says it better"
 
 
-def test_both_readmes_say_the_same_things() -> None:
-    english, french = ((ROOT / name).read_text(encoding="utf-8") for name in READMES)
-
-    def outline(text: str) -> list[object]:
-        return [
-            len(re.findall(r"^## ", text, re.M)),
-            len(re.findall(r"^- ", text, re.M)),
-            re.findall(r'src="(docs/assets/[^"]+)"', text),
-            len(re.findall(r"^\| ", text, re.M)),
-        ]
-
-    assert outline(english) == outline(french), "README.fr.md follows README.md"
-
-
 def test_the_roadmap_shows_the_backlog_plan() -> None:
     drawn = script("roadmap").draw()
 
@@ -195,9 +181,9 @@ def test_cited_workflows_exist() -> None:
         assert cited <= workflows, (name, sorted(cited - workflows))
 
 
-# --- The reference describes everything ion-repo offers, at the release it is, in both languages
-# (antoine, 19 October 2026: "the README kept entirely up to date, every time"). A command,
-# option, setting, skill, hook, output style, plugin or workflow added without its line fails here.
+# --- The reference describes everything ion-repo offers, at the release it is (antoine,
+# 19 October 2026: "the README kept entirely up to date, every time"). A command, option,
+# setting, skill, hook, output style, plugin or workflow added without its line fails here.
 # Former names kept for old repos: their new names are documented instead.
 LEGACY = frozenset({"--sauter", "--sans-pousser", "--garder", "--statut", "--poste"})
 

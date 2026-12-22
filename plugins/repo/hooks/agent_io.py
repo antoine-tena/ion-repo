@@ -23,6 +23,8 @@ class Call(NamedTuple):
     paths: list[str]  # files the call writes
     cwd: str
     result: str  # what agy's tool returned, after it ran
+    session_id: str = ""
+    transcript_path: str = ""
 
 
 def agent_of(payload: dict[str, Any]) -> str:
@@ -47,7 +49,15 @@ def parse(payload: dict[str, Any]) -> Call:
     else:
         path = tool_input.get("file_path") or ""
         paths = [path] if path else []
-    return Call(agent, command, paths, cwd, "")
+    return Call(
+        agent,
+        command,
+        paths,
+        cwd,
+        "",
+        str(payload.get("session_id") or ""),
+        str(payload.get("transcript_path") or ""),
+    )
 
 
 def read() -> Call:
