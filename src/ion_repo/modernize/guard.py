@@ -154,7 +154,7 @@ def _is_test_of(path: str, places: set[str], tree: Path) -> bool:
 
 
 def _imports_a_place(source: str, places: set[str]) -> bool:
-    modules = set()
+    modules: set[str] = set()
     for place in map(PurePosixPath, places):
         if place.suffix != ".py":
             continue
