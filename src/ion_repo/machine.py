@@ -3,16 +3,18 @@
 They live in `~/.config/ion-repo/config.toml`: system, default GitHub owner and team of `ion repo
 new`, code directory of `ion repo status` and `ion repo update --all`, release channel, Claude
 Code's status line and its palette, whether Claude's commits say Claude helped, the repos `ion repo
-update --all` leaves alone. Keys and values of before kiln 0.4.0 (`canal=interne`) are still
+update --all` leaves alone, the language, whether the person codes and their profile (`ion repo set
+profile` asks it). Keys and values of before kiln 0.4.0 (`canal=interne`) are still
 accepted.
 """
 
+import sys
 from dataclasses import replace
 from pathlib import Path
 
 from ion_score import ui
 
-from ion_repo import renames
+from ion_repo import profile, renames
 from ion_repo.config import (
     CHANNELS,
     DEFAULT_PALETTE,
@@ -35,6 +37,7 @@ from ion_repo.statusline import apply_statusline_choice
 from ion_repo.trailers import apply_trailers_choice
 from ion_repo.versions import edge_install_command
 
+LANGUAGES = ("en", "fr")
 MACHINE_KEYS = (
     "system",
     "owner",
@@ -46,8 +49,13 @@ MACHINE_KEYS = (
     "ai_trailers",
     "update_reminders",
     "frozen_repos",
+    "language",
+    "developer",
+    "profile",
     "reference_repo",
 )
+PROFILE_KEY = "profile"
+TRUTHS = {"true": True, "yes": True, "false": False, "no": False}
 
 
 def show_machine(config: UserConfig) -> None:
@@ -77,6 +85,9 @@ def show_machine(config: UserConfig) -> None:
         "frozen_repos": (
             f"{', '.join(config.frozen_repos) or '(none)'} (left alone by ion repo update --all)"
         ),
+        "language": f"{config.language or '(asked at the first ion repo new)'}",
+        "developer": {None: "(asked with the profile)", True: "yes", False: "no"}[config.developer],
+        "profile": profile.show_levels(profile.levels_of(config)) or "(none: ion repo set profile)",
         "reference_repo": (
             str(config.reference_repo)
             if config.reference_repo
@@ -128,6 +139,16 @@ def apply_machine(config: UserConfig, assignments: list[str]) -> UserConfig:
             updated = replace(updated, team=_listed(value))
         elif key == "frozen_repos":
             updated = replace(updated, frozen_repos=_listed(value))
+        elif key == "language":
+            if value not in LANGUAGES:
+                raise KilnError(f"language: {', '.join(LANGUAGES)}")
+            updated = replace(updated, language=value)
+        elif key == "developer":
+            if value not in TRUTHS:
+                raise KilnError("developer: yes, no")
+            updated = replace(updated, developer=TRUTHS[value])
+        elif key == PROFILE_KEY:
+            updated = replace(updated, profile=profile.parse_levels(value) if value else None)
         elif key == "reference_repo":
             updated = replace(updated, reference_repo=Path(value).expanduser() if value else None)
         elif key == "channel":
@@ -162,7 +183,11 @@ def _listed(value: str) -> tuple[str, ...]:
 
 def run_machine(assignments: list[str]) -> None:
     config = load_config()
-    if assignments:
+    if assignments == [PROFILE_KEY]:
+        if not sys.stdin.isatty():
+            raise KilnError("outside a terminal: ion repo set profile=python:well,vue:learn")
+        config = profile.ask_profile(config)
+    elif assignments:
         previous = config
         config = apply_machine(config, assignments)
         save_config(config)
@@ -171,6 +196,8 @@ def run_machine(assignments: list[str]) -> None:
             ui.note(apply_statusline_choice(config.statusline))
         if config.ai_trailers and config.ai_trailers != previous.ai_trailers:
             ui.note(apply_trailers_choice(config.ai_trailers))
+        if (config.developer, config.profile) != (previous.developer, previous.profile):
+            ui.note(profile.write_rule(config))
         if config.channel == EDGE_CHANNEL != previous.channel:
             command = edge_install_command(config.code_dir)
             ui.note(f"Edge channel: make the tool ion-repo's develop now: {command}")
