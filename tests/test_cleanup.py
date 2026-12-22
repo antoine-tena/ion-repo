@@ -3,7 +3,6 @@ import os
 import subprocess
 import time
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -87,7 +86,7 @@ def test_cleanup_classifies_safe_review_and_protected_and_removes_only_safe(
     dry_report = cleanup.cleanup(repo, dry_run=True, as_json=True)
     assert dry_report["dry_run"] is True
     assert dry_report["removed"] == []
-    by_branch = {item["branch"]: item for item in dry_report["items"]}  # type: ignore[index]
+    by_branch = {item["branch"]: item for item in dry_report["items"]}
     assert by_branch["feat/safe"]["status"] == "safe"
     assert by_branch["feat/safe"]["bytes"] > 0
     assert by_branch["feat/safe-branch"]["status"] == "safe"
@@ -106,7 +105,7 @@ def test_cleanup_classifies_safe_review_and_protected_and_removes_only_safe(
     report = cleanup.cleanup(repo, as_json=True)
     assert report["undo_available"] is True
     assert report["freed_bytes"] > 0
-    removed_branches = {item["branch"] for item in report["removed"]}  # type: ignore[index]
+    removed_branches = {item["branch"] for item in report["removed"]}
     assert removed_branches == {"feat/safe", "feat/safe-branch"}
     assert not wt_safe.exists()
     assert wt_review.exists()
@@ -117,7 +116,7 @@ def test_cleanup_classifies_safe_review_and_protected_and_removes_only_safe(
 
     # Undo restores removed worktree and branch.
     undo_report = cleanup.cleanup(repo, undo=True, as_json=True)
-    assert len(undo_report["restored"]) == 2  # type: ignore[arg-type]
+    assert len(undo_report["restored"]) == 2
     assert wt_safe.is_dir()
     assert (wt_safe / "safe.txt").read_text(encoding="utf-8") == "safe content\n"
     branches = _git(repo, "for-each-ref", "--format=%(refname:short)", "refs/heads").splitlines()
@@ -153,7 +152,7 @@ def test_cleanup_protects_current_worktree_and_active_session(
     monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
 
     report = cleanup.cleanup(wt_current, dry_run=True, as_json=True)
-    by_branch = {item["branch"]: item for item in report["items"]}  # type: ignore[index]
+    by_branch = {item["branch"]: item for item in report["items"]}
     assert by_branch["feat/current"]["status"] == "protected"
     assert "current" in by_branch["feat/current"]["reasons"]
     assert by_branch["feat/in-session"]["status"] == "protected"
@@ -188,7 +187,7 @@ def test_a_new_worktree_an_idle_session_and_a_release_are_kept(
     os.utime(transcript, (yesterday, yesterday))
 
     report = cleanup.cleanup(repo, dry_run=True, as_json=True)
-    found = {item["branch"]: (item["status"], item["reasons"]) for item in report["items"]}  # type: ignore[index]
+    found = {item["branch"]: (item["status"], item["reasons"]) for item in report["items"]}
     assert found["feat/old"][0] == "safe"
     assert found["feat/new"] == ("protected", ["just created"])
     assert found["feat/idle"] == ("protected", ["in use by session"])
@@ -215,7 +214,7 @@ def test_cleanup_classifies_ci_worktrees(tmp_path: Path, monkeypatch: pytest.Mon
     (ci_cache / "repo-dead.pid").write_text("99999999", encoding="utf-8")
 
     report = cleanup.cleanup(repo, as_json=True)
-    by_path = {item["path"]: item for item in report["items"]}  # type: ignore[index]
+    by_path = {item["path"]: item for item in report["items"]}
     assert by_path[str(wt_running)]["status"] == "protected"
     assert by_path[str(wt_dead)]["status"] == "safe"
     assert by_path[str(wt_dead)]["removed"] is True
@@ -239,7 +238,7 @@ def test_cli_parses_cleanup_flags(
     assert args.json is True
     assert args.undo is False
 
-    cli.dispatch(SimpleNamespace(**vars(args)))
+    cli.dispatch(args)
     parsed = json.loads(capsys.readouterr().out)
     assert parsed["integration"] == "develop"
     assert parsed["dry_run"] is True

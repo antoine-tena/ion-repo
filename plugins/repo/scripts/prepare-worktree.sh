@@ -14,6 +14,13 @@ git -C "$main_tree" ls-files --others --ignored --exclude-standard -- '*.env' '*
   | while read -r f; do
       mkdir -p "$worktree/$(dirname "$f")"
       cp -p "$main_tree/$f" "$worktree/$f"
+      case "$(basename "$f")" in
+        .env|.env.*|*.env|*.env.*)
+          if [ "$worktree" != "$main_tree" ]; then
+            python3 "$(dirname "$0")/offset-env.py" "$(basename "$worktree")" "$worktree/$f"
+          fi
+          ;;
+      esac
       echo "copied: $f"
     done
 

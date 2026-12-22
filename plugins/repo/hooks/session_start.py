@@ -1004,7 +1004,15 @@ def main() -> None:
     )
     if shown:
         save_notice(session_id, shown)
-    print(agent_io.session_context(payload, context))
+    print(agent_io.session_context(payload, context, session_title(payload)))
+
+
+def session_title(payload: dict[str, Any]) -> str:
+    """The kept name of a resumed session, for Claude Code's title; it ignores one given on
+    `/clear` or after a compaction."""
+    if payload.get("source", STARTUP_SOURCE) not in (STARTUP_SOURCE, "resume", "fork"):
+        return ""
+    return paused.title_to_set(payload)
 
 
 def score_notice(payload: dict[str, Any]) -> str:

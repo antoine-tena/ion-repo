@@ -5,6 +5,9 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+{%- if backend == 'none' %}
+    "test:smoke": "node --test test/smoke.test.mjs",
+{%- endif %}
     "start": "next start",
     "lint": "eslint --cache --cache-strategy content",
     "typecheck": "next typegen && tsc --noEmit"

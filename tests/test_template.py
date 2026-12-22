@@ -103,6 +103,8 @@ def test_a_django_backend_ships_turnstile_captcha_that_fails_open(tmp_path: Path
     captcha = (backend / "config/captcha.py").read_text()
     assert "def require_captcha(" in captcha
     assert "captcha.verification_unavailable" in captcha
+    # A refusal is an API error (400), not a crash.
+    assert "class CaptchaError(AppError):" in captcha
     assert (backend / "tests/test_captcha.py").is_file()
 
 
@@ -183,9 +185,77 @@ def test_a_django_backend_refuses_double_bookings_with_an_exclusion_constraint_a
     assert "[EXCLUSION-CONSTRAINTS]" in rules
 
 
-@pytest.mark.parametrize("worker", ["none", "celery"])
-def test_a_django_project_passes_its_own_charter(tmp_path: Path, worker: str) -> None:
-    project_dir = generate(tmp_path / "demo", backend="django", frontend="none", worker=worker)
+def test_a_django_backend_leaves_booking_off_by_default(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo", backend="django", frontend="none")
+    backend = project_dir / "backend"
+
+    assert not (backend / "booking").exists()
+    assert not (backend / "tests/test_booking.py").exists()
+    assert "booking" not in (backend / "config/settings.py").read_text()
+    assert "booking" not in (backend / "config/api.py").read_text()
+    assert "--nomigrations -rR" in (backend / "pyproject.toml").read_text()
+    charter = tomllib.loads((project_dir / "charter.toml").read_text())
+    assert "booking" not in charter["types"]["packages"]
+
+
+def test_a_django_backend_with_booking_ships_the_app_its_migration_and_its_tests(
+    tmp_path: Path,
+) -> None:
+    project_dir = generate(
+        tmp_path / "demo", backend="django", frontend="none", podman=True, booking=True
+    )
+    backend = project_dir / "backend"
+
+    settings = (backend / "config/settings.py").read_text()
+    assert '"booking",' in settings
+    assert 'f"-c lock_timeout={LOCK_TIMEOUT_SECONDS}s"' in settings
+    assert 'api.add_router("/", booking_router)' in (backend / "config/api.py").read_text()
+    for module in ("models", "services", "api", "admin", "privacy"):
+        assert (backend / f"booking/{module}.py").is_file()
+    migration = (backend / "booking/migrations/0001_initial.py").read_text()
+    assert migration.index("CREATE EXTENSION IF NOT EXISTS btree_gist") < migration.index(
+        "ExclusionConstraint("
+    )
+    assert (backend / "tests/test_booking.py").is_file()
+    # The test database replays the migrations: only they create `btree_gist`.
+    assert "--nomigrations -rR" not in (backend / "pyproject.toml").read_text()
+    charter = tomllib.loads((project_dir / "charter.toml").read_text())
+    assert "booking" in charter["types"]["packages"]
+    assert "`backend/booking/`" in (project_dir / "CLAUDE.md").read_text()
+
+
+def test_booking_needs_the_containers_postgresql(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="PostgreSQL"):
+        generate(tmp_path / "demo", backend="django", frontend="none", podman=False, booking=True)
+
+
+@pytest.mark.parametrize("booking", [False, True])
+def test_a_django_project_passes_its_own_linter(tmp_path: Path, booking: bool) -> None:
+    project_dir = generate(
+        tmp_path / "demo", backend="django", frontend="none", podman=True, booking=booking
+    )
+
+    for command in (["check"], ["format", "--check"]):
+        verdict = subprocess.run(
+            ["ruff", *command, "."], cwd=project_dir / "backend", capture_output=True, text=True
+        )
+        assert verdict.returncode == 0, verdict.stdout + verdict.stderr
+
+
+@pytest.mark.parametrize(
+    ("worker", "booking"), [("none", False), ("celery", False), ("none", True)]
+)
+def test_a_django_project_passes_its_own_charter(
+    tmp_path: Path, worker: str, booking: bool
+) -> None:
+    project_dir = generate(
+        tmp_path / "demo",
+        backend="django",
+        frontend="none",
+        worker=worker,
+        podman=True,
+        booking=booking,
+    )
     subprocess.run(["git", "init", "-q"], cwd=project_dir, check=True)
     subprocess.run(["git", "add", "-A"], cwd=project_dir, check=True)
 
@@ -917,8 +987,6 @@ def test_a_released_project_scores_100_on_kiln_grid(
 
     # The lockfiles are written by `ion repo new` right after the template (`lock_dependencies`).
     expected = {"LOCKED-DEPENDENCIES"}
-    if backend == "none" and frontend in ("nuxt", "next", "astro"):
-        expected.add("TESTS-PRESENT")  # a front alone has no test yet (ion-repo#T-160)
     assert {gap.rule for gap in report.gaps} <= expected
 
 
@@ -1436,7 +1504,7 @@ def test_a_site_alone_has_no_fleet_files(tmp_path: Path) -> None:
         assert not (project_dir / path).exists()
     workflow = yaml.safe_load((project_dir / ".github/workflows/ci.yml").read_text())
     assert workflow["jobs"]["frontend"]["with"]["scripts"] == (
-        "lint\ntypecheck\n--if-present test\nbuild\n"
+        "lint\ntypecheck\n--if-present test\nbuild\n--if-present test:smoke\n"
     )
 
 
@@ -1474,3 +1542,27 @@ def test_astro_without_backend_keeps_no_backend_constants(tmp_path: Path) -> Non
     assert "BACKEND_" not in site_constants
     assert "SITE_LOCALE" in site_constants
     assert "BACKEND_DOWN" in app_constants
+
+
+@pytest.mark.parametrize("frontend", ["nuxt", "next", "astro"])
+def test_a_front_alone_ships_a_smoke_test_that_ci_runs_after_the_build(
+    tmp_path: Path, frontend: str
+) -> None:
+    project_dir = generate(tmp_path / "demo", backend="none", frontend=frontend)
+
+    front = project_dir / "frontend"
+    package = json.loads((front / "package.json").read_text())
+    assert package["scripts"]["test:smoke"] == "node --test test/smoke.test.mjs"
+    assert "SITE_TITLE = " in (front / "test/smoke.test.mjs").read_text()
+    workflow = yaml.safe_load((project_dir / ".github/workflows/ci.yml").read_text())
+    scripts = workflow["jobs"]["frontend"]["with"]["scripts"].splitlines()
+    assert scripts[-2:] == ["build", "--if-present test:smoke"]
+
+
+@pytest.mark.parametrize("frontend", ["nuxt", "next", "astro"])
+def test_a_front_with_a_backend_has_no_smoke_test(tmp_path: Path, frontend: str) -> None:
+    project_dir = generate(tmp_path / "demo", backend="fastapi", frontend=frontend)
+
+    assert not (project_dir / "frontend/test/smoke.test.mjs").exists()
+    assert "test:smoke" not in (project_dir / "frontend/package.json").read_text()
+    assert "test:smoke" not in (project_dir / ".github/workflows/ci.yml").read_text()

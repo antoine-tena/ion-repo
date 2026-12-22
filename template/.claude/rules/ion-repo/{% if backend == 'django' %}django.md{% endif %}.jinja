@@ -25,7 +25,10 @@ app per business domain. Run: `ion repo dev`; check: `ion repo check`.
   `page`, `page_size`, `has_next`).
 {%- if level >= 1 %}
 - **[PUBLIC-ROUTES]** Every route reachable without authentication (login, sign-up, contact,
-  password reset) is rate-limited and never reveals whether an account exists.
+  password reset) is rate-limited and never reveals whether an account exists. A public form
+  (contact, sign-up, booking) also calls `require_captcha` (`{{ bp }}config/captcha.py`):
+  Turnstile, off without `TURNSTILE_SECRET_KEY`, open when Cloudflare is down, a `400` with
+  `CAPTCHA_REQUIRED` or `CAPTCHA_FAILED` otherwise.
 - **[UPLOADS]** Every uploaded file is validated on the server (real type read from its content,
   not its extension; maximum size){% if level >= 2 %}, scanned by the antivirus{% endif %}, and
   served under a generated name, never the one the user gave.
@@ -65,9 +68,13 @@ app per business domain. Run: `ion repo dev`; check: `ion repo check`.
   taken (`# Blocking lock: <reason>`).
 - **[EXCLUSION-CONSTRAINTS]** Overlapping reservations for the same resource are refused by
   PostgreSQL, not only checked in Python: declare `slot_exclusion_constraint` (`{{ bp }}config/slots.py`,
-  `ExclusionConstraint` on `tstzrange` `[)` and the resource, with `BtreeGistExtension()` in the
-  migration) and wrap the write in `guard_slot_conflict` (`{{ bp }}config/errors.py`) so a
-  conflict (`23P01`) returns `409` with a machine error code, never `500`.
+  `ExclusionConstraint` on `tstzrange` `[)` and the resource; the migration first runs
+  `RunSQL("CREATE EXTENSION IF NOT EXISTS btree_gist")`, which `charter migrations` can read,
+  unlike `BtreeGistExtension()`) and wrap the write in `guard_slot_conflict` (`{{ bp }}config/errors.py`) so a
+  conflict (`23P01`) returns `409` with a machine error code, never `500`. Lock the resource's row
+  first (`select_for_update`, [LOCKS]): two overlapping inserts at once can end in a deadlock
+  (`40P01`) instead. A test database built without migrations has no `btree_gist`
+  (`--nomigrations`).{% if booking | default(false) %} Model: `{{ bp }}booking/services.py`.{% endif %}
 - **[LOCAL-TIME]** Instants are stored in UTC ([TIME-ZONE]). "Today" is `timezone.localdate()`,
   never `.date()` on a UTC instant. A wall-clock time typed by a person becomes an instant only
   through `local_to_utc` (`{{ bp }}config/timeutils.py`): the hour skipped in spring (02:30 on the

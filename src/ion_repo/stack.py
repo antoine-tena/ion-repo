@@ -146,6 +146,9 @@ CARGO_TESTS = ("cargo test", ("cargo", "test", "--workspace"))
 # The fronts whose `test` script is a one-shot run (Vitest), as their CI calls it.
 PNPM_TESTED_FRONTENDS = ("nuxt", "astro", VITE_REACT, TAURI)
 PNPM_E2E_FRONTENDS = ("nuxt",)
+# A front with no backend: its built site has a smoke test (`test:smoke`), run after its build.
+PNPM_SMOKE_FRONTENDS = ("nuxt", "next", "astro")
+PNPM_SMOKE_SCRIPT = "test:smoke"
 MAVEN_SKIP_TESTS = "-DskipTests"
 
 
@@ -173,6 +176,11 @@ class Stack:
     @property
     def has_api(self) -> bool:
         return self.backend in API_BACKENDS
+
+    @property
+    def has_smoke_test(self) -> bool:
+        is_alone = self.backend == NO_FRAMEWORK and not self.is_fleet
+        return is_alone and self.frontend in PNPM_SMOKE_FRONTENDS
 
     @property
     def python_dirs(self) -> tuple[str, ...]:
@@ -228,6 +236,8 @@ class Stack:
                 scripts = (*scripts, "test")
             if with_tests and self.frontend in PNPM_E2E_FRONTENDS:
                 scripts = (*scripts, "test:e2e")
+            if with_tests and self.has_smoke_test:
+                scripts = (*scripts, "build", PNPM_SMOKE_SCRIPT)
             commands += [
                 Command(f"{named(self.pnpm_dir)} {script}", self.pnpm_dir, ("pnpm", script))
                 for script in scripts

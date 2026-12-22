@@ -291,6 +291,10 @@ def main(*, guard: bool = True, rtk: bool = True) -> None:
     payload = json.loads(raw)
     flags_cache: dict[str, dict[str, str]] = {}
     call = agent_io.parse(payload)
+    if "worktree" in call.command:
+        import paused  # here only: every other command goes without it
+
+        paused.note_worktree(payload)
     if guard:
         check_branch_guard(call, flags_cache)
     if rtk:
