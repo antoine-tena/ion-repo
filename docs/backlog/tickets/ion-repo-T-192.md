@@ -1,7 +1,7 @@
 # ion-repo#T-192 · The score in Claude Code's session, context files under a budget
 - **Type**: improvement
 - **Priority**: 🟡 normal
-- **Status**: todo (K17 merged on 2026-12-22, AI05 left: a rule of ion-score)
+- **Status**: in progress — branch feat/t154-t346-score-output, since 2026-12-22
 - **Opened**: 2026-10-25
 - **Effort**: S · **Owner**: — · **Due**: —
 - **Origin**: ion-repo score ideas of 24 October 2026 (Nothing to do, AI-assisted development), made a

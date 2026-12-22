@@ -1,7 +1,7 @@
 # ion-repo#T-116 · An accessible CLI: `NO_COLOR`, `--plain`, screen readers, CI logs
 - **Type**: improvement
 - **Priority**: ⚪ background
-- **Status**: todo
+- **Status**: in progress — branch feat/t154-t346-score-output, since 2026-12-22
 - **Opened**: 2026-10-16
 - **Effort**: S · **Owner**: a contributor (good first issue at the launch) · **Due**: —
 - **Origin**: growth review, second batch, 16 October 2026

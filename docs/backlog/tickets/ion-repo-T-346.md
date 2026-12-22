@@ -1,7 +1,7 @@
 # ion-repo#T-346 · "The Ion standard": the grid's public name
 - **Type**: improvement
 - **Priority**: 🟠 important
-- **Status**: todo
+- **Status**: in progress — branch feat/t154-t346-score-output, since 2026-12-22
 - **Opened**: 2026-10-26
 - **Effort**: S · **Owner**: — · **Due**: before the v0.5.0 candidate
 - **Origin**: antoine's answers of 26 October 2026 (Q24, Q176: "standard is the clearest"),

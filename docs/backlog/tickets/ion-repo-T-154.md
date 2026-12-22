@@ -1,7 +1,7 @@
 # ion-repo#T-154 · Show your score: a badge other repos display
 - **Type**: improvement
 - **Priority**: 🟠 important
-- **Status**: todo
+- **Status**: in progress — branch feat/t154-t346-score-output, since 2026-12-22
 - **Opened**: 2026-10-20
 - **Effort**: S · **Owner**: @antoine-tena · **Due**: —
 - **Origin**: README study, 20 October 2026; after ion-repo#T-46
