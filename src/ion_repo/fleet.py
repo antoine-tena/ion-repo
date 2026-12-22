@@ -213,10 +213,14 @@ def _format_adopted_state(refs: set[str], public: str | None) -> str:
 
 
 def _inspect_repo(root: Path) -> _RepoSnapshot:
+    # Branch and tree in one git call: header lines start with `# `, the others are changes.
+    command = ["git", "status", "--porcelain=v2", "--branch", "--no-ahead-behind"]
+    lines = capture(command, root).splitlines()
+    heads = [line.removeprefix("# branch.head ") for line in lines if "# branch.head " in line]
     return _RepoSnapshot(
         waivers=load(root),
-        branch=capture(["git", "branch", "--show-current"], root),
-        is_dirty=bool(capture(["git", "status", "--porcelain"], root)),
+        branch="".join(head for head in heads if head != "(detached)"),
+        is_dirty=any(not line.startswith("# ") for line in lines),
         stack=load_stack(root),
         size=answers_if_any(root).get("size", "?"),
     )
