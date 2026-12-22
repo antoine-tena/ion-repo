@@ -216,19 +216,20 @@ def _workspace_sets(root: Path) -> tuple[set[str], set[str]]:
                         excluded.append(item[1:])
                     else:
                         patterns.append(item)
-    matched = {
+    return _folders(root, patterns), _folders(root, excluded)
+
+
+def _folders(root: Path, patterns: list[str]) -> set[str]:
+    """The folders under the root the patterns match. `.`, which names the root itself
+    (Mastodon), and paths leading outside are not globbed: `glob` raises on them."""
+    cleaned = (pattern.removeprefix("./").rstrip("/") for pattern in patterns)
+    return {
         str(folder.relative_to(root))
-        for pattern in patterns
-        for folder in root.glob(pattern.rstrip("/"))
+        for pattern in cleaned
+        if pattern not in ("", ".") and not pattern.startswith(("/", ".."))
+        for folder in root.glob(pattern)
         if folder.is_dir() and folder != root
     }
-    ignored = {
-        str(folder.relative_to(root))
-        for pattern in excluded
-        for folder in root.glob(pattern.rstrip("/"))
-        if folder.is_dir()
-    }
-    return matched, ignored
 
 
 def monorepo_subdirs(root: Path) -> set[str]:
