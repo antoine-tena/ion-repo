@@ -12,6 +12,7 @@ that the diff reads as moves.
 
 - The working tree is clean. Branch `refactor/split-<scope>` the way the project's rules say
   (`/repo:worktree`, or a plain branch where they forbid worktrees).
+- `git branch -a --no-merged <integration>` and `git diff --shortstat <integration>...<branch>`: list these branches to the user and warn against starting while a large branch stays unmerged — better merged first.
 - Run the project's tests, type check, lint and build (`ion repo check --all --tests`; the build only when the project has one), and keep the results. Red: stop and say so,
   since nothing could prove the cuts afterwards.
 - Record the public surface, to compare at the end:

@@ -25,10 +25,20 @@ def context(cwd: str, current: str, now: float | None = None) -> str:
     root = _main_tree(cwd)
     if root is None:
         return ""
-    found = _working_on(root, current, time.time() if now is None else now)
+    current_tree = _worktree_root(cwd)
+    found = _working_on(root, current_tree, current, time.time() if now is None else now)
     if not found:
         return ""
-    lines = "\n".join(_format_session(branch, name) for branch, name in found)
+    lines = "\n".join(_format_session(*one) for one in found)
+    if any(same for _, _, same in found):
+        return (
+            f"ion-repo [OTHER-SESSION]: another session is in the same worktree of {root.name} "
+            f"right now (risk of overwritten edits and mixed commits):\n{lines}\n"
+            "Tell the user in one line, naming the session in the same worktree, and do not edit "
+            "here: open your own worktree (/repo:worktree) first, and fetch before merging "
+            "([FETCH-FIRST]). Stop and ask if your task needs this worktree or one of the "
+            "branches listed above."
+        )
     return (
         f"ion-repo [OTHER-SESSION]: another session is working on {root.name} right now:\n{lines}\n"
         "Tell the user in one line, then go on without asking: work in your own worktree "
@@ -37,42 +47,77 @@ def context(cwd: str, current: str, now: float | None = None) -> str:
     )
 
 
-def _format_session(branch: str, session_id: str) -> str:
+def _format_session(branch: str, session_id: str, same_worktree: bool) -> str:
     label = paused.session_name(session_id, claude_dir=CLAUDE_DIR)
     who = f"{label} ({session_id})" if label else session_id
-    return f"- {branch or 'no branch'}, session {who}"
+    return f"- {branch or 'no branch'}, session {who}{' (same worktree)' if same_worktree else ''}"
 
 
-def _main_tree(cwd: str) -> Path | None:
-    """The main tree of the repo, also from one of its worktrees."""
+def _git_path(cwd: str, flag: str) -> Path | None:
     found = subprocess.run(
-        ["git", "-C", cwd, "rev-parse", "--path-format=absolute", "--git-common-dir"],
+        ["git", "-C", cwd, "rev-parse", "--path-format=absolute", flag],
         capture_output=True,
         text=True,
         timeout=5,
         check=False,
     )
-    return Path(found.stdout.strip()).parent if found.returncode == 0 else None
+    return Path(found.stdout.strip()) if found.returncode == 0 else None
 
 
-def _working_on(root: Path, current: str, now: float) -> list[tuple[str, str]]:
+def _main_tree(cwd: str) -> Path | None:
+    """The main tree of the repo, also from one of its worktrees."""
+    common = _git_path(cwd, "--git-common-dir")
+    return common.parent if common is not None else None
+
+
+def _worktree_root(cwd: str) -> Path | None:
+    """The root of the worktree containing `cwd`."""
+    return _git_path(cwd, "--show-toplevel")
+
+
+def _session_worktree(place: Path, root: Path) -> Path | None:
+    """The worktree root of another session's `cwd`."""
+    if place.is_dir():
+        wt = _worktree_root(str(place))
+        if wt is not None:
+            return wt
+    worktrees_dir = root / ".claude" / "worktrees"
+    if place.is_relative_to(worktrees_dir):
+        rel = place.relative_to(worktrees_dir)
+        if rel.parts:
+            return worktrees_dir / rel.parts[0]
+    if place.is_relative_to(root):
+        return root
+    return None
+
+
+def _working_on(
+    root: Path, current_tree: Path | None, current: str, now: float
+) -> list[tuple[str, str, bool]]:
     running = _running_sessions()
-    found: dict[str, tuple[float, str]] = {}
+    found: dict[str, tuple[float, str, bool]] = {}
     for transcript in (CLAUDE_DIR / "projects").glob("*/*.jsonl"):
         name = transcript.stem
         if name == current or name not in running:
             continue
         try:
             written = transcript.stat().st_mtime
-            if now - written > RECENT_SECONDS or written <= found.get(name, (0.0, ""))[0]:
+            if now - written > RECENT_SECONDS or written <= found.get(name, (0.0, "", False))[0]:
                 continue
             place = _last_place(transcript)
         except OSError:
             continue
-        if place and Path(place[0]).is_relative_to(root):
+        if not place:
+            continue
+        place_path = Path(place[0])
+        in_repo = place_path.is_relative_to(root) or (
+            current_tree is not None and place_path.is_relative_to(current_tree)
+        )
+        if in_repo:
             # A session that entered a worktree writes under two launch folders: the latest counts.
-            found[name] = (written, place[1])
-    return sorted((branch, name) for name, (_, branch) in found.items())
+            same = current_tree is not None and _session_worktree(place_path, root) == current_tree
+            found[name] = (written, place[1], same)
+    return sorted((branch, name, same) for name, (_, branch, same) in found.items())
 
 
 def _running_sessions() -> set[str]:

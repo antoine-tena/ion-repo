@@ -784,6 +784,42 @@ def test_a_running_session_at_work_in_a_worktree_of_the_repo_is_told(
     assert "[OTHER-SESSION]" in told
     assert "feat/cart" in told
     assert "aaa" in told
+    assert "(same worktree)" not in told
+
+
+def test_a_running_session_in_the_same_worktree_is_named_and_warned(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    others, claude, repo = _other_sessions(monkeypatch, tmp_path)
+    sub = repo / "src"
+    sub.mkdir()
+    _session(claude, "aaa", sub, pid=os.getpid(), age=60, branch="develop")
+    other_wt = repo / ".claude" / "worktrees" / "cart"
+    _session(claude, "bbb", other_wt, pid=os.getppid(), age=60, branch="feat/cart")
+
+    told = others.context(str(repo), "mine", now=1_000_000)
+
+    assert "same worktree" in told
+    assert "session aaa (same worktree)" in told
+    assert "session bbb (same worktree)" not in told
+    assert "do not edit here" in told
+
+
+def test_two_sessions_in_the_same_real_worktree_are_warned(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    others, claude, repo = _other_sessions(monkeypatch, tmp_path)
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "init"], check=True)
+    wt = tmp_path / "external-wt"
+    subprocess.run([*git, "worktree", "add", "-q", "-b", "feat/ui", str(wt)], check=True)
+    sub = wt / "app"
+    sub.mkdir()
+    _session(claude, "aaa", sub, pid=os.getpid(), age=60, branch="feat/ui")
+
+    told = others.context(str(wt), "mine", now=1_000_000)
+
+    assert "session aaa (same worktree)" in told
 
 
 def test_a_session_written_under_two_launch_folders_is_told_once(

@@ -74,7 +74,7 @@ the backlog it takes (its tickets). Something missing, or wanted sooner?
 | v0.6.0 | `ion repo fix`: more gaps closed, faster, from scripts | The code's own rules get converters, the checks run once with a bisection on red, the options kiln-bot and the skills need; a fresh `ion repo new` repo leaves `ion repo fix` nothing to do. | 2 tickets |
 | v0.6.1 | Findings where people look | With rules that test themselves (v0.5.11) to build on: in the pull request, the CI's summary and GitHub's code scanning, written without a flag; repo-local rules in the Ion standard's format. | 2 tickets |
 | v0.6.2 | The Ion standard grows: the exact rules first, three new themes | ion-score#T-11 opens here, its other boxes being the theme releases below: the rules a detector decides exactly today, the first rule of `licensing`, `infrastructure` and `data-science`, and the template held to every new rule by its own test. | 2 tickets |
-| v0.6.3 | Repos safe to hand to an agent | What Claude Code users need first (17 October): narrow permissions, pinned MCP servers, no secret an agent can read, model calls with limits; plugins and MCP servers scored as a kind of their own. | 7 tickets |
+| v0.6.3 | Repos safe to hand to an agent | What Claude Code users need first (17 October): narrow permissions, pinned MCP servers, no secret an agent can read, model calls with limits; plugins and MCP servers scored as a kind of their own. | 5 tickets |
 | v0.6.4 | The roadmap Claude reads without exploring | The input of v0.7.0: each gap a context pack with its recipe and its proof, ordered by points per token, cut into batches that fit a session. | 1 ticket |
 | v0.6.5 | Tests at the lowest token cost | The other half of v0.7.0: generators that cost no tokens in the template, coverage and surviving mutants measured by script, Claude on the holes only. | 2 tickets |
 | v0.6.6 | Strangers' repos run as they are | `ion repo dev` brings up any adopted repo without a question, on podman or Docker, whichever the machine has. | 3 tickets |
@@ -85,7 +85,7 @@ the backlog it takes (its tickets). Something missing, or wanted sooner?
 
 | Release | What it brings | Why together | Planned work |
 |---|---|---|---|
-| v0.7.0 | Claude closes the gaps alone | Milestone decided by antoine (16 October 2026: Claude does the work in the repo), its content re-scoped to the vision: the roadmap worked unattended within a budget, each pull request kept to its places, the cost of a judgment gap measured, a fix made twice turned into a converter. | 5 tickets |
+| v0.7.0 | Claude closes the gaps alone | Milestone decided by antoine (16 October 2026: Claude does the work in the repo), its content re-scoped to the vision: the roadmap worked unattended within a budget, each pull request kept to its places, the cost of a judgment gap measured, a fix made twice turned into a converter. | 4 tickets |
 | v0.7.1 | Less code to carry | The vision's fourth pillar, measured before anything is built: the compressor's dry run, removals proven by types, tests and behaviour, the slimming rules promoted once precise. | 1 ticket |
 | v0.7.2 | Claude in the team's flow | A red CI made green on the machine, the roadmap as issues and good first issues, a summary a human reads in their language, a file other agents can read too. | 4 tickets |
 | v0.7.3 | The Ion standard kept current: its sources watched | Every week the sources are read, the data bundle refreshed, the rules whose sources moved flagged; each release note carries the standard's diff. | 1 ticket |
