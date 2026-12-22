@@ -140,6 +140,40 @@ def test_conflict_markers_committed_by_hand_are_never_merged(
     assert git(tmp_path / "origins" / "shop.git", "show", "develop:config.txt") == "mine"
 
 
+@pytest.mark.parametrize(
+    "left",
+    [
+        # Half settled: the template's opening marker is gone.
+        "mine\n=======\ntheirs\n>>>>>>> after updating\n",
+        # A merge done by hand, committed or not with its conflict.
+        "<<<<<<< HEAD\nmine\n=======\ntheirs\n>>>>>>> origin/develop\n",
+    ],
+)
+@pytest.mark.parametrize("is_committed", [True, False])
+def test_any_marker_left_is_neither_committed_nor_merged_even_with_yes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+    left: str,
+    is_committed: bool,
+) -> None:
+    repo = make_fleet_repo(tmp_path)
+    monkeypatch.setattr(fleet, "update_worktree", Update({"config.txt": MARKER}))
+
+    prepare(tmp_path, "n")
+    (worktree,) = pending_worktrees(repo)
+    (worktree / "config.txt").write_text(left)
+    if is_committed:
+        git(worktree, "commit", "-qam", "chore: oops")
+    head = git(worktree, "rev-parse", "HEAD")
+    capfd.readouterr()
+    fleet.update_all(tmp_path / "code", allow_major=False, prepare=True, assume_yes=True)
+
+    assert "conflicts to resolve (config.txt)" in capfd.readouterr().out
+    assert git(worktree, "rev-parse", "HEAD") == head
+    assert git(tmp_path / "origins" / "shop.git", "show", "develop:config.txt") == "mine"
+
+
 def test_failed_checks_fixed_by_hand_are_checked_again_then_merged(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
 ) -> None:

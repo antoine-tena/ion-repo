@@ -19,9 +19,12 @@ from ion_score import ui
 
 from ion_repo import fleet
 from ion_repo.shell import KilnError, capture, run, step
-from ion_repo.update import CONFLICT_MARKER, conflicted_files
+from ion_repo.update import conflicted_files
 
 STAGE_KEY = "ionRepoUpdate"
+# Any conflict left in a file, the template's or a merge's, half settled included: git writes seven
+# signs, then a space and a name.
+ANY_MARKER = r"^(<<<<<<<|>>>>>>>) "
 YES = ("y", "yes", "o", "oui")
 
 
@@ -152,14 +155,18 @@ def _is_merging(worktree: Path) -> bool:
 
 
 def _conflict_markers(worktree: Path, integration: str) -> list[str]:
-    """Files still holding a conflict of the template, committed by hand included."""
-    marked = set(conflicted_files(worktree))
+    """Files of the update still holding a conflict: uncommitted, or committed by hand with it."""
     committed = capture(
         ["git", "diff", "--name-only", f"origin/{integration}...HEAD"], worktree
     ).splitlines()
-    if committed:
+    uncommitted = capture(
+        ["git", "ls-files", "--modified", "--others", "--exclude-standard"], worktree
+    ).splitlines()
+    staged = capture(["git", "diff", "--name-only", "--cached"], worktree).splitlines()
+    marked = set(conflicted_files(worktree))
+    if touched := sorted({*committed, *uncommitted, *staged}):
         found = subprocess.run(
-            ["git", "grep", "-l", CONFLICT_MARKER, "--", *committed],
+            ["git", "grep", "-lE", "--untracked", ANY_MARKER, "--", *touched],
             cwd=worktree,
             capture_output=True,
             text=True,

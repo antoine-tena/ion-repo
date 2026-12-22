@@ -6,6 +6,7 @@ The closed tickets of kiln, most recent first, one line each:
 
 Earlier months: [done/](done/).
 
+- **2026-12-22** · ion-repo#T-345 · The licence: `MIT OR Apache-2.0`, the template's output free of attribution — `LICENSE-MIT`, `LICENSE-APACHE` (the official text, checked by its hash), `MIT OR Apache-2.0` in the package; what ion-repo writes in a repo is under MIT-0 (feat/t345-dual-license) · opened 2026-10-26
 - **2026-12-22** · ion-repo#T-458 · `ion repo ci`: progress in percent while it runs — a progress line in percent with the minutes left, after each step and every minute, from the previous run's durations; `ion repo ci status` prints it from another session (feat/t458-t354-ci-progress) · opened 2026-11-30
 - **2026-12-22** · ion-repo#T-370 · Worktree cleanup decided by a script: safe, review, protected, undo — `ion repo cleanup` sorts each worktree and branch into safe, review or protected (new, idle but open, unpushed, dirty or locked ones are kept, a release only once in `main`), removes the safe ones alone, `--undo` brings them back; `/repo:cleanup` calls it (feat/t370-worktree-cleanup) · opened 2026-10-27
 - **2026-12-22** · ion-repo#T-356 · Strangers may follow the candidates; ion-repo's `develop` gets a channel of its own — `beta` is the candidates, open to anyone, `edge` ion-repo's develop read live from the checkout; an old setting is read under its new name at once, rewritten by `ion repo update`, and the help says what each channel gets and risks (feat/t356-beta-edge-channels) · opened 2026-10-26
