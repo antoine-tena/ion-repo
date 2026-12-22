@@ -7,11 +7,14 @@ releases a project crosses; `kiln version cut` drafts the entry of the release i
 entries before v0.4.0 quote kiln's former French names.
 
 ## Unreleased
+- `ion repo new` and `ion repo publish` push `main` alone before `develop`, and say so when GitHub did not register the CI workflow of the new repo.
+- `/repo:release` checks that every name `.env.example` declares is set on the host (Worker secrets and variables, or the server's `backend/.env`), by names only: a missing one stops the release with the command that sets it, one marked `optional` only warns.
 - CI: the coverage and reports of a project in a nested folder (`app/api`) are uploaded: the reusable `python`, `django`, `maven` and `pnpm` workflows replace the `/` an artifact name may not hold.
 - The branch guard refuses bulk staging (`git add -A`, `git add --all`, `git add .`, `git commit -a`, `git commit --all`) and asks Claude to name the files.
 - `ion repo check` without `--tests` now ends on "All checks pass (tests not run: --tests).", not as if the tests had passed.
 - `ion repo check` that writes a missing `backend/.env` without starting its database now says how to start it.
 - `ion repo check` types what the mypy config names (`files`, `packages`, `modules`) instead of the whole folder, which could stop on files kept out of mypy.
+- `/repo:release` proves the deployment started: a Cloudflare Worker that built nothing within a minute of the push, or a server still running an older image, is reported instead of waited on.
 - The end-of-work report is drawn in color in Claude Code (a banner for the result, a pill for each part's title), its parts marked `·`, `!`, `›`, `×` instead of `◆`.
 - The end-of-work report reads faster: it opens with the result, Done appears only when it adds to it, Critical keeps what would change your answer, and `detail` gives the rest.
 - The answer of an Ion tool's skill is no longer framed by two double lines; `ion repo frame` still prints them on demand.

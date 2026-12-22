@@ -1,0 +1,60 @@
+name: Daily digest
+
+# Daily digest mail for ion-repo (ion-repo#T-349): issues, pull requests, discussions and
+# ion-repo#T-38 gap reports, written by script first (0 tokens), optional GitHub Models summary,
+# mailed via SMTP secrets (.mail/ via /repo:token). Nothing sent on an empty day. While the MAIL_*
+# secrets are absent every step is skipped. One short run a day, free on a public repo.
+on:
+  schedule:
+    - cron: "0 7 * * *"
+  workflow_dispatch:
+    inputs:
+      summarize:
+        description: Add a GitHub Models summary at the top of the digest
+        type: boolean
+        default: false
+      dry_run:
+        description: Print the digest without sending an email
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+  discussions: read
+  models: read
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      HAS_MAIL: ${{ secrets.MAIL_HOST != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.HAS_MAIL == 'true' || inputs.dry_run
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        if: env.HAS_MAIL == 'true' || inputs.dry_run
+        with:
+          enable-cache: false
+      - name: Send daily digest
+        if: env.HAS_MAIL == 'true' || inputs.dry_run
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DIGEST_SUMMARIZE: ${{ inputs.summarize || 'false' }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+          MAIL_HOST: ${{ secrets.MAIL_HOST }}
+          MAIL_PORT: ${{ secrets.MAIL_PORT }}
+          MAIL_USER: ${{ secrets.MAIL_USER }}
+          MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+        run: |
+          args=()
+          if [ "$DRY_RUN" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          uv run --no-project --python 3.14 scripts/daily_digest.py "${args[@]}"
