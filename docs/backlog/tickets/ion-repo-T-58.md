@@ -1,7 +1,7 @@
 # ion-repo#T-58 · A public roadmap on GitHub Projects
 - **Type**: idea
 - **Priority**: 🟡 normal
-- **Status**: todo
+- **Status**: in progress — branch feat/t58-t350-project-and-metrics, since 2026-12-22
 - **Opened**: 2026-10-16
 - **Effort**: M · **Owner**: @antoine-tena · **Due**: —
 - **Origin**: growth review, 16 October 2026

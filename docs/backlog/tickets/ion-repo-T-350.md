@@ -1,7 +1,7 @@
 # ion-repo#T-350 · Launch metrics kept in ion-repo-measures
 - **Type**: task
 - **Priority**: 🟡 normal
-- **Status**: todo
+- **Status**: in progress — branch feat/t58-t350-project-and-metrics, since 2026-12-22
 - **Opened**: 2026-10-26
 - **Effort**: S · **Owner**: — · **Due**: launch week
 - **Origin**: antoine's answers of 26 October 2026 (Q138: "in ion-repo-measures, that would be
