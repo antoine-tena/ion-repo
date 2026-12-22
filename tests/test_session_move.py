@@ -28,6 +28,9 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path, Pa
     state_dir = tmp_path / "state"
     monkeypatch.setenv("XDG_STATE_HOME", str(state_dir))
     monkeypatch.setattr(session_move, "CLAUDE_DIR", claude_dir)
+    # Never the account or the home of whoever runs the tests.
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
     monkeypatch.setattr(
         config,
         "load_config",
@@ -86,7 +89,7 @@ def test_guess_repo_from_tools_and_bash_and_skips_multi_repo(
     code_dir, repo, claude_dir = env
     other = code_dir / "Ion" / "repo"
     (other / ".git").mkdir(parents=True)
-    repos = session_move._repos_below(code_dir)
+    repos = session_move.repos_below(code_dir)
     old_time = time.time() - 3600
 
     single = claude_dir / "projects" / "tmp" / "s1.jsonl"
@@ -148,7 +151,7 @@ def test_guess_repo_from_tools_and_bash_and_skips_multi_repo(
 def test_guess_repo_remaps_old_paths(env: tuple[Path, Path, Path]) -> None:
     code_dir, repo, claude_dir = env
     old_repo = code_dir / "mobilite"
-    repos = session_move._repos_below(code_dir)
+    repos = session_move.repos_below(code_dir)
     transcript = claude_dir / "projects" / "tmp" / "s3.jsonl"
     _write_transcript(
         transcript,
@@ -237,3 +240,106 @@ def test_offer_moves_and_undo(env: tuple[Path, Path, Path]) -> None:
     session_move.undo_last_move()
     assert src_jsonl.is_file()
     assert not dst_jsonl.exists()
+
+
+def _projects(claude_dir: Path, folder: Path) -> Path:
+    return claude_dir / "projects" / session_move.encode_project_path(folder)
+
+
+def test_move_into_the_folder_already_holding_the_session_leaves_it_whole(
+    env: tuple[Path, Path, Path],
+) -> None:
+    _code_dir, repo, claude_dir = env
+    transcript = _projects(claude_dir, repo) / "filed.jsonl"
+    _write_transcript(transcript, [{"seq": 1}], time.time() - 3600)
+    before = transcript.read_bytes()
+
+    with pytest.raises(KilnError, match="already"):
+        session_move.move_session(repo, "filed", str(repo))
+
+    assert transcript.read_bytes() == before
+
+
+def test_undo_restores_a_split_session_and_its_memory(
+    env: tuple[Path, Path, Path], tmp_path: Path
+) -> None:
+    code_dir, repo, claude_dir = env
+    now = time.time()
+    old_dir = tmp_path / "gone"
+    old_proj, dst_proj = _projects(claude_dir, old_dir), _projects(claude_dir, repo)
+    head, tail = old_proj / "split.jsonl", dst_proj / "split.jsonl"
+    _write_transcript(head, [{"cwd": str(old_dir), "seq": 1}], now - 7200)
+    _write_transcript(tail, [{"seq": 2}], now - 3600)
+    for folder, text in ((old_proj, "- old\n"), (dst_proj, "- new\n")):
+        (folder / "memory").mkdir(parents=True)
+        (folder / "memory" / "MEMORY.md").write_text(text, encoding="utf-8")
+    (old_proj / "memory" / "topic.md").write_text("details\n", encoding="utf-8")
+    before = head.read_bytes(), tail.read_bytes()
+
+    moved = session_move.move_session(code_dir, "split", str(repo), now=now)
+    assert [json.loads(line)["seq"] for line in moved.read_text().splitlines()] == [1, 2]
+    session_move.undo_last_move()
+
+    assert (head.read_bytes(), tail.read_bytes()) == before
+    assert (old_proj / "memory" / "MEMORY.md").read_text() == "- old\n"
+    assert (old_proj / "memory" / "topic.md").read_text() == "details\n"
+    assert (dst_proj / "memory" / "MEMORY.md").read_text() == "- new\n"
+    assert not (dst_proj / "memory" / "topic.md").exists()
+
+
+def test_a_file_present_on_both_sides_of_a_session_folder_is_not_deleted(
+    env: tuple[Path, Path, Path],
+) -> None:
+    code_dir, repo, claude_dir = env
+    src_proj, dst_proj = _projects(claude_dir, code_dir), _projects(claude_dir, repo)
+    _write_transcript(src_proj / "twice.jsonl", [{"seq": 1}], time.time() - 3600)
+    for folder, text in ((src_proj, "source"), (dst_proj, "destination")):
+        (folder / "twice").mkdir(parents=True)
+        (folder / "twice" / "same.txt").write_text(text, encoding="utf-8")
+
+    session_move.move_session(code_dir, "twice", str(repo))
+
+    assert (dst_proj / "twice" / "same.txt").read_text() == "destination"
+    assert (src_proj / "twice" / "same.txt").read_text() == "source"
+
+
+def _reading(code_dir: Path, command: str) -> list[dict[str, object]]:
+    block = {"type": "tool_use", "name": "Bash", "input": {"command": command}}
+    return [{"type": "assistant", "cwd": str(code_dir), "message": {"content": [block]}}]
+
+
+def test_guess_repo_follows_a_reorganised_folder_and_ignores_fragments(
+    env: tuple[Path, Path, Path], tmp_path: Path
+) -> None:
+    code_dir, repo, _claude_dir = env
+    repos = session_move.repos_below(code_dir)
+    moved, noise = tmp_path / "moved.jsonl", tmp_path / "noise.jsonl"
+    _write_transcript(moved, _reading(code_dir, f"cat {code_dir}/mobilite/src/a.py"), 0)
+    _write_transcript(
+        noise, _reading(code_dir, "curl https://example.org/mobilite; ls x/mobilite /y/Polytech"), 0
+    )
+
+    assert session_move.guess_repo(moved, code_dir, repos) == repo
+    assert session_move.guess_repo(noise, code_dir, repos) is None
+
+
+def test_the_account_in_use_and_a_folder_with_a_space(
+    env: tuple[Path, Path, Path],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    code_dir, _repo, _claude_dir = env
+    account = tmp_path / ".claude-second"
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(account))
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    spaced = code_dir / "my repo"
+    spaced.mkdir()
+    _write_transcript(
+        _projects(account, code_dir) / "other.jsonl", [{"seq": 1}], time.time() - 3600
+    )
+
+    moved = session_move.move_session(code_dir, "other", str(spaced))
+
+    assert moved.is_relative_to(account)
+    assert capsys.readouterr().out.strip() == "cd ~/'code/my repo' && claude --resume other"
