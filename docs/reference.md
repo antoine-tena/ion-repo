@@ -4,7 +4,8 @@
 
 Everything ion-repo offers, at the release it is: every command and option, every setting, the
 reusable workflows, the Claude Code plugins, the charter engine and how ion-repo ships releases.
-The [README](../README.md) shows what ion-repo is for; this page is what you look things up in.
+The [README](../README.md) shows what ion-repo is for, the [guides](README.md) take one subject
+each, starting with [Getting started](getting-started.md); this page is what you look things up in.
 `tests/test_docs.py` fails when a command, option, setting, plugin, skill, hook or workflow is
 missing here.
 
