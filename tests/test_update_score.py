@@ -5,7 +5,8 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from ion_score.model import load_rules
+from ion_score.model import Rule, load_rules
+from ion_score.score import score_repo
 
 from ion_repo import cli, quality_sheet, tool_update, update_score
 from ion_repo.shell import KilnError
@@ -13,14 +14,14 @@ from ion_repo.shell import KilnError
 README_RULE = "README"
 
 
-def rules_of(*ids: str, since: str = "0.4.1") -> list:
+def rules_of(*ids: str, since: str = "0.4.1") -> list[Rule]:
     by_id = {rule.id: rule for rule in load_rules()}
     return [replace(by_id[one], since=since, applies=()) for one in ids]
 
 
 def a_met_and_an_unmet_rule(root: Path) -> tuple[str, str]:
     """Two real rules of the grid that a repo holding only a `.gitignore` answers differently."""
-    report = update_score.score_repo(root, [replace(rule, applies=()) for rule in load_rules()])
+    report = score_repo(root, [replace(rule, applies=()) for rule in load_rules()])
     met = next(found.rule for found in report.findings if found.status == "pass")
     unmet = next(found.rule for found in report.findings if found.status == "fail")
     return met, unmet
@@ -99,7 +100,12 @@ def test_new_rules_are_counted_once_and_kept_for_offline(
     asked: list[str] = []
     monkeypatch.setattr(tool_update, "latest_release", lambda: "v9.0.0")
     monkeypatch.setattr(tool_update, "installed_version", lambda: "v0.4.1")
-    monkeypatch.setattr(quality_sheet, "new_rules_in", lambda tag: asked.append(tag) or 12)
+
+    def count(tag: str) -> int:
+        asked.append(tag)
+        return 12
+
+    monkeypatch.setattr(quality_sheet, "new_rules_in", count)
     state: dict[str, object] = {}
 
     tool_update.newer_release(state, 100_000.0)

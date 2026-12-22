@@ -76,6 +76,9 @@ jobs:
         --if-present test
 {%- endif %}
         build
+{%- if backend == 'none' and frontend in ['nuxt', 'next', 'astro'] %}
+        --if-present test:smoke
+{%- endif %}
 {%- endif %}
 {%- if frontend == 'tauri' %}
 

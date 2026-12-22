@@ -120,3 +120,11 @@ def test_the_state_of_before_ion_repo_0_4_15_moves_into_its_new_folder(
     assert (current / "reminders.json").read_text() == "new"
     assert (legacy / "reminders.json").read_text() == "old"
     assert not (legacy / "sessions").exists()
+
+
+def test_a_null_count_in_the_state_reads_as_none_yet(reminders: ModuleType) -> None:
+    broken = {"questions": {"tool": {"sessions": None, "refusals": None, "next": None}}}
+
+    entry = reminders.migrate(broken)["questions"]["tool"]
+
+    assert entry == {"sessions": 0, "refusals": 0, "next": 0}
