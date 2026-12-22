@@ -1,15 +1,19 @@
 """Cloudflare Turnstile anti-bot check: off without a key, fails open on Cloudflare outage."""
 
 import json
+from http.client import IncompleteRead, RemoteDisconnected
 from typing import Any
 from urllib.error import URLError
 from urllib.parse import parse_qs
 from urllib.request import Request
 
 import pytest
+from django.test import RequestFactory
 
 from config import captcha
+from config.api import handle_app_error
 from config.captcha import VERIFY_URL, CaptchaError, captcha_enabled, require_captcha
+from config.errors import AppError
 
 
 class _FakeResponse:
@@ -95,7 +99,11 @@ def test_rejected_token_raises_failed(settings: Any, monkeypatch: pytest.MonkeyP
     [
         URLError("network down"),
         TimeoutError("timed out"),
+        RemoteDisconnected("closed without a response"),
+        ConnectionResetError("reset by peer"),
+        IncompleteRead(b""),
         _FakeResponse(b"not-json"),
+        _FakeResponse(b'{"success": false, "error-codes": ["internal-error"]}'),
     ],
 )
 def test_cloudflare_outage_fails_open(
@@ -112,3 +120,14 @@ def test_cloudflare_outage_fails_open(
     monkeypatch.setattr(captcha, "urlopen", fake_urlopen)
 
     require_captcha("any-token", "203.0.113.1")
+
+
+def test_refusal_is_an_api_error_not_a_crash(settings: Any, rf: RequestFactory) -> None:
+    settings.TURNSTILE_SECRET_KEY = "secret-key"
+
+    with pytest.raises(AppError) as exc_info:
+        require_captcha("")
+    response = handle_app_error(rf.post("/api/contact"), exc_info.value)
+
+    assert response.status_code == 400
+    assert json.loads(response.content)["code"] == "CAPTCHA_REQUIRED"

@@ -25,7 +25,10 @@ app per business domain. Run: `ion repo dev`; check: `ion repo check`.
   `page`, `page_size`, `has_next`).
 {%- if level >= 1 %}
 - **[PUBLIC-ROUTES]** Every route reachable without authentication (login, sign-up, contact,
-  password reset) is rate-limited and never reveals whether an account exists.
+  password reset) is rate-limited and never reveals whether an account exists. A public form
+  (contact, sign-up, booking) also calls `require_captcha` (`{{ bp }}config/captcha.py`):
+  Turnstile, off without `TURNSTILE_SECRET_KEY`, open when Cloudflare is down, a `400` with
+  `CAPTCHA_REQUIRED` or `CAPTCHA_FAILED` otherwise.
 - **[UPLOADS]** Every uploaded file is validated on the server (real type read from its content,
   not its extension; maximum size){% if level >= 2 %}, scanned by the antivirus{% endif %}, and
   served under a generated name, never the one the user gave.
