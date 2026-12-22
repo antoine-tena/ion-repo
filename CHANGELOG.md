@@ -8,6 +8,8 @@ entries before v0.4.0 quote kiln's former French names.
 
 ## Unreleased
 - `ion repo ci` replays the `sbom` workflow too; as on GitHub it is informative: red, it is written so in the verdict, which stays green.
+- `ion repo new` and `ion repo publish` push `main` alone before `develop`, and say so when GitHub did not register the CI workflow of the new repo.
+- `/repo:release` checks that every name `.env.example` declares is set on the host (Worker secrets and variables, or the server's `backend/.env`), by names only: a missing one stops the release with the command that sets it, one marked `optional` only warns.
 - CI: the coverage and reports of a project in a nested folder (`app/api`) are uploaded: the reusable `python`, `django`, `maven` and `pnpm` workflows replace the `/` an artifact name may not hold.
 - The branch guard refuses bulk staging (`git add -A`, `git add --all`, `git add .`, `git commit -a`, `git commit --all`) and asks Claude to name the files.
 - `ion repo check` without `--tests` now ends on "All checks pass (tests not run: --tests).", not as if the tests had passed.
