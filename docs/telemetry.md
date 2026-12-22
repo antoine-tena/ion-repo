@@ -1,37 +1,43 @@
 # Telemetry
 
-ion-repo collects anonymous command counts **only if you explicitly opt in**.
+ion-repo counts commands **only if you say yes**. Today it neither asks nor sends anything, whatever
+the setting: the project that would receive the counts does not exist yet. This page says how it
+will work.
 
-## How opt-in works
+## How it works
 
-- Asked once, at `ion repo install` or the first interactive command, with **"no" (`off`) as the default**.
-- Change at any time: `ion repo set telemetry=on` or `ion repo set telemetry=off` (saved in `~/.config/ion-repo/config.toml`).
-- `ION_REPO_NO_TELEMETRY=1` and `CI=true` never prompt and never send.
-- Sending runs with a short timeout (1 s) and fails silently when offline.
+- Asked once, at `ion repo install` or at your first command in a terminal. Enter, or anything but a
+  yes, means no.
+- `ion repo set --global telemetry=off` (or `on`) changes it at any time; it is kept in
+  `~/.config/ion-repo/config.toml`.
+- `ION_REPO_NO_TELEMETRY=1` and `CI=true`: never asked, never sent.
+- One request at the end of a command, given up after about a second and silent when it fails.
 
-## Fields sent
+## What is sent
 
-Every event is sent as a JSON POST to PostHog Cloud EU (`https://eu.i.posthog.com/capture/`) with `event = "ion_repo_command"`:
+A JSON request to PostHog Cloud EU (`https://eu.i.posthog.com/capture/`), the event
+`ion_repo_command`:
 
 | Field | Example | Notes |
 |---|---|---|
-| `distinct_id` | `c8f2…` | Fresh random UUID v4 per event; no cross-command correlation or user identity. |
-| `properties.version` | `0.4.17` | Installed `ion-repo` version (without local paths). |
-| `properties.command` | `check` | Subcommand name only (never arguments or flags). |
-| `properties.outcome` | `ok` | `ok`, `error`, or `interrupted`. |
-| `properties.duration_ms` | `412` | Command wall-clock duration in milliseconds. |
-| `properties.os` | `linux` | OS family (`linux`, `wsl`, `macos`, or `windows`). |
-| `properties.stack` | `django+nuxt` | `<backend>+<frontend>` inside a repo, or `none` outside one. |
+| `distinct_id` | `c8f2…` | Drawn at random for each command: two commands cannot be linked |
+| `version` | `0.4.17` | ion-repo's version |
+| `command` | `check` | Its name only, never its arguments or options |
+| `outcome` | `ok` | `ok`, `error` or `interrupted` |
+| `duration_ms` | `412` | How long it took |
+| `os` | `linux` | `linux`, `wsl`, `macos` or `windows` |
+| `stack` | `django+nuxt` | Backend and frontend of the repo, or `none` |
+| `$geoip_disable` | `true` | Asks PostHog not to work out a location |
 
-**Never sent:** file paths, repository names, git remotes, file contents, command arguments, IP-linked cookies, hostnames, usernames, or any persistent identifier.
+Never sent: a path, a repo's name, an address of a remote, a file's content, a command's arguments,
+the names of the machine or of the person.
 
-## Service choice (with sources)
+**Your IP address.** PostHog receives it, as any server you call does. The project will be set to
+discard it before ion-repo asks its first question.
 
-ion-repo uses **PostHog Cloud EU** (`eu.i.posthog.com`, Frankfurt, Germany), without operating its own server:
+## Why PostHog
 
-- **EU data residency:** PostHog Cloud EU hosts and processes events in Frankfurt, Germany ([PostHog EU Cloud](https://posthog.com/docs/privacy/gdpr-compliance)).
-- **Free tier:** 1,000,000 Product Analytics events per month free, resetting monthly ([PostHog Pricing](https://posthog.com/pricing)).
-- **Open source & simple HTTP API:** MIT/FOSS core, plain HTTPS JSON `/capture/` endpoint callable with Python's standard library (`urllib.request`), zero SDK dependency added to `ion-repo`.
-- **Alternatives considered:**
-  - *Aptabase EU*: open-source and EU-hosted, but its free tier caps at 20,000 events/month ([Aptabase Pricing](https://aptabase.com/pricing)).
-  - *Axiom*: generous ingest, but its always-free Personal plan restricts edge deployments to the US ([Axiom Limits](https://axiom.co/docs/reference/limits)).
+- Hosted in the European Union, with a setting to discard IP addresses
+  ([data collection](https://posthog.com/docs/privacy/data-collection)).
+- A free tier ([pricing](https://posthog.com/pricing)), and no server for ion-repo to run.
+- A plain HTTPS request: no library added to ion-repo.

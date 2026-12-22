@@ -1,7 +1,7 @@
 # ion-repo#T-180 · The test suite renders each set of answers once, and copier stops asking git per file
 - **Type**: improvement
 - **Priority**: 🟡 normal
-- **Status**: todo — merged into develop on 2026-12-07; left: the copier pull request, the suite timed at rest (target 90 s)
+- **Status**: todo — merged into develop on 2026-12-07; left: a copier release with the upstream fix, then the version bumped here; the suite under 90 s at rest (117 s on 16 December)
 - **Opened**: 2026-10-24
 - **Effort**: M · **Owner**: — · **Due**: —
 - **Session**: claude sonnet medium · agy gemini-4-hydrogen medium
@@ -45,12 +45,16 @@ Status notes (2026-12-07, branch work):
   (same tests, load 20-33). Not the 16 cores at rest: the 90 s target is unverified, the machine never rested.
   What remains slow: the six tests that render from a clone of the repo (`test_moved_dirs.py`,
   `test_adopt.py`, `test_deleted_skips.py`), 20-33 s each, which the cache cannot share.
-- Copier patch, ready (not sent): in `Worker`, read `git config --type=bool --get core.fileMode` once
-  per worker and not per file, i.e. memoize the `file_mode_setting` lookup of
-  `_sync_git_index_executable_bit` (a `functools.cached_property` `_git_file_mode_false -> bool` on the
-  Worker, `False` on `ProcessExecutionError`; the method returns early when it is False). Message:
-  "perf: read core.fileMode once per run, not once per rendered file (62 git calls per render, -17 %
-  render time)". Test: count `git config` calls over a render of two files.
+- Copier patch: not to send. copier-org/copier#2960 ("perf: read core.fileMode once per run", another
+  author, merged 2026-12-16, commit 74171e2) does it. Not released that day (latest v9.19.1, without
+  it): once a release holds it, bump the minimum in `pyproject.toml` and `uv.lock`, then tick the box.
+
+Status notes (2026-12-16):
+- `uv run pytest -q` on the 16 cores, load 5.6 at the start (other sessions, not at rest), one run:
+  117 s, 1,422 passed, 108 skipped, 3 failed. The 90 s target is not reached and not measured at rest.
+  Longest tests 15 to 18 s (`test_deleted_skips.py`, `test_moved_dirs.py`, `test_adopt.py`).
+- Those 3 failures were develop's own; all three pass on 2026-12-22 (`test_token.py`'s fake `subprocess.run`
+  now lets git through).
 
 ## Files
 - `tests/conftest.py` — edit (compilation memo, render cache)

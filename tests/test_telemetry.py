@@ -1,8 +1,9 @@
 """Tests for opt-in anonymous telemetry (`ion_repo.telemetry`)."""
 
+import contextlib
 import http.server
-import io
 import json
+import subprocess
 import threading
 import time
 from pathlib import Path
@@ -46,44 +47,50 @@ def test_is_disabled_by_env(env: dict[str, str], expected: bool) -> None:
     assert telemetry.is_disabled_by_env(env) is expected
 
 
-def test_ensure_telemetry_defaults_to_off_and_asks_once(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+@pytest.fixture
+def person(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
+    """Someone at a terminal, with a PostHog project to send to and settings of their own."""
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setenv("ION_REPO_TELEMETRY_KEY", "phc_test_key")
     monkeypatch.delenv("CI", raising=False)
     monkeypatch.delenv("ION_REPO_NO_TELEMETRY", raising=False)
+    monkeypatch.setattr(telemetry, "has_terminal", lambda: True)
+    return monkeypatch
 
-    # Non-interactive: keeps None without writing config.
-    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+
+def refuse_question(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("builtins.input", lambda _: pytest.fail("nothing should be asked"))
+
+
+@pytest.mark.parametrize(
+    ("answer", "kept"), [("", "off"), ("n", "off"), ("what?", "off"), ("y", "on"), ("Yes", "on")]
+)
+def test_only_a_yes_turns_telemetry_on_and_it_is_asked_once(
+    person: pytest.MonkeyPatch, answer: str, kept: str
+) -> None:
+    person.setattr("builtins.input", lambda _: answer)
+
+    chosen = telemetry.ensure_telemetry(UserConfig())
+
+    assert chosen.telemetry == kept
+    assert load_config().telemetry == kept
+    refuse_question(person)
+    assert telemetry.ensure_telemetry(load_config()).telemetry == kept
+
+
+def test_nothing_is_asked_outside_a_terminal(person: pytest.MonkeyPatch) -> None:
+    person.setattr(telemetry, "has_terminal", lambda: False)
+    refuse_question(person)
+
     assert telemetry.ensure_telemetry(UserConfig()).telemetry is None
 
-    # Interactive, pressing Enter defaults to "off" and persists it.
-    class _TtyInput(io.StringIO):
-        def isatty(self) -> bool:
-            return True
 
-    monkeypatch.setattr("sys.stdin", _TtyInput("\n"))
-    chosen = telemetry.ensure_telemetry(UserConfig())
-    assert chosen.telemetry == "off"
-    assert load_config().telemetry == "off"
+def test_nothing_is_asked_while_there_is_no_project_to_send_to(person: pytest.MonkeyPatch) -> None:
+    person.delenv("ION_REPO_TELEMETRY_KEY")
+    refuse_question(person)
 
-    # Interactive, already answered: never prompts again.
-    monkeypatch.setattr("builtins.input", lambda _: pytest.fail("should not prompt twice"))
-    assert telemetry.ensure_telemetry(chosen).telemetry == "off"
-
-
-def test_ensure_telemetry_accepts_yes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
-    monkeypatch.delenv("CI", raising=False)
-    monkeypatch.delenv("ION_REPO_NO_TELEMETRY", raising=False)
-
-    class _TtyInput(io.StringIO):
-        def isatty(self) -> bool:
-            return True
-
-    monkeypatch.setattr("sys.stdin", _TtyInput("y\n"))
-    chosen = telemetry.ensure_telemetry(UserConfig())
-    assert chosen.telemetry == "on"
+    assert telemetry.DEFAULT_API_KEY == ""  # with a key: the project discards IPs (T-348)
+    assert telemetry.ensure_telemetry(UserConfig()).telemetry is None
 
 
 def test_build_event_contains_only_safe_fields(tmp_path: Path) -> None:
@@ -108,7 +115,15 @@ def test_build_event_contains_only_safe_fields(tmp_path: Path) -> None:
     assert event_a["distinct_id"] != event_b["distinct_id"]
     props = event_a["properties"]
     assert isinstance(props, dict)
-    assert set(props) == {"version", "command", "outcome", "duration_ms", "os", "stack"}
+    assert set(props) == {
+        "version",
+        "command",
+        "outcome",
+        "duration_ms",
+        "os",
+        "stack",
+        "$geoip_disable",
+    }
     assert props["command"] == "check"
     assert props["outcome"] == "ok"
     assert props["duration_ms"] == 42
@@ -183,10 +198,19 @@ def test_record_command_respects_opt_in_and_env(
             "duration_ms": received[0]["properties"]["duration_ms"],  # type: ignore[index]
             "os": "linux",
             "stack": telemetry.current_stack(),
+            "$geoip_disable": True,
         }
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_the_stack_is_the_one_of_the_repo_around(tmp_path: Path) -> None:
+    subprocess.run(["git", "init", "-q", str(tmp_path / "demo")], check=True)
+    (tmp_path / "demo/.copier-answers.yml").write_text("backend: django\nfrontend: nuxt\n")
+
+    assert telemetry.current_stack(tmp_path / "demo") == "django+nuxt"
+    assert telemetry.current_stack(tmp_path) == "none"
 
 
 def test_send_event_fails_silently_without_key_or_server() -> None:
@@ -202,20 +226,60 @@ def test_send_event_fails_silently_without_key_or_server() -> None:
     )
 
 
-def test_cli_records_outcome(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
-    monkeypatch.delenv("CI", raising=False)
-    monkeypatch.delenv("ION_REPO_NO_TELEMETRY", raising=False)
-    save_config(UserConfig(system="linux", telemetry="on"))
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [("telemetry=on", [("set", "ok")]), ("telemetry=off", []), ("telemetry=maybe", [])],
+)
+def test_the_command_line_counts_only_after_a_yes(
+    person: pytest.MonkeyPatch, command: str, expected: list[tuple[str, str]]
+) -> None:
+    """Turned on: that command is the first counted. Turned off, or never on: nothing leaves."""
+    sent: list[tuple[str, str]] = []
 
-    recorded: list[tuple[str, str]] = []
-    monkeypatch.setattr(
-        telemetry,
-        "record_command",
-        lambda command, *, started, outcome, config=None: (
-            recorded.append((command, outcome)) or True
-        ),
-    )
-    monkeypatch.setattr("sys.argv", ["ion-repo", "set", "--global", "telemetry=on"])
-    cli.main()
-    assert recorded == [("set", "ok")]
+    def send(event: dict[str, object]) -> bool:
+        properties = event["properties"]
+        assert isinstance(properties, dict)
+        sent.append((properties["command"], properties["outcome"]))
+        return True
+
+    person.setattr(telemetry, "send_event", send)
+    person.setattr(telemetry, "has_terminal", lambda: False)
+    if command == "telemetry=off":
+        save_config(UserConfig(system="linux", telemetry="on"))
+    person.setattr("sys.argv", ["ion-repo", "set", "--global", command])
+
+    if command == "telemetry=maybe":
+        with pytest.raises(SystemExit):
+            cli.main()
+    else:
+        cli.main()
+
+    assert sent == expected
+
+
+@pytest.mark.parametrize(
+    ("raised", "outcome"),
+    [
+        (None, "ok"),
+        (SystemExit(0), "ok"),
+        (SystemExit(1), "error"),
+        (KilnError("broken"), "error"),
+        (KeyboardInterrupt(), "interrupted"),
+    ],
+)
+def test_how_a_command_ended_is_counted(
+    monkeypatch: pytest.MonkeyPatch, raised: BaseException | None, outcome: str
+) -> None:
+    seen: list[str] = []
+
+    def record(command: str, *, started: float, outcome: str) -> bool:
+        seen.append(outcome)
+        return True
+
+    monkeypatch.setattr(telemetry, "record_command", record)
+
+    with contextlib.suppress(BaseException), telemetry.recorded("check"):
+        if raised is not None:
+            raise raised
+
+    assert seen == [outcome]

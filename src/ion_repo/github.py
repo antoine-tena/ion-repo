@@ -5,6 +5,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,6 +23,10 @@ GITHUB_REPOSITORY = re.compile(r"github\.com[:/](?P<repository>[^/]+/[^/]+?)(?:\
 # A private repo whose plan has no rulesets gets a 403 on the listing (message "Upgrade to GitHub
 # Pro…", not seen on a real free account: the status is what is relied on, ion-repo#T-479).
 PLAN_REFUSAL = ("HTTP 403", "Upgrade to GitHub")
+# The workflow ion-repo generates; GitHub is asked a few times whether it lists it (ion-repo#T-168).
+CI_WORKFLOW = ".github/workflows/ci.yml"
+REGISTRATION_ATTEMPTS = 5
+REGISTRATION_PAUSE = 2.0
 MAIN_RULESET_NAME = "Protection main"
 DEVELOP_RULESET_NAME = "Protection develop"
 REPOSITORY_ADMIN_ROLE_ID = 5
@@ -119,7 +124,10 @@ def _is_logged_in() -> bool:
 def publish(root: Path, repository: str, team_logins: list[str]) -> None:
     step(f"GitHub: private repo {repository}")
     run(["gh", "repo", "create", repository, "--private", "--source", "."], root)
-    run(["git", "push", "-q", "-u", "origin", "main", "develop"], root)
+    # `main` first and alone: the empty repo's default branch, its own push event. Both at once,
+    # a new repo was left without its CI workflow registered (ion-repo#T-168, cause not proven).
+    for branch in ("main", "develop"):
+        run(["git", "push", "-q", "-u", "origin", branch], root)
     run(["gh", "repo", "edit", repository, "--default-branch", "develop"], root)
     step("GitHub: protection of main and develop")
     _post_ruleset(root, repository, main_ruleset(production=is_production(root)))
@@ -131,6 +139,26 @@ def publish(root: Path, repository: str, team_logins: list[str]) -> None:
         if login != owner:
             step(f"GitHub: inviting {login}")
             _gh_put(root, f"repos/{repository}/collaborators/{login}", "permission=push")
+    _report_unregistered_ci(root, repository)
+
+
+def _report_unregistered_ci(root: Path, repository: str) -> None:
+    """Says so when GitHub still does not list the CI workflow just pushed: running it would
+    answer 404. Silent when there is none, or GitHub cannot tell."""
+    if not (root / CI_WORKFLOW).is_file():
+        return
+    command = ["gh", "api", f"repos/{repository}/actions/workflows", "--jq", ".workflows[].path"]
+    for attempt in range(REGISTRATION_ATTEMPTS):
+        if attempt:
+            time.sleep(REGISTRATION_PAUSE)
+        listed = subprocess.run(command, cwd=root, capture_output=True, text=True, check=False)
+        if listed.returncode != 0 or CI_WORKFLOW in listed.stdout.splitlines():
+            return
+    ui.note(
+        f"GitHub has not registered {CI_WORKFLOW} yet: running it would answer 404. If it is "
+        f"still missing from https://github.com/{repository}/actions, change that file on "
+        "develop, commit and push."
+    )
 
 
 def protect_existing(root: Path, repository: str) -> None:
