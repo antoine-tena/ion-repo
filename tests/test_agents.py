@@ -11,7 +11,7 @@ import yaml
 from ion_score.score import Finding, Report
 from test_template import ANSWERS, TEMPLATE_DIR, generate
 
-from ion_repo import adopt, agents, cli, new, plain_roadmap, questions, update
+from ion_repo import adopt, agents, cli, doctor, new, plain_roadmap, questions, update
 from ion_repo.config import AGENTS, UserConfig, load_config, save_config
 from ion_repo.instructions import CLAUDE_POINTER, GEMINI_POINTER
 from ion_repo.machine import apply_machine
@@ -392,6 +392,26 @@ def test_without_an_agent_the_next_steps_are_a_person_s(tmp_path: Path) -> None:
 
     assert "ion repo score --roadmap" in lines
     assert "claude" not in lines and not any("prompt" in line for line in lines)
+
+
+def test_doctor_asks_nothing_of_claude_code_to_who_does_not_use_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name in ("_tool", "_github", "_container_engine", "_hook_runner", "_kiln_tool"):
+        monkeypatch.setattr(doctor, name, lambda *a, name=name, **k: finding_named(name))
+    monkeypatch.setattr(doctor, "_claude_plugin", lambda: finding_named("Claude plugin"))
+    monkeypatch.setattr(doctor, "_statusline", lambda config: finding_named("status line"))
+
+    def labels(config: UserConfig) -> set[str]:
+        return {found.label for found in doctor.workstation_findings(config, None)}
+
+    claude_s = {"Claude plugin", "status line"}
+    assert claude_s <= labels(UserConfig(system="linux"))
+    assert not claude_s & labels(UserConfig(system="linux", agents=()))
+
+
+def finding_named(label: str) -> doctor.Finding:
+    return doctor.Finding(doctor.Level.OK, label, "")
 
 
 # --- The roadmap for a person
