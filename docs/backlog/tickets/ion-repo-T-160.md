@@ -1,7 +1,7 @@
 # ion-repo#T-160 · A front with no backend ships a smoke test
 - **Type**: improvement
 - **Priority**: 🟡 normal
-- **Status**: todo
+- **Status**: done on feat/t160-t423-front-smoke-preview (2026-12-22), to merge. Built and run on fresh Nuxt, Next and Astro projects: passes, fails once the title is removed. Nuxt's page had no `<title>`: added in `nuxt.config.ts`. Found on the way, not fixed: a fresh Nuxt project fails `nuxt typecheck` (`experimentalMinChunkSize`).
 - **Opened**: 2026-10-20
 - **Effort**: M · **Owner**: @antoine-tena · **Due**: —
 - **Origin**: training on the fleet (2026-10-20): a new `none` + Nuxt, Next or Astro project
