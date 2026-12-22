@@ -200,8 +200,26 @@ def _work(
 ) -> Outcome:
     branch = branch_name(item.rule)
 
-    def done(status: str, detail: str = "", **more: object) -> Outcome:
-        return Outcome(item.rule, item.title, status, branch, detail=detail, **more)
+    def done(
+        status: str,
+        detail: str = "",
+        *,
+        tokens: int = 0,
+        pr_url: str = "",
+        flagged: tuple[str, ...] = (),
+        ends_night: bool = False,
+    ) -> Outcome:
+        return Outcome(
+            item.rule,
+            item.title,
+            status,
+            branch,
+            tokens=tokens,
+            detail=detail,
+            pr_url=pr_url,
+            flagged=flagged,
+            ends_night=ends_night,
+        )
 
     if reason := _earlier_work(root, branch, _base_ref(root, base)):
         return done("skipped", reason)
