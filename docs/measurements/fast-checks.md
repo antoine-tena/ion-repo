@@ -20,9 +20,8 @@ The template does not change: see [What the template does](#what-the-template-do
 - Code: a local copy of a Django and Nuxt application in production (about 1,330 Python files under
   mypy strict, about 1,100 `.vue` components, about 2,800 files linted). Only aggregate figures are
   kept here.
-- Machine: 16 cores, 15 GB of RAM, WSL2, **shared with other agents during the whole run**: load
-  average between 25 and 40. Wall times are inflated and noisy; read the ratios, not the seconds.
-  The tools of each pair ran interleaved, under the same load.
+- Machine: 16 cores, 15 GB of RAM, WSL2, shared with other agents: load average from 2 to 40 over
+  the runs, given with each time. The findings do not depend on it.
 - django-stubs 6.1.3 for the three Python checkers (ty asks for it; mypy's 192 errors are the same
   with the version the project locks).
 - Not measured: oxlint's type-aware rules (the ESLint configuration has none), mypy 2.5.0, vue-tsc
@@ -30,7 +29,34 @@ The template does not change: see [What the template does](#what-the-template-do
 
 ## Times
 
-@@TIMES@@
+Median of repeated runs, the two tools of a pair interleaved. Every tool that uses several threads
+was held to 4 (`oxlint --threads=4`, `TY_MAX_PARALLELISM=4`, `pyrefly -j 4`, `ast-grep -j 4`,
+`RAYON_NUM_THREADS=4`, `GOMAXPROCS=4`; TypeScript 7's Vue mapper is a Node process beside it);
+ESLint, vue-tsc, mypy and the charter run on one. CPU is user plus system time, the figure that
+moves least with the machine's load.
+
+| Check | Wall | CPU | Peak memory | Runs, load |
+|---|---|---|---|---|
+| ESLint, no cache | 78 s | 116 s | 1.1 GB | 3, 3-10 |
+| ESLint, warm cache, nothing changed | 2.9 s | 4.1 s | 0.3 GB | 3, 2-7 |
+| oxlint, migrated configuration (with its JavaScript plugins) | 4.3 s | 9.1 s | 0.6 GB | 3, 2-10 |
+| oxlint, native rules only | 0.5 s | 1.6 s | 0.2 GB | 3, 3-10 |
+| ESLint left with what oxlint lacks (`eslint-plugin-oxlint`), oxlint not counted | 48 s | 80 s | 1.7 GB | 3, 2-7 |
+| vue-tsc and tsc 6, five projects in a row, cold | 89 s | 143 s | 4.1 GB | 3, 2-6 |
+| TypeScript 7, the same, cold | 26 s | 72 s | 2.8 GB | 3, 2-5 |
+| vue-tsc, the application project, warm incremental | 21 s | 34 s | 1.7 GB | 3, 2-4 |
+| TypeScript 7, the same, warm incremental | 9.8 s | 18 s | 0.8 GB | 3, 3-4 |
+| mypy, no cache | 116 s | 102 s | 1.0 GB | 9, 4-39 |
+| mypy, warm cache | 6.9 s | 6.6 s | 0.2 GB | 9, 15-35 |
+| ty | 3.6 s | 9.7 s | 0.3 GB | 9, 14-36 |
+| pyrefly | 5.5 s | 12.6 s | 0.3 GB | 9, 14-38 |
+| ruff, for scale | 0.5 s | 1.0 s | under 0.1 GB | 9, 14-40 |
+
+The Python runs shared a busy machine: mypy without cache went from 81 to 257 s of wall time and
+from 77 to 163 s of CPU. Speed decides no verdict here.
+
+Two things the table says beside the ratios: with a warm cache ESLint is already faster than oxlint
+with its JavaScript plugins, and ty costs more CPU than a warm mypy.
 
 ## oxlint beside ESLint
 
@@ -127,7 +153,15 @@ Nothing changes.
 
 Doctrine 11 asks for Rust of our own only where a measurement shows our code is the slow part.
 
-@@CHARTER@@
+- The charter on the same code takes 8 s of CPU (3 runs, load 11-14), eight times ruff. So our code is
+  a slow part.
+- A profile puts about half of that in `ast.parse` and `ast.walk`: 6,360 parses for about 2,000
+  Python files, each rule reading the trees again.
+- One rule, the constant-time comparison, written as an ast-grep pattern finds the same 6 places
+  (migrations excluded, as the charter does): 0.3 s of wall time against 1.2 s, for the same 1.2 s
+  of CPU, each as a whole process. It gains threads, not less work.
+
+So: parse each file once per run first, then weigh ast-grep for the rules a pattern can say. No Rust.
 
 ## Versions and Django or Vue support, as published
 
