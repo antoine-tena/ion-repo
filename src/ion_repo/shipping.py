@@ -19,6 +19,7 @@ import datetime
 import json
 import os
 import re
+import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
@@ -27,6 +28,7 @@ from packaging.version import Version
 
 from ion_repo import github_ci
 from ion_repo.backlog import AFTER_UPDATING
+from ion_repo.config import load_config
 from ion_repo.quality_sheet import sheet_line
 from ion_repo.release import (
     STABLE_NOTE,
@@ -150,8 +152,10 @@ def _draft_release(root: Path, tree: Path, version: str, last: Tag | None) -> No
     ui.step("Changelog draft and numbers")
     subjects = _subjects_since(root, last.name if last else None)
     changelog = tree / CHANGELOG
-    entry = draft_entry(version, subjects, today=_today()) + sheet_line(tree) + "\n"
     existing = changelog.read_text("utf-8")
+    reference_line = _reference_entry_line(tree, existing)
+    entry = draft_entry(version, subjects, today=_today(), reference_line=reference_line)
+    entry += sheet_line(tree) + "\n"
     if version == STABLE_VERSION:
         entry, existing = _with_promise(entry, existing)
     changelog.write_text(insert_entry(existing, entry), "utf-8")
@@ -192,7 +196,9 @@ def _carry_open_releases(root: Path, tree: Path, version: str) -> None:
             )
 
 
-def draft_entry(version: str, subjects: list[str], *, today: str) -> str:
+def draft_entry(
+    version: str, subjects: list[str], *, today: str, reference_line: str | None = None
+) -> str:
     """`## vX.Y.Z — date`, then one line per visible commit, breaking ones first, then what each
     repo must do after updating (an `After updating: …` line in a commit's body)."""
     breaking, others, after_updating = [], [], []
@@ -214,6 +220,8 @@ def draft_entry(version: str, subjects: list[str], *, today: str) -> str:
             others.append(f"- {text}")
     lines = [*breaking, *others] or ["- Maintenance."]
     lines += after_updating
+    if reference_line:
+        lines.append(reference_line)
     return "\n".join([f"## v{version} — {today}", DRAFT_MARKER, *lines]) + "\n"
 
 
@@ -301,6 +309,7 @@ def _tag_candidate(root: Path, version: str, tags: list[Tag]) -> None:
     if DRAFT_MARKER in (tree / CHANGELOG).read_text("utf-8"):
         raise KilnError(f"the v{version} entry of {CHANGELOG} is still a draft ({tree})")
     _require_readme_update(tree, version, tags)
+    _require_reference_score_explained(tree, version)
     _require_public_rehearsal(tree)
     # A fix of a candidate that touches a plugin moves its number: Claude Code only reinstalls
     # a plugin whose version moved, the machines would keep the candidate's old hooks.
@@ -341,6 +350,96 @@ def _tag_candidate(root: Path, version: str, tags: list[Tag]) -> None:
 
 # A release whose READMEs truly have nothing new says why in its entry, with this marker.
 README_UNCHANGED_MARKER = "<!-- readme: unchanged"
+# A drop in the reference repo's score stops the candidate until explained with this marker.
+REFERENCE_DROP_MARKER = "<!-- reference-drop:"
+# Copies of the reference repo: not in /tmp, often held in memory.
+REFERENCE_COPIES = Path.home() / ".cache" / "ion-repo"
+REFERENCE_LINE = re.compile(
+    r"^- Reference repo:\s*(?:(\d+)\s*→\s*)?(\d+),\s*and\s*(\d+)\s*with\s*`ion repo fix`\.?$",
+    re.MULTILINE,
+)
+
+
+def previous_reference_score(changelog: str) -> int | None:
+    """The reference repo's score in the most recent release entry that states one."""
+    match = REFERENCE_LINE.search(changelog)
+    return int(match.group(2)) if match else None
+
+
+def format_reference_line(current: int, after_fix: int, previous: int | None = None) -> str:
+    """One changelog line for the reference repo's score and its potential after `ion repo fix`."""
+    if previous is not None:
+        return f"- Reference repo: {previous} → {current}, and {after_fix} with `ion repo fix`."
+    return f"- Reference repo: {current}, and {after_fix} with `ion repo fix`."
+
+
+def _score_json(tree: Path, target: Path) -> int:
+    output = capture(["uv", "run", "ion-repo", "score", "--json", str(target)], tree)
+    data = json.loads(output)
+    score = data.get("score")
+    if not isinstance(score, int):
+        raise KilnError(f"reference_repo has no numeric score: {target}")
+    return score
+
+
+def _keep_origin(source: Path, copy: Path) -> None:
+    """The copy names the same GitHub repo: its settings count in both scores, not in one."""
+    if "origin" in capture(["git", "remote"], source).split():
+        url = capture(["git", "remote", "get-url", "origin"], source)
+        run(["git", "remote", "set-url", "origin", url], copy)
+
+
+def _measure_reference_repo(tree: Path, reference_repo: Path) -> tuple[int, int]:
+    """Read-only `ion repo score --json` on `reference_repo`, then `ion repo fix` + score on a
+    local clone."""
+    if not reference_repo.is_dir():
+        raise KilnError(f"reference_repo not found: {reference_repo}")
+    env = {key: value for key, value in os.environ.items() if key != "VIRTUAL_ENV"}
+    current = _score_json(tree, reference_repo)
+    REFERENCE_COPIES.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="reference-", dir=REFERENCE_COPIES) as tmp:
+        copy = Path(tmp) / reference_repo.name
+        run(["git", "clone", "-q", "--no-local", str(reference_repo), str(copy)], Path(tmp))
+        _keep_origin(reference_repo, copy)
+        run(["uv", "run", "ion-repo", "fix", str(copy)], tree, env)
+        fix_branches = capture(
+            ["git", "branch", "--list", "ion-repo/fix-*", "--format=%(refname:short)"], copy
+        ).split()
+        if fix_branches:
+            run(["git", "switch", "-q", fix_branches[0]], copy)
+        after_fix = _score_json(tree, copy)
+    return current, after_fix
+
+
+def _reference_entry_line(tree: Path, existing_changelog: str) -> str | None:
+    reference_repo = load_config().reference_repo
+    if reference_repo is None:
+        return None
+    ui.step("Reference repo score")
+    current, after_fix = _measure_reference_repo(tree, reference_repo)
+    previous = previous_reference_score(existing_changelog)
+    if previous is not None and current < previous:
+        ui.note(
+            f"reference repo score dropped ({previous} → {current}): explain why in "
+            f"{CHANGELOG} with `{REFERENCE_DROP_MARKER} why -->` before tagging"
+        )
+    return format_reference_line(current, after_fix, previous)
+
+
+def _require_reference_score_explained(tree: Path, version: str) -> None:
+    """A drop in the reference repo's score stops the candidate until explained in `CHANGELOG`."""
+    changelog = (tree / CHANGELOG).read_text("utf-8")
+    entry = changelog_entry(changelog, version)
+    if REFERENCE_DROP_MARKER in entry:
+        return
+    match = REFERENCE_LINE.search(entry)
+    if match and match.group(1) is not None:
+        previous, current = int(match.group(1)), int(match.group(2))
+        if current < previous:
+            raise KilnError(
+                f"reference repo score dropped ({previous} → {current}): explain why in its "
+                f"{CHANGELOG} entry with `{REFERENCE_DROP_MARKER} why -->`"
+            )
 
 
 def _require_public_rehearsal(root: Path) -> None:
