@@ -8,9 +8,13 @@
 
 annski takes payments with Stripe or HelloAsso, chosen by `PAYMENT_PROVIDER`
 (`annski/backend/core/settings.py`), the other kept in reserve.
-- [ ] Amounts in integer cents everywhere ([ARGENT]), helpers in `annski/backend/core/money.py`.
-- [ ] Webhooks verified, recorded then handled in the Outbox, idempotent:
+- [x] Amounts in integer cents everywhere ([ARGENT]), helpers in `annski/backend/core/money.py`.
+- [x] Webhooks verified, recorded then handled in the Outbox, idempotent:
   `annski/backend/core/outbox/stripe_handlers.py`, refunds in
   `annski/backend/core/outbox/refunds.py` and `helloasso_refunds.py`.
-- [ ] An optional module of the template (`ion repo set payments=…`), off by default.
+- [x] An optional module of the template (`ion repo set payments=…`), off by default.
   Score side: ion-score#T-84.
+- [ ] A checkout behind the switch: one function opens the payment with the provider that
+  `PAYMENT_PROVIDER` names (today only the settings read it, the project writes its checkout), and
+  the read-back of a HelloAsso order from its notification.
+- [ ] A real run in both providers' test modes, no call to either has been made yet.
