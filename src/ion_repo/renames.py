@@ -135,7 +135,7 @@ MACHINE_KEYS: Mapping[str, str] = {
     "systeme": "system",
 }
 MACHINE_VALUES: Mapping[str, Mapping[str, str]] = {
-    "channel": {"interne": "internal"},
+    "channel": {"interne": "beta", "internal": "beta"},
     "statusline": {
         "sobre": "plain",
         "bandeau": "band",
@@ -150,7 +150,7 @@ MACHINE_VALUES: Mapping[str, Mapping[str, str]] = {
 
 
 def machine_value(key: str, value: str) -> str:
-    """A machine setting's value under its current name (`interne` → `internal`)."""
+    """A machine setting's value under its current name (`interne` / `internal` → `beta`)."""
     return MACHINE_VALUES.get(key, {}).get(value, value)
 
 

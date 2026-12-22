@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -137,6 +138,16 @@ HttpGet = Callable[[str], tuple[int, str]]
 ParseFeed = Callable[[str], FeedParsed]
 
 
+def request_headers(url: str) -> dict[str, str]:
+    """GitHub's API alone gets the workflow's token: 60 calls an hour without it, too few to look
+    up a week's candidates."""
+    headers = {"User-Agent": "weekly-watch/1.0"}
+    token = os.environ.get("GH_TOKEN", "")
+    if token and url.startswith("https://api.github.com/"):
+        headers["Authorization"] = f"Bearer {token}"
+    return headers
+
+
 def default_http_get(url: str) -> tuple[int, str]:
     import httpx
 
@@ -145,9 +156,7 @@ def default_http_get(url: str) -> tuple[int, str]:
             url,
             timeout=15.0,
             follow_redirects=True,
-            headers={
-                "User-Agent": "ion-repo-watch/1.0 (+https://github.com/antoine-tena/ion-repo)"
-            },
+            headers=request_headers(url),
         )
     except httpx.HTTPError:
         return 0, ""
@@ -590,19 +599,26 @@ def filter_candidates(
     return kept[:max_candidates]
 
 
+def as_plain_text(text: str) -> str:
+    """Text of an outside page, safe in an issue: one line, no link or tag, nobody notified."""
+    text = " ".join(re.sub(r"[\[\]<>`*]", "", text).split())
+    return text.replace("@", "@\u200b")
+
+
 def format_issue_body(candidates: list[Candidate]) -> str:
     if not candidates:
         return ""
     lines = [
         "Weekly technology watch candidates for `ion-repo` / `ion-score` "
-        "(judge with `/repo:watch`, add accepted tools at `assess` only):",
+        "(judge with `/watch`, add accepted tools at `assess` only):",
         "",
     ]
     for cand in candidates:
         stacks = ", ".join(cand.stacks)
         sources = ", ".join(cand.sources)
-        desc = f" — {cand.description}" if cand.description else ""
-        lines.append(f"- **[{cand.name}]({cand.url})** (`{stacks}`){desc} — sources: {sources}")
+        desc = f" — {as_plain_text(cand.description)}" if cand.description else ""
+        name = as_plain_text(cand.name)
+        lines.append(f"- **[{name}]({cand.url})** (`{stacks}`){desc} — sources: {sources}")
     return "\n".join(lines) + "\n"
 
 

@@ -10,6 +10,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
+import pytest
+
 
 def load_watch() -> ModuleType:
     if "watch" in sys.modules:
@@ -229,3 +231,21 @@ def test_run_watch_deduplicates_across_weeks(tmp_path: Path) -> None:
     )
     assert second == []
     assert body2 == ""
+
+
+def test_an_outside_text_notifies_nobody_and_adds_no_link() -> None:
+    watch = load_watch()
+
+    text = watch.as_plain_text("by @someone\n[free](https://bad.example) <img src=x> `code`")
+
+    assert "@someone" not in text and "\n" not in text
+    assert not set("[]<>`") & set(text)
+
+
+def test_only_github_receives_the_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    watch = load_watch()
+    monkeypatch.setenv("GH_TOKEN", "secret")
+
+    assert "Authorization" in watch.request_headers("https://api.github.com/repos/a/b")
+    for url in ("https://pypi.org/pypi/a/json", "https://api.github.com.bad.example/"):
+        assert "Authorization" not in watch.request_headers(url)

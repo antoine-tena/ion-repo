@@ -1,7 +1,5 @@
 # Contributing to ion-repo
 
-*English · [Français](#en-français)*
-
 Thanks for wanting to help! Bug reports, ideas, docs fixes and code are all welcome.
 
 ## Issue or pull request?
@@ -72,10 +70,9 @@ uv run pytest -q                 # renders every stack combination, ~20 s on all
   whatever tool helped write it.
 - No `pip`, no `docker` anywhere: uv for Python, pnpm for JavaScript, podman for containers.
 - Never commit secrets or real personal data.
-- Code, comments, messages and docs are in English (a few older comments are still in French);
-  `README.fr.md` and `docs/reference.fr.md` are their French versions.
-- A change updates the docs in its branch: [`docs/reference.md`](docs/reference.md) (and its
-  French version) for what it adds, the README when what ion-repo is for changes. Images come from
+- Code, comments, messages and docs are in English (a few older comments are still in French).
+- A change updates the docs in its branch: [`docs/reference.md`](docs/reference.md) for what it adds,
+  the README when what ion-repo is for changes. Images come from
   `uv run python scripts/screenshots.py`; `tests/test_docs.py` fails when one is out of date.
 
 ## Code of conduct
@@ -84,18 +81,9 @@ ion-repo follows the [Contributor Covenant](CODE_OF_CONDUCT.md). Be kind and ass
 Harassment or personal attacks are not tolerated; report them privately to the maintainer,
 through [GitHub's private reporting](https://github.com/antoine-tena/ion-repo/security/advisories/new).
 
----
+## License
 
-## En français
-
-- **PR directe** quand la correction est claire et localisée (depuis un fork sans droits
-  d'écriture), avec le test qui l'aurait détectée.
-- **Issue d'abord** quand il faut trancher entre plusieurs voies ou qu'on ne sait pas corriger :
-  une PR sur un choix pas encore fait risque d'être refaite. C'est la règle [REPORT-TO-ION-REPO]
-  des chartes générées.
-- Depuis Claude Code, le skill `repo:report` vérifie qu'ion-repo est à jour, cherche ce qui
-  existe déjà, rédige l'issue ou la PR en anglais et ne publie rien sans l'accord de
-  l'utilisateur.
-- Les PR visent `develop` ; `main` ne reçoit que les versions.
-- Contrôles : `uv run pytest -q`, `uv run ruff check`, `uv run ruff format --check`,
-  `uv run mypy src tests`.
+Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in
+ion-repo by you is dual-licensed under [MIT](LICENSE-MIT) and [Apache-2.0](LICENSE-APACHE),
+without any additional terms or conditions. Contributions under `template/` are also made available
+to generated repositories under [MIT-0](https://spdx.org/licenses/MIT-0.html).

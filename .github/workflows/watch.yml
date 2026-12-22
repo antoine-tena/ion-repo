@@ -29,6 +29,8 @@ jobs:
           key: watch-state-${{ github.run_id }}
           restore-keys: watch-state-
       - name: Collect candidates
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: uv run scripts/watch.py --state .watch-state.json --markdown watch-body.md
       - name: Open or update weekly issue
         env:
@@ -45,7 +47,10 @@ jobs:
             --search "in:title \"$TITLE\"" --json number,title \
             --jq ".[] | select(.title == \"$TITLE\") | .number" | head -n 1)
           if [ -n "$EXISTING" ]; then
-            gh issue edit -R "$GITHUB_REPOSITORY" "$EXISTING" --body-file watch-body.md
+            # A second run of the week only finds what the first had not seen: added below it.
+            gh issue view -R "$GITHUB_REPOSITORY" "$EXISTING" --json body --jq .body > week.md
+            grep '^- ' watch-body.md >> week.md
+            gh issue edit -R "$GITHUB_REPOSITORY" "$EXISTING" --body-file week.md
           else
             gh issue create -R "$GITHUB_REPOSITORY" --title "$TITLE" --body-file watch-body.md
           fi

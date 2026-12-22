@@ -1,15 +1,15 @@
 """Verdict of `ion repo ci`, kept as a git note on the commit (`refs/notes/ci`) and pushed to
 origin.
 
-The first line is authoritative: `kiln ci: success` or `kiln ci: failure`. It is the one
-`scripts/ops/lib/green-ci.sh` reads before allowing a deployment (the French wording of kiln 0.3,
-`kiln ci : succès`, is still read). The next lines say when, where, how long, and above all which
-jobs of `ci.yml` were not replayed.
+The first line is authoritative: `ion-repo ci: success` or `ion-repo ci: failure`. It is the one
+`scripts/ops/lib/green-ci.sh` reads before allowing a deployment (the earlier `kiln ci: success`
+and the French wording of kiln 0.3, `kiln ci : succès`, are still read). The next lines say when,
+where, how long, and above all which jobs of `ci.yml` were not replayed.
 """
 
 import socket
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
@@ -17,11 +17,13 @@ from ion_repo.shell import KilnError
 
 NOTES_REF = "refs/notes/ci"
 REMOTE_COPY_REF = "refs/notes/ci-origin"
-SUCCESS_LINE = "kiln ci: success"
-FAILURE_LINE = "kiln ci: failure"
-# Written by kiln 0.3, still found on older commits.
-LEGACY_SUCCESS_LINE = "kiln ci : succès"
+SUCCESS_LINE = "ion-repo ci: success"
+FAILURE_LINE = "ion-repo ci: failure"
+# Written before ion-repo 0.4.18 (and by kiln 0.3), still found on older commits.
+LEGACY_SUCCESS_LINES = ("kiln ci: success", "kiln ci : succès")
 SECONDS_PER_MINUTE = 60
+# The repo's deployment gate (its name before kiln 0.4.0 second).
+DEPLOY_GATES = ("scripts/ops/lib/green-ci.sh", "scripts/ops/lib/ci-verte.sh")
 
 
 @dataclass(frozen=True)
@@ -29,6 +31,8 @@ class JobOutcome:
     name: str
     is_success: bool
     failed_step: str = ""
+    duration_seconds: float | None = field(default=None, compare=False)
+    kept_from: str = ""  # the commit whose green verdict stands, the job's files being the same
 
 
 @dataclass(frozen=True)
@@ -61,18 +65,42 @@ class Verdict:
         return "\n".join(lines) + "\n"
 
 
+def _format_duration(duration_seconds: float) -> str:
+    minutes, seconds = divmod(round(duration_seconds), SECONDS_PER_MINUTE)
+    if minutes:
+        return f"{minutes} min {seconds:02d} s"
+    return f"{seconds} s"
+
+
 def _outcome_text(outcome: JobOutcome) -> str:
+    if outcome.kept_from:
+        return f"{outcome.name} ok (unchanged since {outcome.kept_from})"
     if outcome.is_success:
-        return f"{outcome.name} ok"
-    return f"{outcome.name} FAILED ({outcome.failed_step})"
+        base = f"{outcome.name} ok"
+    else:
+        base = f"{outcome.name} FAILED ({outcome.failed_step})"
+    if outcome.duration_seconds is None:
+        return base
+    return f"{base} ({_format_duration(outcome.duration_seconds)})"
 
 
 def record_verdict(root: Path, verdict: Verdict, should_push: bool) -> None:
     """Puts the note on the commit, after taking in origin's notes, then pushes it."""
     _merge_remote_notes(root)
-    _git(root, "notes", f"--ref={NOTES_REF}", "add", "-f", "-m", verdict.render(), verdict.sha)
+    note = _in_the_gate_s_words(root, verdict.render())
+    _git(root, "notes", f"--ref={NOTES_REF}", "add", "-f", "-m", note, verdict.sha)
     if should_push:
         _git(root, "push", "-q", "origin", NOTES_REF)
+
+
+def _in_the_gate_s_words(root: Path, note: str) -> str:
+    """The note's first line under the name the repo's own deployment gate reads: one that
+    `ion repo update` has not brought up yet accepts `kiln ci` only, and would refuse to deploy."""
+    for gate in DEPLOY_GATES:
+        script = root / gate
+        if script.is_file() and "ion-repo ci: success" not in script.read_text(errors="replace"):
+            return note.replace("ion-repo ci:", "kiln ci:", 1)
+    return note
 
 
 def read_verdict(root: Path, sha: str) -> str | None:
