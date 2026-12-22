@@ -6,6 +6,7 @@ The closed tickets of kiln, most recent first, one line each:
 
 Earlier months: [done/](done/).
 
+- **2026-12-22** · ion-repo#T-445 · Say which repos of the family have something to release — `ion repo status --releases`: commits ahead of `main`, last tag, license, PyPI name, deployment, what blocks a release (feat/t182-t401-t445-fleet) · opened 2026-11-09
 - **2026-12-22** · ion-repo#T-401 · Updating a family of repos, stopping only at real conflicts — `ion repo update --all --prepare`: each repo prepared and checked on its branch, the clean ones merged on a yes, the rest taken up by the next run; a file holding a conflict marker is never committed nor merged (feat/t182-t401-t445-fleet) · opened 2026-10-31
 - **2026-12-22** · ion-repo#T-345 · The licence: `MIT OR Apache-2.0`, the template's output free of attribution — `LICENSE-MIT`, `LICENSE-APACHE` (the official text, checked by its hash), `MIT OR Apache-2.0` in the package; what ion-repo writes in a repo is under MIT-0 (feat/t345-dual-license) · opened 2026-10-26
 - **2026-12-22** · ion-repo#T-458 · `ion repo ci`: progress in percent while it runs — a progress line in percent with the minutes left, after each step and every minute, from the previous run's durations; `ion repo ci status` prints it from another session (feat/t458-t354-ci-progress) · opened 2026-11-30
