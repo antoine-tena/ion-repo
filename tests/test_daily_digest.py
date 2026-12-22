@@ -73,7 +73,7 @@ def test_build_digest_categorizes_all_sections() -> None:
         },
         {
             "number": 104,
-            "title": "Grid gap: celery",
+            "title": "Standard gap: celery",
             "html_url": "https://github.com/antoine-tena/ion-repo/issues/104",
             "user": {"login": "dave"},
             "created_at": "2026-12-21T04:00:00Z",

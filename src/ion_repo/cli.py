@@ -476,9 +476,15 @@ def _dispatch_score(arguments: argparse.Namespace) -> None:
 
     from ion_repo.dev.menu import is_interactive
 
+    is_report = not (arguments.json or arguments.badge or arguments.roadmap or arguments.rule)
+    # The report made to be screenshotted: the ion above the score, at a terminal only.
+    if is_report and not arguments.against and arguments.path.is_dir() and ui.is_styled():
+        from ion_repo.banner import show_banner
+
+        show_banner("score", arguments.path.resolve())
     # Only a person at a terminal says yes: a script or a Claude session is never asked.
     score_cli.run_score(arguments, input if is_interactive() else None, sys.stdout)
-    if not (arguments.json or arguments.badge or arguments.roadmap or arguments.rule):
+    if is_report:
         from ion_repo import quality_sheet
 
         print(ui.paint(quality_sheet.grid_date_line(), ui.STONE))
