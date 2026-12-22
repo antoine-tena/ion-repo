@@ -9,12 +9,13 @@ from contextlib import nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ion_repo import engine, github, install, questions
+from ion_repo import engine, github, install, project_context, questions
 from ion_repo.agents import COMMANDS, agents_in
 from ion_repo.config import CLAUDE, load_config
 from ion_repo.contract import generate_api_contract
 from ion_repo.deps import lock_dependencies
 from ion_repo.pieces import apply_pieces
+from ion_repo.recommend import COMPLETE_STACKS
 from ion_repo.rules import write_unverified_rules
 from ion_repo.shell import KilnError, require_tools, run, shows_spinner, spinner_line, step
 from ion_repo.stack import NO_FRAMEWORK, load_stack, read_answers
@@ -33,9 +34,11 @@ class NewProjectRequest:
     template: str | None
     should_install: bool
     should_publish: bool
-    all_questions: bool = False
     defaults: bool = False
     piece_answers: Mapping[str, Mapping[str, object]] = field(default_factory=dict)
+    # What the questions said that no generated file holds: lines for `CLAUDE.md`.
+    context: tuple[str, ...] = ()
+    is_open_source: bool = False
 
 
 CLAUDE_CODE_INSTALL = "curl -fsSL https://claude.ai/install.sh | bash"
@@ -54,12 +57,6 @@ FIRST_PROMPTS = {
 PLUGIN_FIRST_PROMPT = "write the plugin's first skill, then remove the example one"
 
 
-# The stacks ion-repo brings to the top of the grid first (ion-repo#T-133, 17 October 2026); the
-# others stay
-# generated and tested as they are, scored by the universal rules only.
-COMPLETE_STACKS = frozenset({"django", "nuxt", "none"})
-
-
 def create_project(request: NewProjectRequest) -> Path:
     """Generates the project and returns its root."""
     if request.destination.exists() and any(request.destination.iterdir()):
@@ -68,10 +65,9 @@ def create_project(request: NewProjectRequest) -> Path:
     should_publish = request.should_publish and github.can_publish()
     step("Generation from the template")
     source = template_source(request.template)
-    asks_everything = request.all_questions and not request.defaults and sys.stdin.isatty()
     # In a terminal, the files Copier writes are one line, like every other step's command;
-    # the questionnaire, logs and `ION_REPO_VERBOSE` keep Copier's own output.
-    quiet = shows_spinner() and not asks_everything
+    # logs and `ION_REPO_VERBOSE` keep Copier's own output.
+    quiet = shows_spinner()
     with spinner_line("copier copy") if quiet else nullcontext():
         engine.copy(
             source,
@@ -81,9 +77,9 @@ def create_project(request: NewProjectRequest) -> Path:
             vcs_ref=template_revision(source),
             use_prereleases=follows_candidates(),
             unsafe=False,
-            # Only the essential questions (asked before) unless all are wanted; outside a
-            # terminal (CI, agent), every unanswered question takes its default.
-            defaults=not asks_everything,
+            # The questions were asked before (`interview.py`); what they left open, and
+            # everything outside a terminal (CI, agent), takes its default.
+            defaults=True,
             quiet=quiet,
         )
     root = request.destination.resolve()
@@ -95,6 +91,9 @@ def create_project(request: NewProjectRequest) -> Path:
         piece_answers=request.piece_answers,
         defaults=request.defaults or not sys.stdin.isatty(),
     )
+    project_context.write_context(root, request.context)
+    if request.is_open_source:
+        project_context.write_contributing(root)
     stack = load_stack(root)
     if stack.pnpm_dir is not None:
         require_tools("pnpm")
@@ -135,6 +134,11 @@ def next_steps(request: NewProjectRequest, root: Path) -> list[str]:
         lines.append(f"Claude Code is not installed: {CLAUDE_CODE_INSTALL} ({CLAUDE_CODE_DOCS})")
     if not (root / ".git" / "refs" / "remotes").is_dir():
         lines.append("A GitHub repo when you want one: ion repo publish")
+    if request.is_open_source:
+        lines.append(
+            "The GitHub repo starts private. Open it when you are ready: gh repo edit "
+            "--visibility public --accept-visibility-change-consequences"
+        )
     frozen = [name for name in (stack.backend, stack.frontend) if name not in COMPLETE_STACKS]
     if frozen:
         lines.append(

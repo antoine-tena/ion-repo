@@ -1,0 +1,78 @@
+{
+  "name": "ion-repo",
+  "displayName": "ion-repo",
+  "description": "The ion-repo score and findings in your editor, with their why and fix one click away.",
+  "version": "0.1.0",
+  "publisher": "antoine-tena",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/antoine-tena/ion-repo.git"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Linters",
+    "Other"
+  ],
+  "keywords": [
+    "ion-repo",
+    "score",
+    "sarif",
+    "linter",
+    "code-quality"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./src/extension.js",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "ionRepo.refreshScore",
+        "title": "ion-repo: Refresh Score"
+      },
+      {
+        "command": "ionRepo.fixRule",
+        "title": "ion-repo: Fix Rule"
+      },
+      {
+        "command": "ionRepo.fixAll",
+        "title": "ion-repo: Fix All Scripted Gaps"
+      },
+      {
+        "command": "ionRepo.openDocs",
+        "title": "ion-repo: Open Rule Documentation"
+      },
+      {
+        "command": "ionRepo.showOutput",
+        "title": "ion-repo: Show Output"
+      }
+    ],
+    "configuration": {
+      "title": "ion-repo",
+      "properties": {
+        "ionRepo.executable": {
+          "type": "string",
+          "default": "ion",
+          "description": "Path or command used to invoke ion-repo (for example 'ion' or 'ion-repo').",
+          "scope": "machine"
+        },
+        "ionRepo.runOnSave": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically refresh the ion-repo score and findings when saving a file."
+        },
+        "ionRepo.sarifPath": {
+          "type": "string",
+          "default": "",
+          "description": "Optional path (relative to workspace root or absolute) to a SARIF 2.1.0 file produced by ion repo score --sarif."
+        }
+      }
+    }
+  }
+}

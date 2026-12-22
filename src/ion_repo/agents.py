@@ -15,6 +15,7 @@ from pathlib import Path
 
 from ion_score import ui
 
+from ion_repo import palette
 from ion_repo.config import AGENTS, CLAUDE, UserConfig, config_path, save_config
 from ion_repo.shell import KilnError
 
@@ -87,8 +88,8 @@ def ask_agents(ask: Callable[[str], str] = input) -> tuple[str, ...]:
     print(f"\n{ui.paint('Which coding agents do you use?', bold=True)}")
     for number, agent in enumerate(AGENTS, start=1):
         mark = ui.paint("  (default)", ui.STONE) if agent in default else ""
-        print(f"  {ui.paint(str(number), ui.FIRE)}  {LABELS[agent]}{mark}")
-    print(f"  {ui.paint('0', ui.FIRE)}  None: I work without an agent")
+        print(f"  {ui.paint(str(number), palette.CHOICE)}  {LABELS[agent]}{mark}")
+    print(f"  {ui.paint('0', palette.CHOICE)}  None: I work without an agent")
     numbers = {str(number): agent for number, agent in enumerate(AGENTS, start=1)}
     numbers["0"] = NO_AGENT
     while True:

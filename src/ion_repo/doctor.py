@@ -16,7 +16,7 @@ from pathlib import Path
 
 from ion_score import ui
 
-from ion_repo import doctor_fix, github
+from ion_repo import doctor_fix, github, palette
 from ion_repo.agents import uses_claude
 from ion_repo.charter.config import charter_path
 from ion_repo.config import (
@@ -71,7 +71,7 @@ def run_doctor(cwd: Path, *, fix: bool = False) -> None:
     if root is not None:
         sections.append((f"Repo {root.name}", repo_findings(root, stack)))
     for title, findings in sections:
-        print(f"\n  {ui.paint(title.upper(), ui.FIRE, bold=True)}")
+        print(f"\n  {ui.paint(title.upper(), palette.TITLE, bold=True)}")
         for finding in findings:
             print_finding(finding)
     findings = [finding for _, section in sections for finding in section]
