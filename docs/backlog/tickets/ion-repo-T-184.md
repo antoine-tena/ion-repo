@@ -16,24 +16,26 @@ answer changes a generated file, or it is written into a "Project context" secti
 default and its reason), and each section can be skipped ("later").
 
 Stage 1, on what the template already has (this ticket's effort):
-- [ ] The profile, about the person, kept on the machine (`~/.config/ion-repo/config.toml`,
+- [x] The profile, about the person, kept on the machine (`~/.config/ion-repo/config.toml`,
   `machine.py`), never in `.copier-answers.yml` (a team repo is not one person's habits):
   languages, then the frameworks of the ticked languages, then databases, JS package manager,
   container engine; three levels per box (know well / a little / want to learn). Filled once,
   used by every `ion repo new`, the quick one too; changed by `ion repo set profile`.
-- [ ] Asked once at install (`ion repo install`), at `ion repo new` only if never answered (antoine,
-  26 October 2026, Q53); with the agent the person uses (ion-repo#T-357) and the profile of structure
+- [x] Asked once at install (`ion repo install`), at `ion repo new` only if never answered (antoine,
+  26 October 2026, Q53).
+- [ ] Asked together with the agent the person uses (ion-repo#T-357) and the profile of structure
   (ion-repo#T-39).
-- [ ] Pre-ticked from the repos of the code directory (`fleet.py`): "3 Django repos, 1 Nuxt".
-- [ ] "Is this to ship or to learn?": ship recommends within what you know well (React, not
+- [x] Pre-ticked from the repos of the code directory (`fleet.py`): "3 Django repos, 1 Nuxt".
+- [x] "Is this to ship or to learn?": ship recommends within what you know well (React, not
   Vue → Next.js); learn picks a "want to learn" box and makes the Claude rules teach (explain
   each choice, propose before doing).
-- [ ] The profile written for Claude too: "knows Python well, new to TypeScript: detail the
+- [x] The profile written for Claude too: "knows Python well, new to TypeScript: detail the
   front, be brief on the back".
 - [ ] Tools ion-repo does not generate stay tickable (Go, Rust, PHP, Ruby, C#, Kotlin, Svelte,
   Angular…): "Go: no template yet, report it?", counted with consent like ion-repo#T-38's gap reports,
-  to choose the next stacks on facts.
-- [ ] Sections: you (ship or learn, developer or not, Claude's autonomy, languages of talk, code
+  to choose the next stacks on facts. Today: tickable, with the link of a prefilled issue; left:
+  the count (👍 on the open issue, as `ion_score.gap_report.tell` does).
+- [x] Sections: you (ship or learn, developer or not, Claude's autonomy, languages of talk, code
   and commits); the project (purpose in one sentence, type, lifetime); people (who uses it, how
   many in a year, who works on it: the size deduced, not asked); risks (cost of an outage, who is
   told, personal data, money); the stack recommended with its reason and alternatives, the last
@@ -41,11 +43,11 @@ Stage 1, on what the template already has (this ticket's effort):
   (public or private, licence, outside contributions → contributor files, `good-first-issues`);
   ion-repo's settings (podman, serena, `compact_window`, CI runner, status line, time zone), each
   shown with ion-repo's choice and why.
-- [ ] A numbered recap with the tree about to be generated: Enter generates, a number changes it.
-- [ ] Checkboxes in the terminal (questionary or a small menu of ours), with a "1,3,5" fallback
+- [x] A numbered recap with the tree about to be generated: Enter generates, a number changes it.
+- [x] Checkboxes in the terminal (questionary or a small menu of ours), with a "1,3,5" fallback
   outside a terminal; a draft kept on Ctrl-C and offered back.
-- [ ] `tests/test_questions.py`, the references (both languages), a demo of the profile and the
-  recommendation for the README.
+- [x] `tests/test_questions.py`, `tests/test_profile.py`, the reference.
+- [ ] A demo of the profile and the recommendation for the README.
 
 Later stages, each its own ticket when planned:
 - Stage 2, the features: accounts, emails, payments (the `stripe` plugin), uploads, several

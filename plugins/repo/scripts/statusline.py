@@ -51,7 +51,12 @@ from typing import TYPE_CHECKING, TypeVar
 if TYPE_CHECKING:
     import argparse
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), "hooks"))
+import score_cache
+
 CACHE = os.path.expanduser("~/.cache/claude-statusline")
+# The usage samples (`keep_usage`): how long they are kept, how often written, in seconds.
+USAGE_HISTORY, USAGE_HEARTBEAT, USAGE_KEPT = 900, 60, 86_400
 T = TypeVar("T")
 STYLES = ("plain", "band", "classic", "classic-band")
 SILENT_STYLES = ("none", "custom")
@@ -1510,9 +1515,11 @@ def collect_repo(status: Status, cwd: str, top: str, gitdir: str = "", common_di
             status.env.append(
                 [
                     {
+                        "ion-repo ci: success": Item("CI ✓"),
+                        "ion-repo ci: failure": Item("CI ✗", 3),
+                        # Notes written before ion-repo 0.4.18 (and by kiln 0.3).
                         "kiln ci: success": Item("CI ✓"),
                         "kiln ci: failure": Item("CI ✗", 3),
-                        # Notes written by kiln 0.3.
                         "kiln ci : succès": Item("CI ✓"),
                         "kiln ci : échec": Item("CI ✗", 3),
                     }.get(note, Item("CI rerun needed", 1, "CI rerun"))
@@ -1599,6 +1606,14 @@ def collect_repo(status: Status, cwd: str, top: str, gitdir: str = "", common_di
     if mine:
         up = sum(1 for _, s in mine if s == "running")
         status.env.append([Item(f"podman {up}/{len(mine)}")])
+
+    # cached ion-repo score, kept fresh in the background and by the edit hook
+    val, age = score_cache.read(top)
+    if val is None or age > score_cache.DEFAULT_TTL:
+        score_cache.refresh_async(top)
+    if val is not None:
+        level = 0 if val >= 90 else (1 if val >= 70 else (2 if val >= 50 else 3))
+        status.env.append([Item(f"score {val}", level)])
     return main
 
 
@@ -1656,6 +1671,59 @@ def sweep_hint() -> str:
     return " · nothing to kill"
 
 
+def renamed(sid: str, transcript_path: str) -> str:
+    """The last `/rename` of the session, or "". Only what the transcript gained since the last
+    time is read: it grows to many megabytes, and this runs every few seconds."""
+    kept = os.path.join(CACHE, f"{sid}-title")
+    offset, title = 0, ""
+    with contextlib.suppress(OSError, ValueError, TypeError):
+        offset, title = json.loads(read(kept))
+    start = offset
+    try:
+        with open(transcript_path, "rb") as file:
+            if file.seek(0, os.SEEK_END) < offset:
+                offset, title = 0, ""
+            file.seek(offset)
+            for line in file:
+                if not line.endswith(b"\n"):
+                    break  # still being written: read again next time
+                offset += len(line)
+                if b'"custom-title"' not in line:
+                    continue
+                with contextlib.suppress(ValueError):
+                    entry = json.loads(line)
+                    if isinstance(entry, dict) and entry.get("type") == "custom-title":
+                        title = str(entry.get("customTitle") or "").strip()
+        if offset != start:
+            os.makedirs(CACHE, exist_ok=True)
+            partial = f"{kept}.{os.getpid()}"
+            with open(partial, "w", encoding="utf-8") as file:
+                json.dump([offset, title], file)
+            os.replace(partial, kept)
+    except OSError:
+        pass
+    return title
+
+
+def session_name(sid: str, transcript_path: str = "") -> str:
+    """The name `ion repo pause` or `/rename` gave the session, else the one ion-repo drew from its
+    branch or ticket (`~/.local/state/ion-repo/sessions/<id>.json`)."""
+    if not sid or "/" in sid:
+        return ""
+    state_home = os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state"))
+    record: dict = {}
+    try:
+        data = json.loads(read(os.path.join(state_home, "ion-repo", "sessions", f"{sid}.json")))
+        if isinstance(data, dict):
+            record = data
+    except (OSError, ValueError):
+        pass
+    name = str(record.get("name") or "")
+    if name and record.get("manual"):
+        return name
+    return (renamed(sid, transcript_path) if transcript_path else "") or name
+
+
 def collect_session(status: Status, d: dict, main: str) -> None:
     model = d.get("model", {}).get("display_name", "?")
     effort = d.get("effort") or d.get("effort_level") or (d.get("model", {}) or {}).get("effort")
@@ -1670,6 +1738,9 @@ def collect_session(status: Status, d: dict, main: str) -> None:
     if style and style != "default":
         head.append(Item(f"style {style}", short=""))
     sid = str(d.get("session_id") or "")
+    name = session_name(sid, str(d.get("transcript_path") or "")) if sid else ""
+    if name:
+        head.append(Item(name, short=""))
     if sid:  # the id `claude --resume` takes; its first eight characters when room runs out
         head.append(Item(sid, role="muted", short=sid[:8]))
     status.session.append(head)
@@ -1995,6 +2066,42 @@ def sample_session() -> dict:
     }
 
 
+def keep_usage(d: dict, now: float) -> None:
+    """The session's samples of its 5-hour window, `[time, percent used]`, for the hook that tells
+    Claude the limit is near (`usage_pause.py`): hooks are not given the usage."""
+    session = str(d.get("session_id") or "")
+    limit = (d.get("rate_limits") or {}).get("five_hour") or {}
+    used, resets_at = limit.get("used_percentage"), limit.get("resets_at")
+    if not session or "/" in session or used is None or not resets_at:
+        return
+    state = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
+    folder = os.path.join(state, "ion-repo", "usage")
+    path = os.path.join(folder, f"{session}.json")
+    with contextlib.suppress(OSError, ValueError, KeyError, TypeError, IndexError):
+        kept: dict = {}
+        with contextlib.suppress(OSError, ValueError):
+            kept = json.loads(read(path))
+        samples = kept.get("samples") or []
+        if kept.get("resets_at") != resets_at:
+            samples = []
+        # Written when the figure moves, else once a minute: it says the line still runs.
+        if samples and samples[-1][1] == used and now - kept["at"] < USAGE_HEARTBEAT:
+            return
+        if not samples or samples[-1][1] != used:
+            recent = [one for one in samples if now - one[0] <= USAGE_HISTORY]
+            samples = [*recent, [now, used]]
+        os.makedirs(folder, exist_ok=True)
+        if not kept:
+            for name in os.listdir(folder):
+                old = os.path.join(folder, name)
+                if now - os.path.getmtime(old) > USAGE_KEPT:
+                    os.remove(old)
+        tmp = f"{path}.{os.getpid()}"
+        with open(tmp, "w", encoding="utf-8") as file:
+            json.dump({"at": now, "resets_at": resets_at, "samples": samples}, file)
+        os.replace(tmp, path)
+
+
 def main() -> None:
     if ARGS.scan:
         scan(ARGS.scan)
@@ -2029,6 +2136,7 @@ def main() -> None:
         open(os.path.join(CACHE, "input.json"), "w", encoding="utf-8") as last_input,
     ):
         json.dump(d, last_input, indent=1)
+    keep_usage(d, time.time())
     columns = ARGS.width or (terminal_columns() or FALLBACK_COLUMNS) - CLAUDE_MARGIN
     print("\n".join(render_session(d, style, columns)), end="")
 

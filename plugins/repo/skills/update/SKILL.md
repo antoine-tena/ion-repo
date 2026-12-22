@@ -16,8 +16,8 @@ Talk to the user in their language.
    `uv tool uninstall kiln` when the tool still has its oldest name, and replacing `kiln-cli` when
    it is still that one, then ion-repo's marketplace and the
    `ion-repo` plugin installed for every repo of the machine; a tool installed from an ion-repo checkout
-   is replaced by the release, since only a release updates a repo). On the `beta` channel
-   (`ion repo set channel=beta`), the tool is ion-repo's `develop` instead: the checkout of the code
+   is replaced by the release, since only a release updates a repo). On the `edge` channel
+   (`ion repo set channel=edge`), the tool is ion-repo's `develop` instead: the checkout of the code
    directory installed editable (`uv tool install --force --editable <code_dir>/ion-repo`, read
    live, nothing to update after a merge), otherwise GitHub's `develop`; `ion repo update` then
    takes the template at that commit. Run it as is; if it fails
