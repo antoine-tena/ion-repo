@@ -950,6 +950,7 @@ def _new_project_request(arguments: argparse.Namespace) -> new.NewProjectRequest
 def _answer_agents(answers: dict[str, object], arguments: argparse.Namespace) -> None:
     """The agents of the new repo: said here, otherwise the machine's (asked the first time).
     Claude Code alone, the template's default, is left unsaid."""
+    from ion_repo import interview
     from ion_repo.agents import CLAUDE_ALONE, agents_in, ensure_agents, parse_agents
 
     if arguments.agents is not None:
@@ -958,7 +959,9 @@ def _answer_agents(answers: dict[str, object], arguments: argparse.Namespace) ->
         agents = agents_in(answers)
     else:
         config = load_config()
-        chosen = (config if arguments.defaults else ensure_agents(config)).agents
+        # Options that say all ask nothing, in a terminal too (`interview`).
+        is_silent = arguments.defaults or (interview.says_all(answers) and not arguments.tailored)
+        chosen = (config if is_silent else ensure_agents(config)).agents
         agents = CLAUDE_ALONE if chosen is None else chosen
     answers.pop("agents", None)
     if agents != CLAUDE_ALONE:

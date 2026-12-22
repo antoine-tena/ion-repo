@@ -8,8 +8,8 @@ from typing import TextIO
 from ion_score import ui
 from ion_score.score import Finding, Report
 
-from ion_repo.agents import CLAUDE, agents_in
-from ion_repo.config import load_config
+from ion_repo.agents import agents_in
+from ion_repo.config import CLAUDE, load_config
 from ion_repo.stack import ANSWERS_FILE, read_answers
 
 SHOWN_PLACES = 5
