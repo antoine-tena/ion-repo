@@ -109,23 +109,23 @@ the others.
 
 When another one is the better choice:
 
-- **Snyk** knows which dependency has a known vulnerability. ion-repo only checks that an audit
+- Snyk knows which dependency has a known vulnerability. ion-repo only checks that an audit
   runs in the CI.
-- **SonarQube, Codacy and DeepSource** read the code line by line, in far more languages.
+- SonarQube, Codacy and DeepSource read the code line by line, in far more languages.
   ion-repo checks that linters and strict type checkers are set up and run, and leaves the lines to
   them.
-- **OpenSSF Scorecard** covers any project on GitHub or GitLab, whatever its language, and its public
+- OpenSSF Scorecard covers any project on GitHub or GitLab, whatever its language, and its public
   score is widely recognized. ion-repo runs it on itself.
-- **CHAOSS** says whether the people around a project are enough, which no file can tell.
+- CHAOSS says whether the people around a project are enough, which no file can tell.
 
 What ion-repo adds:
 
-1. **One list for the whole repo.** The CI, the containers, the tests, the typing and the framework's
+1. One list for the whole repo. The CI, the containers, the tests, the typing and the framework's
    security settings in the same score, each rule with its reason, its sources and the date they
    were checked.
-2. **Fixes tried on your own checks.** `ion repo fix` works on a branch, one commit per rule, without
+2. Fixes tried on your own checks. `ion repo fix` works on a branch, one commit per rule, without
    an API key; a fix that breaks your lint, types or tests is set aside with its log.
-3. **The rest handed to Claude Code.** What needs judgment (writing tests, splitting code) goes to
+3. The rest handed to Claude Code. What needs judgment (writing tests, splitting code) goes to
    `ion repo score --roadmap`, files and lines included, and `/repo:modernize` works through it, a
    commit per rule.
 

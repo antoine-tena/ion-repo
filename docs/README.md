@@ -18,6 +18,7 @@ Keep it there:
 - [Plugins](plugins.md): skills and hooks for Claude Code
 - [Workflows](workflows.md): the CI, on GitHub or on your machine
 - [Versions and releases](releases.md): how ion-repo numbers and tries its releases
+- [Telemetry](telemetry.md): the counts ion-repo can send, only if you say yes
 
 And [ion-repo compared](comparison.md) with Dependabot, Renovate, Copier, cruft, sp-repo-review,
 OpenRewrite, AWS Transform and Claude Code's `/doctor`.
