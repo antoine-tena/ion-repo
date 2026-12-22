@@ -76,7 +76,8 @@ Of the 286 rules ESLint enforces:
 `no-restricted-syntax`, which carries a project's own bans, is dropped by the migration; adding
 `oxlint-plugin-eslint` by hand brings it back (same findings).
 
-**On the rules both have** (307 turned on in both, default options, inline disables ignored):
+**On the rules both have** (307 turned on in both, default options; ESLint ignored the code's few
+`eslint-disable` lines, oxlint honoured them):
 
 | Locations (file, line, rule) | |
 |---|---|
@@ -136,8 +137,8 @@ attributes) and `Optional` attribute access.
 **On the current code**, which mypy passes: ty reports 201 errors and 91 warnings, pyrefly 1,084 and
 101. They were not reviewed one by one. Identified false positives: reverse relations across modules
 (64 for ty, 154 for pyrefly), `<foreign key>_id` attributes across modules (most of the rest of
-pyrefly's missing attributes), a form library's parameter helpers read as not callable (about 70
-each). Part of pyrefly's count comes from the strictness carried over from the mypy settings.
+pyrefly's missing attributes), an API library's request-parameter helpers (`Form`, `File`, `Query`)
+read as not callable (69 each). Part of pyrefly's count comes from the strictness carried over from the mypy settings.
 
 ## What the template does
 
