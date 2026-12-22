@@ -70,6 +70,7 @@ SETTABLE_KEYS = (
     "payments",
     "serena",
     "compact_window",
+    "stop_check",
     "deploy",
     "vps_host",
     "api_domain",

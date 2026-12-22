@@ -178,6 +178,11 @@ def _ci_django_job(root: Path, directory: str) -> Plan | None:
     return None
 
 
+def has_checks(root: Path) -> bool:
+    """Whether `ion repo check --tests` would run anything here."""
+    return bool(_check_commands(root, load_stack(root), with_tests=True))
+
+
 def _check_commands(
     root: Path, stack: Stack, with_tests: bool = False, changed: list[str] | None = None
 ) -> list[Command]:
