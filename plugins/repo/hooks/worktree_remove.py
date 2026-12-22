@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Claude Code `WorktreeRemove` hook: stops the worktree's dev servers and removes it, as Claude
-Code does itself without this hook (`git worktree remove --force`: it asked the person, or saw no
-change). Its branch goes too when git finds it merged (`git branch -d`).
+"""Claude Code `WorktreeRemove` hook: stops the worktree's dev servers and removes it, never by
+force. Its branch goes too when git finds it merged (`git branch -d`).
 
-git alone deletes: what it refuses (the main tree, a locked worktree) stays, and exit 1 says so.
+git alone deletes: what it refuses (uncommitted work, the main tree, a locked worktree) stays, and
+exit 1 says so.
 """
 
 import contextlib
@@ -49,10 +49,12 @@ def remove(worktree: Path) -> bool:
     common = read(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir")
     if read(worktree, "rev-parse", "--show-toplevel") != str(worktree) or not common:
         return False
+    if read(worktree, "status", "--porcelain"):
+        return False
     branch = read(worktree, "branch", "--show-current")
     stop_dev_servers(worktree)
     subprocess.run(
-        ["git", f"--git-dir={common}", "worktree", "remove", "--force", str(worktree)],
+        ["git", f"--git-dir={common}", "worktree", "remove", str(worktree)],
         stdout=sys.stderr,
         check=False,
     )
@@ -70,7 +72,7 @@ def remove(worktree: Path) -> bool:
 def main() -> None:
     path = str(json.load(sys.stdin).get("worktree_path") or "")
     if path and not remove(Path(path)):
-        sys.exit(f"worktree kept: {path}")
+        sys.exit(f"worktree kept (uncommitted work, locked, or not a worktree): {path}")
 
 
 if __name__ == "__main__":

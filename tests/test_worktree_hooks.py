@@ -169,6 +169,16 @@ def test_worktree_remove_deletes_the_merged_branch_and_keeps_unmerged_commits(
     assert _git(repo, "branch", "--format=%(refname:short)").splitlines() == ["ahead", "develop"]
 
 
+def test_worktree_remove_keeps_uncommitted_work(tmp_path: Path) -> None:
+    repo = _init_repo(tmp_path / "repo")
+    worktree = Path(_create(repo, "dirty").stdout.strip())
+    (worktree / "draft.txt").write_text("not committed\n", encoding="utf-8")
+    result = _run_hook("worktree_remove.py", {"worktree_path": str(worktree)})
+    assert result.returncode == 1
+    assert "worktree kept" in result.stderr
+    assert (worktree / "draft.txt").is_file()
+
+
 def test_worktree_remove_never_deletes_the_main_tree_nor_a_locked_one(tmp_path: Path) -> None:
     repo = _init_repo(tmp_path / "repo")
     locked = Path(_create(repo, "locked").stdout.strip())
