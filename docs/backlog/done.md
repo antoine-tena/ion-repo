@@ -6,6 +6,7 @@ The closed tickets of kiln, most recent first, one line each:
 
 Earlier months: [done/](done/).
 
+- **2026-12-22** · ion-repo#T-369 · Worktrees ready however they are made: a `WorktreeCreate` hook, a port per worktree — `claude --worktree`, `EnterWorktree` and isolated subagents get a prepared worktree, removed with its servers; `ion repo dev` and the copied `.env*` share a port offset drawn from the worktree's name (feat/t369-worktree-hooks-port-offset) · opened 2026-10-27
 - **2026-12-22** · ion-repo#T-416 · Django template: Cloudflare Turnstile that fails open — Turnstile on public forms, off without its key, open when Cloudflare is down, a 400 with an error code otherwise (feat/t413-t416-django-booking-turnstile) · opened 2026-11-02
 - **2026-12-22** · ion-repo#T-413 · Django template: double bookings refused by the database — `ion repo set booking=true`: a booking app whose overlapping slots PostgreSQL refuses, answered 409 with an error code, also when asked at once (feat/t413-t416-django-booking-turnstile) · opened 2026-11-02
 - **2026-12-22** · ion-repo#T-345 · The licence: `MIT OR Apache-2.0`, the template's output free of attribution — `LICENSE-MIT`, `LICENSE-APACHE` (the official text, checked by its hash), `MIT OR Apache-2.0` in the package; what ion-repo writes in a repo is under MIT-0 (feat/t345-dual-license) · opened 2026-10-26
