@@ -11,9 +11,13 @@ offer to run it before anything else (no token spent). The whole roadmap unatten
 per gap, is `ion repo modernize run`: theirs to start in their terminal, never yours.
 
 1. A branch in its worktree (`/repo:worktree`, `chore/modernize-<rule-id>` in lowercase), then
-   `ion repo score --roadmap` there. Pick the item; read its rule (`ion repo standard <ID>`: why, sources,
-   what passes). Open only the places the roadmap quotes, and what they call or import when the
-   change needs it: the roadmap is there so you do not explore the repo.
+   `ion repo score --roadmap --json` there (with `--budget 2h` when the session is counted): one
+   document, each item with its context pack (why, recipe, passing example, the repo's own, the
+   places with their lines, the proof), in the order to work them. Follow the recipe; do not
+   re-read the rule or explore the repo, open a file only to change it and what it calls. Tell the
+   user the chosen item's `summary` in their language. Items in `batches`: one batch at a time.
+   An ion-score without packs prints the plain list instead: then read the rule with
+   `ion repo standard <ID>` and open only the places quoted.
    An item whose `ion repo fix` commit broke a check names its log: its first line gives the branch
    the commit waits on; cherry-pick it, make the check green again, and that is the gap closed.
 2. **To confirm** (an approximate detector): look at each place once. A real gap stays in the
@@ -22,7 +26,7 @@ per gap, is `ion repo modernize run`: theirs to start in their terminal, never y
    It never comes back, and counts as a false positive of the rule. Once the places are judged,
    `ion repo modernize verdict <ID> --confirmed <N> --dismissed <M>` shows the one line that would
    tell ion-repo how the detector did; ask the user, and only on their yes run it again with `--yes`.
-3. **A product decision** (behaviour a user sees, data kept or dropped, an API that changes, a
+3. **A product decision** (an item whose `risk` is `decision`, behaviour a user sees, data kept or dropped, an API that changes, a
    name the team chose): stop and ask; do not guess.
 4. **Safety net first**: when the code you are about to change has no test that runs it, write
    characterization tests that pin what it does today (old repos break when modernized blind),

@@ -47,7 +47,9 @@ project:
 - not `blocked`, not `in progress`, not already reserved.
 
 Prefer variety (a bug, a doc fix, a small improvement) and what a newcomer learns the project
-from. Check in the code that each ticket is still to do. If fewer tickets fit than missing, say
+from. A ticket `ion repo score --roadmap --write` tagged "Good first issue" is a first candidate, its
+places already named (`--write-issues` opens such issues itself: they count in step 1). Check in
+the code that each ticket is still to do. If fewer tickets fit than missing, say
 so: a smaller stock is better than a vague issue. A large ticket can be split in the backlog
 first (a new `<repo>#T-NN` for the small part) when the split is obvious.
 
