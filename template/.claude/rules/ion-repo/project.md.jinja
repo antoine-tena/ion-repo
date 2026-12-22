@@ -40,6 +40,9 @@ No ion-repo stack: common part only (CI, hooks, rules, charter).
 {%- endif %}
 {%- set checks = (['ruff', 'mypy', 'pytest'] if python_dirs else []) + (['Maven'] if backend == 'java' else []) + (['ESLint', 'type checks'] if frontend in ['nuxt', 'next', 'vite-react'] else ['ESLint', 'type checks', 'rustfmt', 'Clippy'] if frontend == 'tauri' else ['ESLint', '`astro check`'] if frontend == 'astro' else []) %}
 - `ion repo check`: {% if checks %}the stack's checks ({{ checks | join(', ') }}), then `charter`{% else %}`charter`, the rules of `charter.toml`{% endif %}, on what the branch changed, tests only with `--tests`; `--all` the whole repo, as on a `release/` branch. Run before saying a change is done.
+{%- if python_dirs or frontend in ['nuxt', 'vite-react', 'tauri'] %}
+- Tests after an edit: `ion repo test --changed`, the default test command, only the tests the edits touch (pytest-testmon, `vitest related`); every suite: `ion repo check --all --tests`.
+{%- endif %}
 {%- if backend == 'django' and frontend == 'nuxt' %}
 - `ion repo contract`: after any route or schema change, exports `openapi.json`, regenerates `{{ fp }}app/types/api.d.ts`; commit both.
 {%- endif %}
