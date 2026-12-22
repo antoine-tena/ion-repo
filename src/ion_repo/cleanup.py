@@ -222,14 +222,14 @@ def _classify_worktree(
     last_commit = _last_commit(main_tree, wt.head)
 
     if _is_ci_worktree(wt.path):
-        status, reasons = _classify_ci_worktree(wt.path)
+        ci_status, ci_reasons = _classify_ci_worktree(wt.path)
         return CleanupItem(
             kind="worktree",
             path=str(wt.path),
             branch=wt.branch,
             head=wt.head,
-            status=status,
-            reasons=reasons,
+            status=ci_status,
+            reasons=ci_reasons,
             bytes=size_bytes,
             last_commit=last_commit,
         )

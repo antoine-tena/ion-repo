@@ -130,13 +130,10 @@ def test_a_new_project_passes_its_own_checks(
         "--language", language, cwd=tmp_path, env=kiln_env,
     )  # fmt: skip
     assert_succeeded(created)
-    assert_succeeded(run_kiln("check", cwd=tmp_path / "demo", env=kiln_env))
+    assert_succeeded(run_kiln("check", "--all", cwd=tmp_path / "demo", env=kiln_env))
     # From this checkout, between two releases, the workflows follow develop: only a release pins
     # them by SHA (`test_a_released_project_scores_100_on_kiln_grid`).
-    expected = {"PINNED-ACTIONS"}
-    if (backend, frontend) == ("none", "astro"):
-        expected.add("TESTS-PRESENT")  # a front alone has no test yet (ion-repo#T-160)
-    assert {gap.rule for gap in score.score_repo(tmp_path / "demo").gaps} <= expected
+    assert {gap.rule for gap in score.score_repo(tmp_path / "demo").gaps} <= {"PINNED-ACTIONS"}
 
 
 def git_tags(*options: str) -> list[str]:
