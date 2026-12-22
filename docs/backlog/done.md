@@ -6,6 +6,7 @@ The closed tickets of kiln, most recent first, one line each:
 
 Earlier months: [done/](done/).
 
+- **2026-12-22** · ion-repo#T-458 · `ion repo ci`: progress in percent while it runs — a progress line in percent with the minutes left, after each step and every minute, from the previous run's durations; `ion repo ci status` prints it from another session (feat/t458-t354-ci-progress) · opened 2026-11-30
 - **2026-12-22** · ion-repo#T-134 · The reference repo's score in every release note — `ion repo version cut` scores the machine's `reference_repo` read-only, then a copy after `ion repo fix`, and writes the line in the entry; an unexplained drop stops the candidate (feat/t134-reference-repo-score) · opened 2026-10-17
 - **2026-12-22** · ion-repo#T-122 · `ion repo version` proposes 1.0.0 — `ion repo version --stable` and `cut --stable` propose 1.0.0 once the `## v1.0.0` note states the promise; a planned milestone is named instead of a patch (feat/t122-version-stable) · opened 2026-10-16
 - **2026-12-22** · ion-repo#T-204 · The unattended run kept to its places, its verdicts fed back — a modernize commit held to its rule's places (ion repo modernize guard, run by /repo:merge), 'to confirm' verdicts sent with consent (feat/t74-t137-t204-modernize) · opened 2026-10-25

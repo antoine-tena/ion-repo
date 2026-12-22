@@ -1,7 +1,7 @@
 # ion-repo#T-354 · Fast CI: the generated test suites in parallel
 - **Type**: improvement
 - **Priority**: 🟡 normal
-- **Status**: todo — on 2026-12-22 (feat/t458-t354-ci-progress) nothing is left out of the replay; left: the measure on the reference repo (a long full run, worthless on a shared machine) and TE19 (ion-score)
+- **Status**: todo — since 2026-12-22 nothing is left out of the replay; left: the measure on the reference repo (a long full run, worthless on a shared machine) and TE19 (ion-score)
 - **Opened**: 2026-10-26
 - **Effort**: M · **Owner**: — · **Due**: —
 - **Origin**: antoine's answers of 26 October 2026 (Q85: "CI is always the longest, but it matters a
