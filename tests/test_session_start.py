@@ -43,6 +43,9 @@ def hook(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     monkeypatch.setattr(module, "kiln_repo", lambda cwd: (tmp_path / "myapp", "8e6427b"))
     monkeypatch.setattr(module, "installed_kiln", lambda: ("git", "ancien"))
     monkeypatch.setattr(module, "fetch_changelog", lambda tag: CHANGELOG)
+    monkeypatch.setattr(module, "machine_settings", dict)
+    monkeypatch.setattr(module, "kiln_checkout", lambda: None)
+    monkeypatch.setattr(module, "changes_template", lambda commit, tag: True)
     return module
 
 
@@ -93,7 +96,10 @@ def test_releases_order_by_number_not_by_text() -> None:
     assert not hook.is_repo_late("v0.4.0", "v0.4.0")
 
 
-def test_refusals_push_the_question_back_further_and_further(hook: ModuleType) -> None:
+def test_refusals_push_the_question_back_further_and_further(
+    hook: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(hook, "machine_settings", lambda: {"update_reminders": "each"})
     state: dict[str, Any] = {}
     asked_at = []
     for session in range(1, 110):
@@ -1050,3 +1056,108 @@ def test_rule_changes_silent_on_resume_or_when_no_rules_changed(
         )
         == ""
     )
+
+
+DAY = 24 * 60 * 60
+
+
+@pytest.mark.parametrize(("pace", "days"), [(None, 7), ("weekly", 7), ("daily", 1), ("each", 0)])
+def test_the_question_is_spaced_by_the_chosen_pace(
+    hook: ModuleType, monkeypatch: pytest.MonkeyPatch, pace: str | None, days: int
+) -> None:
+    settings = {"update_reminders": pace} if pace else {}
+    monkeypatch.setattr(hook, "machine_settings", lambda: settings)
+    state: dict[str, Any] = {}
+    start = 1_000_000_000
+    assert hook.offer(".", state, release=released(), now=start)
+
+    if days:
+        assert hook.offer(".", state, release=released(), now=start + days * DAY - 1) is None
+    assert hook.offer(".", state, release=released(), now=start + days * DAY)
+
+
+def test_the_time_of_the_last_question_survives_a_reload(hook: ModuleType) -> None:
+    state: dict[str, Any] = {}
+    hook.offer(".", state, release=released(), now=1_000_000_000)
+
+    assert hook.reminders.migrate(state)["questions"]["tool"]["asked"] == 1_000_000_000
+
+
+@pytest.mark.parametrize(
+    ("changelog", "template", "asked"),
+    [
+        ("## v0.4.1 — d\n- A plugin skill.\n", False, False),
+        ("## v0.4.1 — d\n- A CI job.\n", True, True),
+        ("## v0.4.1 — d\n- **Breaking**: a command is gone.\n", False, True),
+        ("## v0.4.1 — d\n- **After updating**: set it.\n", False, True),
+        ("", False, True),
+    ],
+)
+def test_a_release_that_brings_the_repo_nothing_is_not_asked(
+    hook: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    changelog: str,
+    template: bool,
+    asked: bool,
+) -> None:
+    monkeypatch.setattr(hook, "kiln_repo", lambda cwd: (Path("myapp"), "v0.4.0"))
+    monkeypatch.setattr(hook, "installed_kiln", lambda: ("git", "nouveau"))
+    monkeypatch.setattr(hook, "changes_template", lambda commit, tag: template)
+    state: dict[str, Any] = {}
+
+    found = hook.offer(".", state, release=released("v0.4.1"), changelog=lambda tag: changelog)
+
+    assert (found is not None) is asked
+    assert ("asked" in state["questions"]["myapp"]) is asked
+
+
+@pytest.mark.parametrize(
+    ("changed", "expected"),
+    [(["plugins/repo/skills/a/SKILL.md", "src/x.py"], False), (["template/a.jinja"], True)],
+)
+def test_the_template_change_is_read_from_the_compare_of_github(
+    monkeypatch: pytest.MonkeyPatch, changed: list[str], expected: bool
+) -> None:
+    module = load_hook()
+    seen: list[str] = []
+
+    def urlopen(url: str, timeout: int) -> io.BytesIO:
+        seen.append(url)
+        return io.BytesIO(json.dumps({"files": [{"filename": n} for n in changed]}).encode())
+
+    monkeypatch.setattr(module, "kiln_checkout", lambda: None)
+    monkeypatch.setattr(module.urllib.request, "urlopen", urlopen)
+
+    assert module.changes_template("v0.4.0-3-gabc1234", "v0.4.1") is expected
+    assert seen[0].endswith("/compare/abc1234...v0.4.1")
+
+
+def test_without_network_the_template_is_taken_as_changed(monkeypatch: pytest.MonkeyPatch) -> None:
+    module = load_hook()
+
+    def urlopen(url: str, timeout: int) -> io.BytesIO:
+        raise OSError("offline")
+
+    monkeypatch.setattr(module, "kiln_checkout", lambda: None)
+    monkeypatch.setattr(module.urllib.request, "urlopen", urlopen)
+
+    assert module.changes_template("v0.4.0", "v0.4.1")
+
+
+def test_a_silent_release_is_judged_once(hook: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Its changelog and template are read over the network: once, then kept in the state."""
+    monkeypatch.setattr(hook, "kiln_repo", lambda cwd: (Path("myapp"), "v0.4.0"))
+    monkeypatch.setattr(hook, "installed_kiln", lambda: ("git", "nouveau"))
+    monkeypatch.setattr(hook, "changes_template", lambda commit, tag: False)
+    read: list[str] = []
+
+    def changelog(tag: str) -> str:
+        read.append(tag)
+        return "## v0.4.1 — d\n- A plugin skill.\n"
+
+    state: dict[str, Any] = {}
+    for _ in range(2):
+        assert hook.offer(".", state, release=released("v0.4.1"), changelog=changelog) is None
+        state = hook.reminders.migrate(state)
+
+    assert read == ["v0.4.1"]

@@ -11,6 +11,7 @@ from ion_score.model import load_rules
 from packaging.version import Version
 
 from ion_repo import github_ci, quality_sheet, release, shipping
+from ion_repo.config import UserConfig
 from ion_repo.release import Evidence, Tag, read_tags
 from ion_repo.shell import KilnError
 
@@ -334,6 +335,129 @@ def test_require_public_rehearsal_accepts_a_clonable_repo(
     monkeypatch.setattr(shipping, "REHEARSAL_URL", str(tmp_path / "origin.git"))
 
     shipping._require_public_rehearsal(repo)
+
+
+def test_reference_repo_line_and_previous_score() -> None:
+    changelog = (
+        "# What's new\n\n"
+        "## v0.2.0 — 2026-10-20\n- New.\n"
+        "- Reference repo: 58 → 61, and 74 with `ion repo fix`.\n\n"
+        "## v0.1.0 — 2026-10-01\n- First.\n"
+        "- Reference repo: 58, and 70 with `ion repo fix`.\n"
+    )
+
+    assert shipping.previous_reference_score(changelog) == 61
+    assert shipping.format_reference_line(61, 74, 58) == (
+        "- Reference repo: 58 → 61, and 74 with `ion repo fix`."
+    )
+    assert shipping.format_reference_line(58, 70) == (
+        "- Reference repo: 58, and 70 with `ion repo fix`."
+    )
+
+
+def test_cut_writes_reference_repo_score_in_release_entry(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ref = tmp_path / "ref"
+    ref.mkdir()
+    monkeypatch.setattr(shipping, "load_config", lambda: UserConfig(reference_repo=ref))
+    monkeypatch.setattr(shipping, "_measure_reference_repo", lambda *_: (61, 74))
+    publish(repo, "feat: one")
+
+    shipping.cut(repo)
+    tree = repo / ".claude/worktrees/release-v0.1.1"
+    entry = shipping.changelog_entry((tree / "CHANGELOG.md").read_text(), "0.1.1")
+    assert "- Reference repo: 61, and 74 with `ion repo fix`." in entry
+
+    # A second release compares against the previous entry's score.
+    rewrite_draft(tree)
+    shipping.cut(repo)
+    monkeypatch.setattr(shipping, "_measure_reference_repo", lambda *_: (65, 78))
+    publish(repo, "feat: two")
+    shipping.cut(repo)
+    next_tree = repo / ".claude/worktrees/release-v0.1.2"
+    next_entry = shipping.changelog_entry((next_tree / "CHANGELOG.md").read_text(), "0.1.2")
+    assert "- Reference repo: 61 → 65, and 78 with `ion repo fix`." in next_entry
+
+
+def test_cut_stops_candidate_on_reference_score_drop_until_explained(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ref = tmp_path / "ref"
+    ref.mkdir()
+    monkeypatch.setattr(shipping, "load_config", lambda: UserConfig(reference_repo=ref))
+    monkeypatch.setattr(shipping, "_measure_reference_repo", lambda *_: (58, 74))
+    (repo / "CHANGELOG.md").write_text(
+        "# What's new\n\n## v0.1.0 — 2026-10-01\n- First release.\n"
+        "- Reference repo: 61, and 70 with `ion repo fix`.\n"
+    )
+    git(repo, "commit", "-qam", "docs: baseline reference score")
+    publish(repo, "feat: one")
+
+    shipping.cut(repo)
+    tree = repo / ".claude/worktrees/release-v0.1.1"
+    rewrite_draft(tree)
+
+    with pytest.raises(KilnError, match=r"reference repo score dropped \(61 → 58\)"):
+        shipping.cut(repo)
+    assert "v0.1.1-rc.1" not in git(repo, "tag")
+
+    changelog = tree / "CHANGELOG.md"
+    changelog.write_text(
+        changelog.read_text().replace(
+            "- Reference repo: 61 → 58, and 74 with `ion repo fix`.",
+            "- Reference repo: 61 → 58, and 74 with `ion repo fix`.\n"
+            "<!-- reference-drop: new strict rule added -->",
+        )
+    )
+    git(tree, "commit", "-qam", "docs(changelog): explain reference score drop")
+    shipping.cut(repo)
+    assert "v0.1.1-rc.1" in git(repo, "tag")
+
+
+def test_measure_reference_repo_runs_read_only_and_fixes_local_copy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Real git, the real `capture` and `run` signatures: only ion-repo's commands are played."""
+    ref = tmp_path / "ref"
+    ref.mkdir()
+    git(ref, "init", "-q")
+    git(ref, "remote", "add", "origin", "https://example.org/ref.git")
+    git(ref, "commit", "-q", "--allow-empty", "-m", "chore: start")
+    real_capture, real_run = shipping.capture, shipping.run
+    scored: list[tuple[Path, str]] = []
+
+    def play_capture(command: list[str], cwd: Path) -> str:
+        if command[:4] != ["uv", "run", "ion-repo", "score"]:
+            return real_capture(command, cwd)
+        target = Path(command[-1])
+        scored.append((target, git(target, "remote", "get-url", "origin")))
+        fixed = git(target, "branch", "--show-current").startswith("ion-repo/fix-")
+        return '{"score": 74}' if fixed else '{"score": 58}'
+
+    def play_run(command: list[str], cwd: Path, env: dict[str, str] | None = None) -> None:
+        if command[:4] == ["uv", "run", "ion-repo", "fix"]:
+            git(Path(command[-1]), "branch", "ion-repo/fix-2026-10-17")
+            return
+        real_run(command, cwd, env)
+
+    monkeypatch.setattr(shipping, "capture", play_capture)
+    monkeypatch.setattr(shipping, "run", play_run)
+    monkeypatch.setattr(shipping, "REFERENCE_COPIES", tmp_path / "cache")
+
+    assert shipping._measure_reference_repo(tmp_path, ref) == (58, 74)
+
+    (measured, url), (copy, copy_url) = scored
+    assert measured == ref
+    assert copy.parent.parent == tmp_path / "cache"
+    assert url == copy_url
+    assert not copy.exists()
+    assert "ion-repo/fix" not in git(ref, "branch")
+
+
+def test_measure_reference_repo_fails_when_path_is_missing(tmp_path: Path) -> None:
+    with pytest.raises(KilnError, match="reference_repo not found"):
+        shipping._measure_reference_repo(tmp_path, tmp_path / "missing")
 
 
 PROMISE = (
