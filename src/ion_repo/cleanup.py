@@ -17,13 +17,16 @@ from ion_repo.fleet import PREFERRED_INTEGRATION_BRANCH, _has_ref, integration_b
 from ion_repo.shell import KilnError, capture, run
 
 CLAUDE_DIR = Path.home() / ".claude"
-RECENT_SECONDS = 10 * 60
+# A worktree made since then and not committed to yet: someone is about to work there.
+NEW_SECONDS = 24 * 3600
 TAIL_BYTES = 256 * 1024
 UNDO_FILENAME = "ion-repo-cleanup-undo.json"
 CI_CACHE_DIRS = (
     Path.home() / ".cache" / "ion-repo" / "ci",
     Path.home() / ".cache" / "kiln" / "ci",
 )
+# Merged back into the integration branch before they are out: done only once in production.
+RELEASE_PREFIXES = ("release/", "hotfix/")
 BASE_BRANCHES = frozenset({"main", "master", PREFERRED_INTEGRATION_BRANCH})
 
 Status = Literal["safe", "review", "protected"]
@@ -237,6 +240,8 @@ def _classify_worktree(
         reasons.append("current")
     if wt.locked:
         reasons.append("locked")
+    if _is_just_created(wt.path):
+        reasons.append("just created")
     if wt.path.is_dir() and _is_dirty(wt.path):
         reasons.append("dirty")
     if any(p.is_relative_to(resolved) for p in active_paths) or (
@@ -249,7 +254,7 @@ def _classify_worktree(
     if wt.branch is not None:
         if _has_unpushed_commits(main_tree, wt.branch, integration_ref, has_origin):
             reasons.append("unpushed")
-        merged = _is_ancestor(main_tree, wt.branch, integration_ref)
+        merged = _is_done(main_tree, wt.branch, integration_ref)
     else:
         merged = _is_ancestor(main_tree, wt.head, integration_ref)
         if not merged:
@@ -297,7 +302,7 @@ def _classify_branch(
     if _has_unpushed_commits(main_tree, branch, integration_ref, has_origin):
         reasons.append("unpushed")
 
-    merged = _is_ancestor(main_tree, branch, integration_ref)
+    merged = _is_done(main_tree, branch, integration_ref)
     if reasons:
         status: Status = "protected"
     elif merged:
@@ -317,6 +322,29 @@ def _classify_branch(
         bytes=0,
         last_commit=_last_commit(main_tree, head),
     )
+
+
+def _is_done(main_tree: Path, branch: str, integration_ref: str) -> bool:
+    """Merged into the integration branch, and for a release into the production branch too."""
+    if not _is_ancestor(main_tree, branch, integration_ref):
+        return False
+    if not branch.startswith(RELEASE_PREFIXES):
+        return True
+    production = ("origin/main", "origin/master", "main", "master")
+    return any(_is_ancestor(main_tree, branch, ref) for ref in production)
+
+
+def _is_just_created(wt_path: Path) -> bool:
+    """Nothing but its creation in its HEAD's log, a day old at most: merged by nature, yet not
+    finished."""
+    log = capture(
+        ["git", "rev-parse", "--path-format=absolute", "--git-path", "logs/HEAD"], wt_path
+    )
+    try:
+        lines = Path(log).read_text(encoding="utf-8", errors="replace").splitlines()
+        return len(lines) <= 2 and time.time() - Path(log).stat().st_mtime < NEW_SECONDS
+    except OSError:
+        return False
 
 
 def _is_ci_worktree(path: Path) -> bool:
@@ -659,15 +687,18 @@ def _open_pr_branches(main_tree: Path) -> set[str]:
     }
 
 
-def _active_sessions(main_tree: Path) -> tuple[set[Path], set[str]]:
-    sessions_dir = CLAUDE_DIR / "sessions"
-    projects_dir = CLAUDE_DIR / "projects"
-    if not sessions_dir.is_dir() or not projects_dir.is_dir():
-        return set(), set()
+def _claude_dirs() -> list[Path]:
+    """`~/.claude`, then those of the machine's other accounts (`CLAUDE_CONFIG_DIR=~/.claude-…`)."""
+    others = sorted(CLAUDE_DIR.parent.glob(f"{CLAUDE_DIR.name}-*"))
+    return [CLAUDE_DIR, *(folder for folder in others if (folder / "sessions").is_dir())]
 
-    current_session = os.environ.get("CLAUDE_SESSION_ID", "")
+
+def _active_sessions(main_tree: Path) -> tuple[set[Path], set[str]]:
+    """The folders and branches of the Claude Code sessions still open, however long since their
+    last turn, but for the one running this."""
+    current_session = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
     running: set[str] = set()
-    for record in sessions_dir.glob("*.json"):
+    for record in (path for folder in _claude_dirs() for path in folder.glob("sessions/*.json")):
         try:
             session_id = json.loads(record.read_text(encoding="utf-8"))["sessionId"]
             pid = int(record.stem)
@@ -676,16 +707,17 @@ def _active_sessions(main_tree: Path) -> tuple[set[Path], set[str]]:
         if _pid_alive(pid):
             running.add(session_id)
 
-    now = time.time()
     latest: dict[str, tuple[float, Path, str]] = {}
     root_resolved = main_tree.resolve()
-    for transcript in projects_dir.glob("*/*.jsonl"):
+    for transcript in (
+        path for folder in _claude_dirs() for path in folder.glob("projects/*/*.jsonl")
+    ):
         name = transcript.stem
         if name == current_session or name not in running:
             continue
         try:
             mtime = transcript.stat().st_mtime
-            if now - mtime > RECENT_SECONDS or mtime <= latest.get(name, (0.0, Path(), ""))[0]:
+            if mtime <= latest.get(name, (0.0, Path(), ""))[0]:
                 continue
             place = _last_place(transcript)
         except OSError:

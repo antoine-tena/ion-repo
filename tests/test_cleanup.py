@@ -1,6 +1,7 @@
 import json
 import os
 import subprocess
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -149,7 +150,7 @@ def test_cleanup_protects_current_worktree_and_active_session(
         encoding="utf-8",
     )
     monkeypatch.setattr(cleanup, "CLAUDE_DIR", claude_dir)
-    monkeypatch.delenv("CLAUDE_SESSION_ID", raising=False)
+    monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
 
     report = cleanup.cleanup(wt_current, dry_run=True, as_json=True)
     by_branch = {item["branch"]: item for item in report["items"]}  # type: ignore[index]
@@ -157,6 +158,41 @@ def test_cleanup_protects_current_worktree_and_active_session(
     assert "current" in by_branch["feat/current"]["reasons"]
     assert by_branch["feat/in-session"]["status"] == "protected"
     assert "in use by session" in by_branch["feat/in-session"]["reasons"]
+
+
+def test_a_new_worktree_an_idle_session_and_a_release_are_kept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, _ = _init_repo_with_origin(tmp_path)
+    monkeypatch.setattr(cleanup, "_open_pr_branches", lambda _root: set())
+    monkeypatch.setattr(cleanup, "CLAUDE_DIR", tmp_path / ".claude")
+    monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
+    _add_worktree(repo, "feat/new")
+    old, idle = _add_worktree(repo, "feat/old"), _add_worktree(repo, "feat/idle")
+    yesterday = time.time() - 2 * 24 * 3600
+    for tree in (old, idle):
+        log = _git(tree, "rev-parse", "--path-format=absolute", "--git-path", "logs/HEAD")
+        os.utime(log, (yesterday, yesterday))
+    _git(repo, "branch", "main")
+    release = _add_worktree(repo, "release/v1")
+    _git(release, "commit", "-q", "--allow-empty", "-m", "candidate")
+    _git(repo, "merge", "-q", "--no-ff", "release/v1", "-m", "back into develop")
+    _git(repo, "push", "-q", "origin", "develop", "main", "release/v1")
+    # A session of another account, silent for two days but still open.
+    account = tmp_path / ".claude-second"
+    (account / "projects" / "launch").mkdir(parents=True)
+    (account / "sessions").mkdir()
+    (account / "sessions" / f"{os.getpid()}.json").write_text('{"sessionId": "aaa"}')
+    transcript = account / "projects" / "launch" / "aaa.jsonl"
+    transcript.write_text(json.dumps({"cwd": str(idle), "gitBranch": "feat/idle"}) + "\n")
+    os.utime(transcript, (yesterday, yesterday))
+
+    report = cleanup.cleanup(repo, dry_run=True, as_json=True)
+    found = {item["branch"]: (item["status"], item["reasons"]) for item in report["items"]}  # type: ignore[index]
+    assert found["feat/old"][0] == "safe"
+    assert found["feat/new"] == ("protected", ["just created"])
+    assert found["feat/idle"] == ("protected", ["in use by session"])
+    assert found["release/v1"][0] == "review"
 
 
 def test_cleanup_classifies_ci_worktrees(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

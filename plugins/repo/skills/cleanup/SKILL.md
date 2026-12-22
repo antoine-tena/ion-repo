@@ -8,8 +8,8 @@ From the root of the repo, never switching the branch of the main tree:
 1. Run `ion repo cleanup --dry-run --json` to classify every worktree (including CI worktrees under
    `~/.cache/ion-repo/ci/` or `~/.cache/kiln/ci/`) and every leftover local branch into `safe`
    (merged, clean, pushed), `review` (not merged, no blocker), or `protected` (dirty, unpushed
-   commits, locked, current, in use by a session, or an open pull request), with the disk space
-   each one frees.
+   commits, locked, just created, current, in use by a session, or an open pull request), with the
+   disk space each one frees.
 2. Show a table: item (worktree path or branch), status, reasons, disk space (`bytes`), last commit.
    For `review` items, ask what to do with them (finish, keep, or remove separately).
 3. **Ask for confirmation**, then run `ion repo cleanup --json` to remove only the `safe` ones
