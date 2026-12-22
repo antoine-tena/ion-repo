@@ -6,6 +6,7 @@ The closed tickets of kiln, most recent first, one line each:
 
 Earlier months: [done/](done/).
 
+- **2026-12-22** · ion-repo#T-357 · Every agent, or none: the instructions laid for the agent the person uses — a repo works with Claude Code, Codex, Gemini or none; ion repo doctor and install ask nothing of Claude Code where it is not used (feat/t357-any-agent) · opened 2026-10-26
 - **2026-12-22** · ion-repo#T-370 · Worktree cleanup decided by a script: safe, review, protected, undo — `ion repo cleanup` sorts each worktree and branch into safe, review or protected (new, idle but open, unpushed, dirty or locked ones are kept, a release only once in `main`), removes the safe ones alone, `--undo` brings them back; `/repo:cleanup` calls it (feat/t370-worktree-cleanup) · opened 2026-10-27
 - **2026-12-22** · ion-repo#T-356 · Strangers may follow the candidates; ion-repo's `develop` gets a channel of its own — `beta` is the candidates, open to anyone, `edge` ion-repo's develop read live from the checkout; an old setting is read under its new name at once, rewritten by `ion repo update`, and the help says what each channel gets and risks (feat/t356-beta-edge-channels) · opened 2026-10-26
 - **2026-12-22** · ion-repo#T-355 · The repo's update offered outside Claude Code too — a command typed in a terminal in a repo behind the latest release ends by offering `ion repo update`, at the pace of `update_reminders`: a yes updates on a branch and merges when the checks pass, a conflict sends to `/repo:update` (feat/t355-terminal-repo-update-offer) · opened 2026-10-26
