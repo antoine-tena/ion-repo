@@ -41,7 +41,7 @@ export default defineNuxtConfig({
     },
   },
   typescript: { strict: true, typeCheck: false },
-  app: { head: { htmlAttrs: { lang: '{{ 'fr' if language_ui == 'fr' else 'en' }}' } } },
+  app: { head: { title: {{ title | tojson }}, htmlAttrs: { lang: '{{ 'fr' if language_ui == 'fr' else 'en' }}' } } },
 {%- if backend == 'fastapi' %}
   runtimeConfig: {
     public: { apiBase: '/api' }

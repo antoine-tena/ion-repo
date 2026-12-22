@@ -1103,3 +1103,31 @@ def test_an_npm_folder_installs_with_npm_and_no_pnpm_lock(tmp_path: Path) -> Non
     # leaving the tree dirty (ion repo update --all then stopped on it).
     (tmp_path / "package-lock.json").write_text("{}\n")
     assert pnpm_install_command(tmp_path) == ["npm", "ci"]
+
+
+@pytest.mark.parametrize("frontend", ["nuxt", "next", "astro"])
+def test_a_front_alone_is_built_and_smoke_tested_only_with_tests(
+    tmp_path: Path, frontend: str
+) -> None:
+    stack = Stack(backend="none", frontend=frontend, has_podman=False)
+    front = tmp_path / "frontend"
+    front.mkdir()
+    (front / "package.json").write_text(
+        '{"scripts": {"lint": "l", "typecheck": "t", "build": "b", "test:smoke": "s"}}'
+    )
+
+    labels = [command.label for command in _check_commands(tmp_path, stack, with_tests=True)]
+    assert labels.index("frontend build") < labels.index("frontend test:smoke")
+    assert "frontend build" not in [c.label for c in _check_commands(tmp_path, stack)]
+
+
+def test_a_front_without_a_smoke_test_is_not_built_by_check(tmp_path: Path) -> None:
+    stack = Stack(backend="none", frontend="next", has_podman=False)
+    front = tmp_path / "frontend"
+    front.mkdir()
+    (front / "package.json").write_text('{"scripts": {"lint": "l", "build": "b"}}')
+
+    labels = [command.label for command in _check_commands(tmp_path, stack, with_tests=True)]
+
+    assert "frontend build" not in labels
+    assert "frontend test:smoke" not in labels
