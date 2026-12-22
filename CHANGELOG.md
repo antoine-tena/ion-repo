@@ -10,6 +10,11 @@ entries before v0.4.0 quote kiln's former French names.
 - `ion repo status --releases` shows what each repo has to release: commits ahead of `main`, last release tag, license, `pypi_name`, deployment and what blocks a release.
 - `ion repo update --all --prepare` prepares every repo on its branch, reports each one, and merges only the clean ones after a yes; the next run takes up what was left, conflicts settled or checks fixed by hand.
 - `ion repo status` is faster: copier is no longer imported, and the repos and the latest release are read at the same time.
+- A compaction no longer loses the session's place: branch, ticket, uncommitted files, open tasks, last request and last words are handed back to Claude right after it.
+- Near the end of the 5-hour usage window (90 %, or sooner at a fast pace), Claude is told to finish its step, commit and pause the session (needs ion-repo's status line).
+- Claude can no longer call a task done with findings it just added: when it stops, the charter's bans and ratchets are checked on the files the session edited, and only what was added comes back to it, once. `ion repo set stop_check=all|bans|off`.
+- `ion repo new` and `ion repo publish` push `main` alone before `develop`, and say so when GitHub did not register the CI workflow of the new repo.
+- `/repo:release` checks that every name `.env.example` declares is set on the host (Worker secrets and variables, or the server's `backend/.env`), by names only: a missing one stops the release with the command that sets it, one marked `optional` only warns.
 - CI: the coverage and reports of a project in a nested folder (`app/api`) are uploaded: the reusable `python`, `django`, `maven` and `pnpm` workflows replace the `/` an artifact name may not hold.
 - The branch guard refuses bulk staging (`git add -A`, `git add --all`, `git add .`, `git commit -a`, `git commit --all`) and asks Claude to name the files.
 - `ion repo check` without `--tests` now ends on "All checks pass (tests not run: --tests).", not as if the tests had passed.

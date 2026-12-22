@@ -10,6 +10,10 @@ The question only says from which version to which; above it, at the user's firs
 (`first_prompt.py`), the logo of ion-repo in color says what the update brings, read from the
 `CHANGELOG.md` of the latest release (breaking changes first).
 
+A question is put at most once a week per repo and for the tool (`ion repo set
+update_reminders=each|daily|weekly`, ion-repo#T-45), and a repo is not asked about releases that
+change nothing in the template and announce nothing breaking: `ion repo update` brings them in.
+
 When to ask again after a "no": `reminders.py` (5, 10, 30 then 50 sessions). After 4 "no" to an
 update, the question also offers to uninstall ion-repo (tool) or to unlink the repo from ion-repo
 (repo). Outside ion-repo repos the hook does nothing: adopting ion-repo is on request only (`ion
@@ -72,6 +76,10 @@ INTERNAL_CHANNELS = ("internal", "interne")
 BETA_CHANNEL = "beta"
 DEFAULT_CODE_DIR = Path.home() / "code"
 TIMEOUT_SECONDS = 3
+COMPARE_URL = "https://api.github.com/repos/antoine-tena/ion-repo/compare/{base}...{head}"
+# What ion-repo renders into a repo; a compare of GitHub lists 300 files at most.
+TEMPLATE_PATHS = ("template/", "copier.yml", "macros.jinja")
+COMPARE_FILE_LIMIT = 300
 CHANGELOG_URL = "https://raw.githubusercontent.com/antoine-tena/ion-repo/{tag}/CHANGELOG.md"
 # `## v0.3.4 — 2026-10-16`; a breaking line starts with `**Cassant**` (French) or `**Breaking**`.
 RELEASE_HEADING = re.compile(r"^## (v\d+\.\d+\.\d+)\b")
@@ -552,6 +560,36 @@ def fetch_changelog(tag: str) -> str:
         return ""
 
 
+def changes_template(commit: str, tag: str) -> bool:
+    """Did the template change from the repo's commit to `tag`? Yes when nobody can tell."""
+    base = commit.rsplit("-g", 1)[-1] if "-g" in commit else commit
+    checkout = kiln_checkout()
+    if checkout is not None:
+        diff = run("git", "-C", str(checkout), "diff", "--quiet", base, tag, "--", *TEMPLATE_PATHS)
+        if diff.returncode in (0, 1):
+            return diff.returncode == 1
+    try:
+        url = COMPARE_URL.format(base=base, head=tag)
+        with urllib.request.urlopen(url, timeout=TIMEOUT_SECONDS) as response:
+            files = json.load(response)["files"]
+        names = [str(changed["filename"]) for changed in files]
+    except (OSError, ValueError, KeyError, TypeError):
+        return True
+    return len(names) >= COMPARE_FILE_LIMIT or any(n.startswith(TEMPLATE_PATHS) for n in names)
+
+
+def is_silent_release(commit: str, tag: str, notes: str) -> bool:
+    """Releases that bring this repo nothing to decide: applied at its next update, never asked."""
+    if release_key(commit) is None:
+        return False
+    changes = changes_between(commit, tag, notes)
+    if not changes.passed or changes.breaking:
+        return False
+    if any(line.startswith(AFTER_UPDATING_MARKERS) for line in changes.others):
+        return False
+    return not changes_template(commit, tag)
+
+
 class Changes(NamedTuple):
     passed: list[str]
     breaking: list[str]
@@ -849,6 +887,7 @@ def offer(
     state: reminders.State,
     release: Callable[[], tuple[str, str] | None] = latest_release,
     changelog: Callable[[str], str] | None = None,
+    now: float | None = None,
 ) -> Offer | None:
     repo = kiln_repo(cwd)
     if repo is None:
@@ -863,12 +902,35 @@ def offer(
     if latest is None:
         return None
     tag = latest[0]
-    repo_due = reminders.is_due(state, str(root)) and is_repo_late(commit, tag)
+    now = time.time() if now is None else now
+    pace = str(machine_settings().get("update_reminders", reminders.DEFAULT_PACE))
+    repo_due = (
+        reminders.is_due(state, str(root))
+        and reminders.is_spaced(state, str(root), pace, now)
+        and is_repo_late(commit, tag)
+    )
     install = installed_kiln()
     tool_due = is_beta_tool_outdated(install) if is_beta() else is_tool_outdated(install, *latest)
+    # A late tool whose question waits its turn postpones the repo's too: update the tool first.
+    if tool_due and not reminders.is_spaced(state, TOOL_KEY, pace, now):
+        return None
     if not tool_due and not repo_due:
         return None
+    # Judged once per release: the network is not asked again at every session.
+    judged = f"{commit}..{tag}"
+    if repo_due and reminders.question(state, str(root)).get("silent") == judged:
+        repo_due = False
+        if not tool_due:
+            return None
     notes = (changelog or fetch_changelog)(tag)
+    if repo_due and is_silent_release(commit, tag, notes):
+        repo_due = False
+        reminders.question(state, str(root))["silent"] = judged
+    if not tool_due and not repo_due:
+        return None
+    for key, due in ((TOOL_KEY, tool_due), (str(root), repo_due)):
+        if due:
+            reminders.mark_asked(state, key, now)
     repo = [repo_step(root, commit, tag, state)] if repo_due else []
     if not tool_due:
         repo_version = commit if release_key(commit) else None
