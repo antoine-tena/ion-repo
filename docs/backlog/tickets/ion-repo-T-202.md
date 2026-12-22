@@ -1,7 +1,7 @@
 # ion-repo#T-202 · The roadmap as context packs: estimated, ordered, batched, budgeted
 - **Type**: improvement
 - **Priority**: 🟡 normal
-- **Status**: in progress — branch feat/t202-t206-roadmap-packs, since 2026-12-22; done in ion-score (cb8ec9f), waits for its merge and the next ion-score release
+- **Status**: todo — written and merged in ion-score's develop on 2026-12-22; waits for its next release ([the list](../releases/README.md#waits-for-ion-scores-next-release))
 - **Opened**: 2026-10-25
 - **Effort**: L · **Owner**: — · **Due**: —
 - **Origin**: ion-repo score ideas of 24 October 2026 (Outputs and integrations, The roadmap for

@@ -1,10 +1,12 @@
 ---
 name: merge
 description: Finishes work: fast linters on changed files, new duplicated code judged, merge into develop, push, delete branch and worktree, update the repo's plugin. No CI. Use at end of work or when asked to merge.
-argument-hint: "[branch]"
+argument-hint: "[branch…]"
 ---
 
 Branch: `$ARGUMENTS`, else current. Integration branch: per project `CLAUDE.md`, else `develop` if it exists, else `origin`'s default. Direct merge, no PR or approval ([NO-COMMIT-ON-MAIN]); an open PR turns "Merged" at step 4's push. Talk in the user's language.
+
+Several branches, or "merge these worktrees": `ion repo worktree` shows each one (commits ahead, uncommitted files, server, last activity, verdict); give its table and let the user choose, never your own batch. Step 1 for each chosen branch in its worktree, then `ion repo worktree --merge <branch…>` in place of steps 2 to 5, with those that passed: it merges, pushes and removes what is free, and names each branch left with its reason. Then steps 6 and 7.
 
 1. `git status --porcelain` must be empty, else stop and say so. Run `/repo:review <branch>`: pushed commits are public for good. Its tidying happens before merge; what it leaves to the user: tell them, wait for their decision.
    Fast linters in the branch's worktree, only on changed files (`git diff --name-only --diff-filter=d <integration>...<branch>`): `ruff check` and `ruff format --check` on Python, `eslint` on JS/TS/Vue, the like for other languages (ion-repo: `uv run ruff check <files>`, `uv run ruff format --check <files>`). No type checker, test, `ion repo check` or `ion repo ci`: the release runs them. No such file: run nothing. Failure: fix on the branch, never merge red.

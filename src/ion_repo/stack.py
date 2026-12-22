@@ -144,7 +144,8 @@ CARGO_CHECKS: tuple[tuple[str, tuple[str, ...]], ...] = (
 )
 CARGO_TESTS = ("cargo test", ("cargo", "test", "--workspace"))
 # The fronts whose `test` script is a one-shot run (Vitest), as their CI calls it.
-PNPM_TESTED_FRONTENDS = ("astro", VITE_REACT, TAURI)
+PNPM_TESTED_FRONTENDS = ("nuxt", "astro", VITE_REACT, TAURI)
+PNPM_E2E_FRONTENDS = ("nuxt",)
 # A front with no backend: its built site has a smoke test (`test:smoke`), run after its build.
 PNPM_SMOKE_FRONTENDS = ("nuxt", "next", "astro")
 PNPM_SMOKE_SCRIPT = "test:smoke"
@@ -233,6 +234,8 @@ class Stack:
             scripts = FLEET_CHECK_SCRIPTS if self.is_fleet else PNPM_CHECK_SCRIPTS[self.frontend]
             if with_tests and self.frontend in PNPM_TESTED_FRONTENDS:
                 scripts = (*scripts, "test")
+            if with_tests and self.frontend in PNPM_E2E_FRONTENDS:
+                scripts = (*scripts, "test:e2e")
             if with_tests and self.has_smoke_test:
                 scripts = (*scripts, "build", PNPM_SMOKE_SCRIPT)
             commands += [

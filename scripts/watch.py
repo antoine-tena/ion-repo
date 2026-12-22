@@ -8,7 +8,7 @@
 """Weekly technology watch for ion-repo (ion-repo#T-363).
 
 Collects candidate tools from curated awesome-* list diffs, stack newsletter feeds,
-Show HN (Algolia), fast-growing dependents on ecosyste.ms, and repeated grid gap
+Show HN (Algolia), fast-growing dependents on ecosyste.ms, and repeated gap
 reports (ion-repo#T-38), then applies a deterministic filter (unseen, ion-repo stack,
 has license, released within a year) to leave 5-15 candidates a week.
 """
@@ -32,6 +32,8 @@ from typing import Protocol
 ION_REPO_REPO = "antoine-tena/ion-repo"
 SHOW_HN_MIN_POINTS = 50
 GAP_REPORT_MIN_COUNT = 2
+# The titles of ion-score's gap reports, the one before "the Ion standard" included.
+GAP_PREFIXES = ("Standard gap: ", "Grid gap: ")
 MAX_CANDIDATES = 15
 MAX_AGE_DAYS = 365
 DEFAULT_SINCE_DAYS = 7
@@ -461,9 +463,10 @@ def collect_gap_reports(
     out: list[Candidate] = []
     for issue in issues:
         title = str(issue.get("title") or "")
-        if not title.startswith("Grid gap: "):
+        prefix = next((known for known in GAP_PREFIXES if title.startswith(known)), None)
+        if prefix is None:
             continue
-        subject = title.removeprefix("Grid gap: ").strip()
+        subject = title.removeprefix(prefix).strip()
         reactions = issue.get("reactions") or {}
         count = 1 + int(reactions.get("+1") or 0)
         if count < min_count:
@@ -476,7 +479,7 @@ def collect_gap_reports(
                 key=f"gap:{subject.lower()}",
                 name=subject,
                 url=issue_url,
-                description="Repeated grid gap report (ion-repo#T-38)",
+                description="Repeated standard gap report (ion-repo#T-38)",
                 sources=(f"gap_report ({count} reports)",),
                 stacks=stacks or ("python",),
                 license="reported",

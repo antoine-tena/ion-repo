@@ -204,7 +204,8 @@ def _valid_port(raw_value: str, item: str) -> int:
 
 
 def _moved(label: str, port: int | None) -> bool:
-    return port is not None and port != DEV_PORTS.get(label)
+    """Whether a stack server left its port: a service of its own name has none to leave."""
+    return port is not None and label in DEV_PORTS and port != DEV_PORTS[label]
 
 
 def declared_port(command: Command) -> int | None:

@@ -13,6 +13,28 @@ they are what a launch needs, whenever it comes, and what comes after them is wr
 Once antoine sets a date, they are dated back from it, and he may move other releases ahead of them. The public view of this plan is
 [`ROADMAP.md`](../../../ROADMAP.md), drawn from these files by `scripts/roadmap.py`.
 
+## Waits for ion-score's next release
+
+The one list, for every ticket (0.1.2 is what ion-repo runs on; nothing here can be done before the
+release). First raise `ion-score>=` in `pyproject.toml` and `uv.lock`, then each row; a ticket's own
+file has the detail.
+
+| Ticket | In ion-score | Then, in ion-repo |
+|---|---|---|
+| ion-repo#T-176 | merged | the options of `fix` in `docs/reference.md` and `README.md`; `scripts/standard_pages.py`, `scripts/screenshots.py`; `keepers.run_tool` stubbed in `tests/test_bot.py`; `bot.body` may reuse `pull_request.body` |
+| ion-repo#T-195 | merged | `score --fix`, the `[fix]` blocks and the tools kept, in the same documents |
+| ion-repo#T-346 | merged | nothing to write: the report says "the Ion standard" by itself; the box ticked but for the launch texts |
+| ion-repo#T-154 | merged | the README section "Show your score" (its text is in the ticket), `--badge --json` and `--endpoint` in `docs/reference.md` |
+| ion-repo#T-116 | merged | the `ui.is_styled(sys.stderr)` branch of `cli.main` dropped |
+| ion-repo#T-192 | merged | `scripts/standard_pages.py` for `CONTEXT-BUDGET` |
+| ion-repo#T-454 | merged | "With an ion-score newer than 0.1.2" dropped from `docs/reference.md`, the ticket closed |
+| ion-repo#T-202 | merged | `ion repo score --for-claude` tried from here; decide if `ion repo modernize run` takes the planned order and the packs |
+| ion-repo#T-206 | merged | one real `--write-issues` on a test repo, with antoine's yes; `glab` never tried for real |
+| ion-repo#T-194 | to write (I11: a rule that counts from a later version) | the rules announced before they count |
+| ion-repo#T-220 | to write (the labelled corpus, ion-score#T-30) | precision and recall in the quality sheet |
+| ion-repo#T-354 | to write (TE19 `PARALLEL-TESTS` promoted) | the box ticked |
+| ion-repo#T-144 | to write (the four rules on faster checkers) | the pages of the standard redrawn |
+
 ## Shipped: v0.4.0 to v0.4.10
 - v0.4.0 · kiln speaks English: promoted on Mon 19 Oct, the milestone decided by antoine
   (⚠ breaking, all converted by `kiln update`).

@@ -17,6 +17,7 @@ from pathlib import Path
 from ion_score import ui
 
 from ion_repo import doctor_fix, github, palette
+from ion_repo.agents import uses_claude
 from ion_repo.charter.config import charter_path
 from ion_repo.config import (
     DEFAULT_STATUSLINE,
@@ -135,9 +136,9 @@ def workstation_findings(config: UserConfig, stack: Stack | None) -> list[Findin
         ),
         _hook_runner(),
         _kiln_tool(),
-        _claude_plugin(),
         _config(config),
-        _statusline(config),
+        # Nothing of Claude Code to install for who does not use it.
+        *([_claude_plugin(), _statusline(config)] if uses_claude(config) else []),
     ]
     return findings
 

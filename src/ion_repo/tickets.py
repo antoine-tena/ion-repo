@@ -82,7 +82,7 @@ def backlog_files(root: Path) -> list[str]:
 
 
 def ticket_files(root: Path) -> list[str]:
-    return [*backlog_files(root), "CLAUDE.md"]
+    return [*backlog_files(root), "CLAUDE.md", "AGENTS.md"]
 
 
 def ticket_id(root: Path, number: int) -> str:

@@ -16,7 +16,7 @@ per gap, is `ion repo modernize run`: theirs to start in their terminal, never y
    places with their lines, the proof), in the order to work them. Follow the recipe; do not
    re-read the rule or explore the repo, open a file only to change it and what it calls. Tell the
    user the chosen item's `summary` in their language. Items in `batches`: one batch at a time.
-   An ion-score without packs prints the plain list instead: then read the rule with
+   An ion-score without packs (0.1.2) refuses `--budget` and prints the plain list: then read the rule with
    `ion repo standard <ID>` and open only the places quoted.
    An item whose `ion repo fix` commit broke a check names its log: its first line gives the branch
    the commit waits on; cherry-pick it, make the check green again, and that is the gap closed.

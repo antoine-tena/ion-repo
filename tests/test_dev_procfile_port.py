@@ -2,6 +2,7 @@
 
 import socket
 import subprocess
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -14,6 +15,10 @@ from ion_repo.stack import Command
 
 def _procfile(label: str, shell_command: str) -> Command:
     return Command(label, "backend", ("sh", "-c", shell_command))
+
+
+def _procfile_at_root(label: str, shell_command: str) -> Command:
+    return Command(label, ".", ("sh", "-c", shell_command))
 
 
 @pytest.fixture
@@ -81,6 +86,47 @@ def test_a_procfile_server_whose_own_port_is_taken_is_refused(repo: Path, held_p
     command = _procfile("fastapi", f"uv run uvicorn app:app --port {held_port}")
 
     with pytest.raises(KilnError, match=f"port {held_port} \\(fastapi\\) is taken"):
+        background.choose_ports(repo, [command])
+
+
+_SERVER = """import socket, sys, time
+server = socket.socket()
+server.bind(("127.0.0.1", int(sys.argv[2])))
+server.listen()
+time.sleep(60)
+"""
+
+
+def test_a_service_of_its_own_name_and_port_starts_on_it(repo: Path) -> None:
+    (repo / "server.py").write_text(_SERVER, encoding="utf-8")
+    own = _free_port()
+    commands = [
+        _procfile_at_root("web1", f"{sys.executable} server.py --port {own}"),
+        _procfile_at_root("worker", "sleep 60"),
+    ]
+    chosen = background.choose_ports(repo, commands)
+
+    try:
+        background.start(repo, commands, chosen)
+
+        assert background.records(repo)["web1"]["port"] == own
+        assert ports.listens(own)
+    finally:
+        background.stop(repo)
+
+
+def test_a_port_of_no_stack_moves_no_address(repo: Path) -> None:
+    chosen = ports.Ports({"web1": 18101, "fastapi": 8016})
+
+    assert chosen.moves() == {8000: 8016}
+
+
+def test_a_service_of_its_own_name_whose_port_is_taken_names_the_holder(
+    repo: Path, held_port: int
+) -> None:
+    command = _procfile_at_root("web1", f"python3 server.py --port {held_port}")
+
+    with pytest.raises(KilnError, match=rf"port {held_port} \(web1\) is taken by .*pid \d+"):
         background.choose_ports(repo, [command])
 
 

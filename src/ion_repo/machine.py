@@ -2,10 +2,10 @@
 
 They live in `~/.config/ion-repo/config.toml`: system, default GitHub owner and team of `ion repo
 new`, code directory of `ion repo status` and `ion repo update --all`, release channel, Claude
-Code's status line and its palette, whether Claude's commits say Claude helped, the repos `ion repo
-update --all` leaves alone, the language, whether the person codes and their profile (`ion repo set
-profile` asks it). Keys and values of before kiln 0.4.0 (`canal=interne`) are still
-accepted.
+Code's status line and its palette, whether Claude's commits say Claude helped, the coding agents
+the person uses, the repos `ion repo update --all` leaves alone, the language, whether the person
+codes and their profile (`ion repo set profile` asks it). Keys and values of before kiln 0.4.0
+(`canal=interne`) are still accepted.
 """
 
 import sys
@@ -15,7 +15,9 @@ from pathlib import Path
 from ion_score import ui
 
 from ion_repo import profile, renames
+from ion_repo.agents import CLAUDE_ALONE, described, parse_agents
 from ion_repo.config import (
+    AGENTS,
     CHANNELS,
     DEFAULT_PALETTE,
     DEFAULT_STATUSLINE,
@@ -49,6 +51,7 @@ MACHINE_KEYS = (
     "statusline",
     "statusline_palette",
     "ai_trailers",
+    "agents",
     "telemetry",
     "update_reminders",
     "frozen_repos",
@@ -80,6 +83,10 @@ def show_machine(config: UserConfig) -> None:
         "ai_trailers": (
             f"{config.ai_trailers or DISCLOSE_TRAILERS} (disclose: Claude's commits and pull "
             "requests say Claude helped; never: they don't)"
+        ),
+        "agents": (
+            f"{described(CLAUDE_ALONE if config.agents is None else config.agents)} "
+            f"({' / '.join(AGENTS)}, several with commas, or none: the instructions new repos get)"
         ),
         "telemetry": (
             f"{config.telemetry or TELEMETRY_OFF} (on / off; anonymous command counts, "
@@ -144,6 +151,8 @@ def apply_machine(config: UserConfig, assignments: list[str]) -> UserConfig:
             updated = replace(updated, owner=value or None)
         elif key == "team":
             updated = replace(updated, team=_listed(value))
+        elif key == "agents":
+            updated = replace(updated, agents=parse_agents(_listed(value)))
         elif key == "frozen_repos":
             updated = replace(updated, frozen_repos=_listed(value))
         elif key == "language":
