@@ -88,8 +88,11 @@ is tight, serve `/_nuxt/` static bundles from object storage (R2, Scaleway, S3):
   (chart engine, map) is loaded on demand (`defineAsyncComponent`, dynamic import).
 - **[MODERN-IMAGES]** Images in AVIF/WebP, sized (`width`/`height`), loaded lazily below the
   first screen.
-- **[E2E-JOURNEYS]** Critical journeys have a Playwright end-to-end test, run in CI against a full
-  stack.
+- **[E2E-JOURNEYS]** Critical journeys have a Playwright end-to-end test (`test/e2e/`, recorded
+  with `pnpm e2e:record`, run by `pnpm test:e2e` and `ion repo check --tests`), run in CI
+  against a full stack.
+- **[SNAPSHOTS-IN-CHECK]** Snapshot tests (`toMatchSnapshot()`) freeze a component's output
+  before modernizing it; `vitest run` runs without `-u` so drifted snapshots fail the check.
 - **[AUTOMATED-ACCESSIBILITY]** Main pages pass an automated `axe-core` check; target
   **WCAG 2.2 level AA**.
 {%- endif %}
