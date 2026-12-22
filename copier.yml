@@ -500,6 +500,18 @@ protected_branches:
   default: "[]"
   when: "{{ protected_branches | length > 0 }}"
 
+# Claude Code's Stop hook (`stop_check.py`, ion-repo plugin): what a session added to the files it
+# edited comes back to Claude before it says "done". `bans`: the charter's bans alone; `all`: its
+# ratchets too.
+stop_check:
+  type: str
+  help: Findings that stop Claude from calling a task done (charter, files it edited)?
+  choices:
+    "All: the charter's bans and its ratchets": all
+    "Bans alone": bans
+    "Off": "off"
+  default: all
+
 # Claude Code's status line (ion-repo plugin): settings set as `git config statusline.*` by
 # `ion repo install`, `ion repo new` and `ion repo set`, never by hand.
 statusline_ci:

@@ -43,6 +43,9 @@ def hook(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     monkeypatch.setattr(module, "kiln_repo", lambda cwd: (tmp_path / "myapp", "8e6427b"))
     monkeypatch.setattr(module, "installed_kiln", lambda: ("git", "ancien"))
     monkeypatch.setattr(module, "fetch_changelog", lambda tag: CHANGELOG)
+    monkeypatch.setattr(module, "machine_settings", dict)
+    monkeypatch.setattr(module, "kiln_checkout", lambda: None)
+    monkeypatch.setattr(module, "changes_template", lambda commit, tag: True)
     return module
 
 
@@ -93,7 +96,10 @@ def test_releases_order_by_number_not_by_text() -> None:
     assert not hook.is_repo_late("v0.4.0", "v0.4.0")
 
 
-def test_refusals_push_the_question_back_further_and_further(hook: ModuleType) -> None:
+def test_refusals_push_the_question_back_further_and_further(
+    hook: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(hook, "machine_settings", lambda: {"update_reminders": "each"})
     state: dict[str, Any] = {}
     asked_at = []
     for session in range(1, 110):
@@ -540,24 +546,24 @@ def test_every_start_recalls_that_errors_may_come_from_kiln(
     assert said == hook.ERROR_ORIGIN
 
 
-def beta_machine(
+def edge_machine(
     hook: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, place: str = "kiln"
 ) -> Path:
-    """A machine on the beta channel, with ion-repo's checkout in its code directory, at `place`."""
+    """A machine on the edge channel, with ion-repo's checkout in its code directory, at `place`."""
     checkout = tmp_path / "code" / place
     (checkout / "src/ion_repo").mkdir(parents=True)
     (checkout / "src/ion_repo/versions.py").write_text("")
     config = tmp_path / "config.toml"
-    config.write_text(f'channel = "beta"\ncode_dir = "{tmp_path / "code"}"\n')
+    config.write_text(f'channel = "edge"\ncode_dir = "{tmp_path / "code"}"\n')
     monkeypatch.setattr(hook, "CONFIG_PATH", config)
     return checkout
 
 
-def test_on_the_beta_channel_the_editable_checkout_is_never_outdated(
+def test_on_the_edge_channel_the_editable_checkout_is_never_outdated(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     hook = load_hook()
-    checkout = beta_machine(hook, tmp_path, monkeypatch)
+    checkout = edge_machine(hook, tmp_path, monkeypatch)
     fake_tool(
         tmp_path / "tools",
         "kiln-cli",
@@ -571,11 +577,11 @@ def test_on_the_beta_channel_the_editable_checkout_is_never_outdated(
     assert hook.tool_status() == "up to date"
 
 
-def test_on_the_beta_channel_the_checkout_may_sit_in_a_folder_of_the_code_directory(
+def test_on_the_edge_channel_the_checkout_may_sit_in_a_folder_of_the_code_directory(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     hook = load_hook()
-    checkout = beta_machine(hook, tmp_path, monkeypatch, place="tools/ion-repo")
+    checkout = edge_machine(hook, tmp_path, monkeypatch, place="tools/ion-repo")
     fake_tool(
         tmp_path / "uv-tools",
         "kiln-cli",
@@ -592,23 +598,23 @@ def test_on_the_beta_channel_the_checkout_may_sit_in_a_folder_of_the_code_direct
     assert hook.tool_status() == "up to date"
 
 
-def test_on_the_beta_channel_a_release_is_replaced_by_the_checkout(
+def test_on_the_edge_channel_a_release_is_replaced_by_the_checkout(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     hook = load_hook()
-    checkout = beta_machine(hook, tmp_path, monkeypatch)
+    checkout = edge_machine(hook, tmp_path, monkeypatch)
     monkeypatch.setattr(hook, "installed_kiln", lambda: ("pypi", "v0.4.4"))
     monkeypatch.setattr(hook, "has_legacy_tool", lambda: False)
 
     assert hook.tool_status().startswith(f"uv tool install --force --editable {checkout} && ")
 
 
-def test_on_the_beta_channel_without_checkout_the_tool_follows_github_develop(
+def test_on_the_edge_channel_without_checkout_the_tool_follows_github_develop(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     hook = load_hook()
     config = tmp_path / "config.toml"
-    config.write_text(f'canal = "beta"\ndossier_code = "{tmp_path}"\n')
+    config.write_text(f'canal = "edge"\ndossier_code = "{tmp_path}"\n')
     monkeypatch.setattr(hook, "CONFIG_PATH", config)
     monkeypatch.setattr(hook, "has_legacy_tool", lambda: False)
     monkeypatch.setattr(hook, "installed_pypi_name", lambda: "ion-repo")
@@ -619,11 +625,26 @@ def test_on_the_beta_channel_without_checkout_the_tool_follows_github_develop(
 
     monkeypatch.setattr(hook, "run", run)
 
-    assert not hook.is_beta_tool_outdated(("git", "c2"))
-    assert hook.is_beta_tool_outdated(("git", "c1"))
+    assert not hook.is_edge_tool_outdated(("git", "c2"))
+    assert hook.is_edge_tool_outdated(("git", "c1"))
     assert "git+https://github.com/antoine-tena/ion-repo@develop" in hook.tool_update_command(
         ("git", "c1"), ""
     )
+
+
+def test_on_the_beta_channel_candidates_are_followed_without_running_develop(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hook = load_hook()
+    config = tmp_path / "config.toml"
+    config.write_text('channel = "beta"\nchannel_names = 2\n')
+    monkeypatch.setattr(hook, "CONFIG_PATH", config)
+
+    assert hook.follows_candidates()
+    assert not hook.is_edge()
+
+    config.write_text('channel = "beta"\n')  # before the rename: the machine keeps the checkout
+    assert hook.is_edge()
 
 
 def test_tool_update_moves_an_installed_plugin_to_the_marketplace_version(
@@ -732,11 +753,11 @@ def test_pause_needs_a_claude_code_session(tmp_path: Path, monkeypatch: pytest.M
         pause.pause(tmp_path, "x", "")
 
 
-def test_on_the_beta_channel_the_checkout_may_sit_in_a_tool_folder_of_a_family(
+def test_on_the_edge_channel_the_checkout_may_sit_in_a_tool_folder_of_a_family(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     hook = load_hook()
-    checkout = beta_machine(hook, tmp_path, monkeypatch, place="family/ion-repo/ion-repo")
+    checkout = edge_machine(hook, tmp_path, monkeypatch, place="family/ion-repo/ion-repo")
 
     assert hook.kiln_checkout() == checkout
 
@@ -897,11 +918,11 @@ def test_outside_a_repo_nothing_is_told(monkeypatch: pytest.MonkeyPatch, tmp_pat
     assert others.context(str(outside), "mine") == ""
 
 
-def test_on_the_beta_channel_a_tag_outside_develop_never_makes_the_repo_late(
+def test_on_the_edge_channel_a_tag_outside_develop_never_makes_the_repo_late(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     hook = load_hook()
-    checkout = beta_machine(hook, tmp_path, monkeypatch)
+    checkout = edge_machine(hook, tmp_path, monkeypatch)
     git = ["git", "-C", str(checkout), "-c", "user.name=t", "-c", "user.email=t@t"]
     subprocess.run([*git, "init", "-q", "-b", "develop"], check=True)
     subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "a"], check=True)
@@ -1050,3 +1071,108 @@ def test_rule_changes_silent_on_resume_or_when_no_rules_changed(
         )
         == ""
     )
+
+
+DAY = 24 * 60 * 60
+
+
+@pytest.mark.parametrize(("pace", "days"), [(None, 7), ("weekly", 7), ("daily", 1), ("each", 0)])
+def test_the_question_is_spaced_by_the_chosen_pace(
+    hook: ModuleType, monkeypatch: pytest.MonkeyPatch, pace: str | None, days: int
+) -> None:
+    settings = {"update_reminders": pace} if pace else {}
+    monkeypatch.setattr(hook, "machine_settings", lambda: settings)
+    state: dict[str, Any] = {}
+    start = 1_000_000_000
+    assert hook.offer(".", state, release=released(), now=start)
+
+    if days:
+        assert hook.offer(".", state, release=released(), now=start + days * DAY - 1) is None
+    assert hook.offer(".", state, release=released(), now=start + days * DAY)
+
+
+def test_the_time_of_the_last_question_survives_a_reload(hook: ModuleType) -> None:
+    state: dict[str, Any] = {}
+    hook.offer(".", state, release=released(), now=1_000_000_000)
+
+    assert hook.reminders.migrate(state)["questions"]["tool"]["asked"] == 1_000_000_000
+
+
+@pytest.mark.parametrize(
+    ("changelog", "template", "asked"),
+    [
+        ("## v0.4.1 — d\n- A plugin skill.\n", False, False),
+        ("## v0.4.1 — d\n- A CI job.\n", True, True),
+        ("## v0.4.1 — d\n- **Breaking**: a command is gone.\n", False, True),
+        ("## v0.4.1 — d\n- **After updating**: set it.\n", False, True),
+        ("", False, True),
+    ],
+)
+def test_a_release_that_brings_the_repo_nothing_is_not_asked(
+    hook: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    changelog: str,
+    template: bool,
+    asked: bool,
+) -> None:
+    monkeypatch.setattr(hook, "kiln_repo", lambda cwd: (Path("myapp"), "v0.4.0"))
+    monkeypatch.setattr(hook, "installed_kiln", lambda: ("git", "nouveau"))
+    monkeypatch.setattr(hook, "changes_template", lambda commit, tag: template)
+    state: dict[str, Any] = {}
+
+    found = hook.offer(".", state, release=released("v0.4.1"), changelog=lambda tag: changelog)
+
+    assert (found is not None) is asked
+    assert ("asked" in state["questions"]["myapp"]) is asked
+
+
+@pytest.mark.parametrize(
+    ("changed", "expected"),
+    [(["plugins/repo/skills/a/SKILL.md", "src/x.py"], False), (["template/a.jinja"], True)],
+)
+def test_the_template_change_is_read_from_the_compare_of_github(
+    monkeypatch: pytest.MonkeyPatch, changed: list[str], expected: bool
+) -> None:
+    module = load_hook()
+    seen: list[str] = []
+
+    def urlopen(url: str, timeout: int) -> io.BytesIO:
+        seen.append(url)
+        return io.BytesIO(json.dumps({"files": [{"filename": n} for n in changed]}).encode())
+
+    monkeypatch.setattr(module, "kiln_checkout", lambda: None)
+    monkeypatch.setattr(module.urllib.request, "urlopen", urlopen)
+
+    assert module.changes_template("v0.4.0-3-gabc1234", "v0.4.1") is expected
+    assert seen[0].endswith("/compare/abc1234...v0.4.1")
+
+
+def test_without_network_the_template_is_taken_as_changed(monkeypatch: pytest.MonkeyPatch) -> None:
+    module = load_hook()
+
+    def urlopen(url: str, timeout: int) -> io.BytesIO:
+        raise OSError("offline")
+
+    monkeypatch.setattr(module, "kiln_checkout", lambda: None)
+    monkeypatch.setattr(module.urllib.request, "urlopen", urlopen)
+
+    assert module.changes_template("v0.4.0", "v0.4.1")
+
+
+def test_a_silent_release_is_judged_once(hook: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Its changelog and template are read over the network: once, then kept in the state."""
+    monkeypatch.setattr(hook, "kiln_repo", lambda cwd: (Path("myapp"), "v0.4.0"))
+    monkeypatch.setattr(hook, "installed_kiln", lambda: ("git", "nouveau"))
+    monkeypatch.setattr(hook, "changes_template", lambda commit, tag: False)
+    read: list[str] = []
+
+    def changelog(tag: str) -> str:
+        read.append(tag)
+        return "## v0.4.1 — d\n- A plugin skill.\n"
+
+    state: dict[str, Any] = {}
+    for _ in range(2):
+        assert hook.offer(".", state, release=released("v0.4.1"), changelog=changelog) is None
+        state = hook.reminders.migrate(state)
+
+    assert read == ["v0.4.1"]
