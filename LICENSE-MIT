@@ -1,6 +1,10 @@
 MIT License
 
-Copyright (c) 2026 antoine-tena
+Copyright (c) 2026 antoine-tena and contributors
+
+Contributions submitted prior to the addition of the Apache-2.0 option
+(PRs #33, #39, #41, #45, #46, #54, #55, #56 by @NathanBarrachin,
+@HarshRajSinghania and @SakarPaisen) remain licensed under the MIT License.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

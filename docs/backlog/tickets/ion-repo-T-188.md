@@ -1,7 +1,7 @@
 # ion-repo#T-188 · The potential on every run, the frozen templates scored, an honest comparison
 - **Type**: improvement
 - **Priority**: 🟠 important
-- **Status**: todo
+- **Status**: todo — since 2026-12-22 the comparison page (`docs/comparison.md`) and the frozen templates' scores; left: I07, V07
 - **Opened**: 2026-10-25
 - **Effort**: M · **Owner**: — · **Due**: —
 - **Origin**: ion-repo score ideas of 24 October 2026 (Scoring model v2, One measure drives every
@@ -14,9 +14,9 @@ potential line as its demo.
 
 - [ ] **I07** The potential on every run: "58 now · 74 after `ion repo fix` (no token, about 2 minutes)
   · 100 after the roadmap (12 items, about 3 hours of Claude Code)".
-- [ ] **P18** The frozen templates (ion-repo#T-133) scored at each candidate too: frozen doesn't mean
+- [x] **P18** The frozen templates (ion-repo#T-133) scored at each candidate too: frozen doesn't mean
   rotting, and their score goes in the docs.
-- [ ] **V04** An honest comparison page: ion-repo score beside OpenSSF Scorecard, SonarQube, Codacy,
+- [x] **V04** An honest comparison page: ion-repo score beside OpenSSF Scorecard, SonarQube, Codacy,
   DeepSource, Snyk, repolinter and the CHAOSS metrics; what each sees and what ion-repo adds (practices,
   fixes, Claude).
 - [ ] **V07** `ion repo score` in the README demo's first ten seconds: the number, the potential, `ion-repo
