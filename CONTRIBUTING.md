@@ -80,3 +80,10 @@ uv run pytest -q                 # renders every stack combination, ~20 s on all
 ion-repo follows the [Contributor Covenant](CODE_OF_CONDUCT.md). Be kind and assume good intent.
 Harassment or personal attacks are not tolerated; report them privately to the maintainer,
 through [GitHub's private reporting](https://github.com/antoine-tena/ion-repo/security/advisories/new).
+
+## License
+
+Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in
+ion-repo by you is dual-licensed under [MIT](LICENSE-MIT) and [Apache-2.0](LICENSE-APACHE),
+without any additional terms or conditions. Contributions under `template/` are also made available
+to generated repositories under [MIT-0](https://spdx.org/licenses/MIT-0.html).

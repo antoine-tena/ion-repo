@@ -25,7 +25,7 @@ from pathlib import Path
 from ion_score import ui
 from packaging.version import Version
 
-from ion_repo import github_ci, tracker
+from ion_repo import github_ci, palette, tracker
 from ion_repo.config import load_config
 from ion_repo.fleet import find_repos
 from ion_repo.shell import KilnError, capture
@@ -78,9 +78,9 @@ def show_release_status(root: Path, *, milestone: bool = False, stable: bool = F
     public = [tag for tag in tags if not tag.version.is_prerelease]
     candidates = latest_candidates(tags)
     now = datetime.datetime.now(datetime.UTC)
-    print(f"\n  {ui.paint('PUBLIC', ui.FIRE, bold=True)}")
+    print(f"\n  {ui.paint('PUBLIC', palette.TITLE, bold=True)}")
     print(f"    {public[-1].name if public else ui.paint('none yet', ui.STONE)}")
-    print(f"\n  {ui.paint('CANDIDATES', ui.FIRE, bold=True)}")
+    print(f"\n  {ui.paint('CANDIDATES', palette.TITLE, bold=True)}")
     if not candidates:
         print(f"    {ui.paint('none', ui.STONE)}")
     adopted = _adoption()
@@ -105,7 +105,7 @@ def show_release_status(root: Path, *, milestone: bool = False, stable: bool = F
     if stable:
         require_stable_promise(root)
     cut = {Version(tag.version.base_version) for tag in tags}
-    print(f"\n  {ui.paint('NEXT', ui.FIRE, bold=True)}")
+    print(f"\n  {ui.paint('NEXT', palette.TITLE, bold=True)}")
     reached = None if stable else next_milestone(root, Version(baseline.base_version), cut)
     if reached:
         number, title = reached
@@ -124,7 +124,7 @@ def show_release_status(root: Path, *, milestone: bool = False, stable: bool = F
     plan = planned_release(root, cut)
     if plan:
         number, title, left = plan
-        print(f"\n  {ui.paint('PLAN', ui.FIRE, bold=True)}  v{number} · {title}")
+        print(f"\n  {ui.paint('PLAN', palette.TITLE, bold=True)}  v{number} · {title}")
         bullet = ui.paint("·", ui.STONE) if ui.is_styled() else "-"
         for ticket in left:
             print(f"    {bullet} {ticket}")

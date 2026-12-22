@@ -287,6 +287,25 @@ def test_a_nuxt_front_groups_chunks_and_guards_image_sizes(tmp_path: Path) -> No
         assert term in rules
 
 
+@pytest.mark.parametrize("stack", [("cli", "none"), ("none", "none")])
+def test_a_description_with_a_colon_keeps_the_plugin_s_skill_readable(
+    tmp_path: Path, stack: tuple[str, str]
+) -> None:
+    backend, frontend = stack
+    root = generate(
+        tmp_path / "demo",
+        backend=backend,
+        frontend=frontend,
+        claude_plugin=True,
+        plugin_root=backend == "none",
+        description='A tool: it "counts" birds.',
+    )
+
+    (skill,) = root.glob("**/skills/run/SKILL.md")
+    header = yaml.safe_load(skill.read_text().split("---")[1])
+    assert "A tool, it 'counts' birds" in header["description"]
+
+
 def test_default_stack_is_django_and_nuxt(tmp_path: Path) -> None:
     project_dir = generate(tmp_path / "demo")
 
@@ -816,11 +835,30 @@ def test_settings_deny_excludes_env_examples(tmp_path: Path) -> None:
     project_dir = generate(tmp_path / "demo")
 
     deny = json.loads((project_dir / ".claude/settings.json").read_text())["permissions"]["deny"]
+    assert "Read(./.secrets/**)" in deny
     assert "Read(./.env.*)" not in deny
     assert "Read(./.env)" in deny
     assert "Read(./.env.local)" in deny
     assert "Read(./.env.production)" in deny
     assert "Read(./**/.env)" in deny
+    gitignore = (project_dir / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert ".secrets/" in gitignore
+    assert ".cache/" in gitignore
+
+
+def test_vscode_settings_excludes_python_and_stack_caches(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo", backend="django", frontend="nuxt")
+
+    vscode = json.loads((project_dir / ".vscode/settings.json").read_text(encoding="utf-8"))
+    exclude = vscode["files.exclude"]
+    assert exclude["**/.cache"] is True
+    assert exclude["**/__pycache__"] is True
+    assert exclude["**/.mypy_cache"] is True
+    assert exclude["**/.pytest_cache"] is True
+    assert exclude["**/.ruff_cache"] is True
+    assert exclude["**/.nuxt"] is True
+    assert exclude["**/.output"] is True
+    assert exclude["**/node_modules"] is True
 
 
 @pytest.fixture(scope="module")

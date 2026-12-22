@@ -1,5 +1,6 @@
 {%- set bd = backend_dir | default('backend') %}{%- set fd = frontend_dir | default('frontend') %}{%- set bp = '' if bd == '.' else bd ~ '/' %}{%- set fp = '' if fd == '.' else fd ~ '/' %}{%- set bdir = bd ~ '/' %}{%- set fdir = fd ~ '/' -%}
 # --- Secrets: only the example without real values is tracked ---
+.secrets/
 .env
 .env.*
 !.env.example
@@ -23,9 +24,10 @@ evals/results/
 .serena/
 CLAUDE.local.md
 
-# --- Logs ---
+# --- Logs & caches ---
 *.log
 logs/
+.cache/
 
 # --- Editors ---
 .idea/

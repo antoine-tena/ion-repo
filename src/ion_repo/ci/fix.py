@@ -144,7 +144,7 @@ def _replay(root: Path, revision: str, bounds: Attempts, should_push: bool) -> V
 
 
 def _failed(verdict: Verdict) -> list[JobOutcome]:
-    return [outcome for outcome in verdict.outcomes if not outcome.is_success]
+    return [outcome for outcome in verdict.outcomes if outcome.is_blocking]
 
 
 def _main_tree(root: Path) -> Path:
