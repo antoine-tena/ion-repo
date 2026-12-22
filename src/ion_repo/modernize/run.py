@@ -200,8 +200,8 @@ def _work(
 ) -> Outcome:
     branch = branch_name(item.rule)
 
-    def done(status: str, detail: str = "", **more: object) -> Outcome:
-        return Outcome(item.rule, item.title, status, branch, detail=detail, **more)
+    def done(status: str, detail: str = "", ends_night: bool = False) -> Outcome:
+        return Outcome(item.rule, item.title, status, branch, detail=detail, ends_night=ends_night)
 
     if reason := _earlier_work(root, branch, _base_ref(root, base)):
         return done("skipped", reason)
@@ -244,9 +244,8 @@ def _work(
         _discard(root, tree, branch, start)
     else:
         detail = f"{detail}, left in {tree}"
-    return done(
-        status,
-        detail,
+    return replace(
+        done(status, detail),
         tokens=session.tokens,
         pr_url=url,
         flagged=tuple(guard.flagged_lines(scopes)),

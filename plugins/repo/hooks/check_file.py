@@ -194,7 +194,7 @@ def _git_branch(cwd: Path) -> str:
 
 def _name_from_backlog(call: agent_io.Call, file_path: str) -> None:
     """When `/repo:backlog start` marks a ticket in progress on a work branch, name the session."""
-    if not call.session_id:
+    if not call.session_id or call.agent_id:  # a subagent never renames its parent's session
         return
     path = Path(file_path)
     if not path.is_file() or path.suffix != ".md":
