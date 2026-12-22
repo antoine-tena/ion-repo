@@ -594,11 +594,30 @@ def _add_token_command(commands: argparse._SubParsersAction[_KilnParser]) -> Non
     )
 
 
+def _run_worktree(arguments: argparse.Namespace) -> None:
+    from ion_repo import worktree, worktree_batch, worktree_list
+
+    if arguments.merge or arguments.delete:
+        act = worktree_batch.merge_batch if arguments.merge else worktree_batch.delete_batch
+        if not act(Path.cwd(), arguments.merge or arguments.delete):
+            sys.exit(1)
+    elif arguments.branch:
+        worktree.create_worktree(Path.cwd(), arguments.branch)
+    else:
+        worktree_list.list_worktrees(Path.cwd(), as_json=arguments.json)
+
+
 def _add_worktree_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
     worktree_parser = commands.add_parser(
-        "worktree", help="create a work branch in a ready-to-use git worktree"
+        "worktree", help="create a work branch in a ready worktree; see, merge or remove several"
     )
-    worktree_parser.add_argument("branch", help="branch name (e.g. feat/my-feature)")
+    worktree_parser.add_argument(
+        "branch", nargs="?", help="branch to start (e.g. feat/my-feature); without it, the list"
+    )
+    batch = worktree_parser.add_mutually_exclusive_group()
+    batch.add_argument("--merge", nargs="+", metavar="BRANCH", help="merge these, push, clean up")
+    batch.add_argument("--delete", nargs="+", metavar="BRANCH", help="remove these worktrees")
+    worktree_parser.add_argument("--json", action="store_true", help="output the list as JSON")
 
 
 def _add_cleanup_command(commands: argparse._SubParsersAction[_KilnParser]) -> None:
@@ -1060,9 +1079,7 @@ def dispatch(arguments: argparse.Namespace) -> list[str]:
 
         pause.pause(Path.cwd(), arguments.name, arguments.next)
     elif arguments.command == "worktree":
-        from ion_repo import worktree
-
-        worktree.create_worktree(Path.cwd(), arguments.branch)
+        _run_worktree(arguments)
     elif arguments.command == "cleanup":
         from ion_repo import cleanup
 
