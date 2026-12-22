@@ -187,21 +187,21 @@ Precision decides here, not speed. ruff 0.17.8, oxlint 1.99.0, zizmor 1.33.1: MI
 - ruff and lock converters already run ruff and uv. The container, compose, CI-writing and
   compressor converters were **not compared**.
 
-## 6. Proposed tickets
+## 6. Tickets
 
-IDs to be given by the planning session. ion-score's rows amend existing tickets where one covers them.
+IDs given on 22 December 2026. ion-score's rows amend its existing tickets where one covers them.
 
-1. **ion-repo, bug: `ion repo dev` crashes on a `Procfile.dev` service with its own name and port.**
+1. **ion-repo#T-490, bug: `ion repo dev` crashes on a `Procfile.dev` service with its own name and port.**
    `web1: python3 server.py --port 18101` ends in `KeyError: 'web1'` (`Ports.moves()`).
    Done when: a failing test first; such a service starts on its port; a taken port is refused with
    its holder named. Effort XS, Sonnet low. Touches: `src/ion_repo/dev/ports.py`.
-2. **ion-repo, task: pilot of pitchfork under `ion repo dev`, behind a switch.** pitchfork starts,
+2. **ion-repo#T-491, task: pilot of pitchfork under `ion repo dev`, behind a switch.** pitchfork starts,
    watches, stops and logs; ion-repo keeps detection, `.env`, containers, port and URL rewriting.
    Done when: on a real Django and Nuxt project, background and foreground modes, two worktrees at
    once and a stranger's port all behave as today, on Linux and macOS; binary pinned with its
    checksum; `background.py` and `foreground.py` then removed, or the pilot rejected in
-   `rejected.md` with its reason. Effort M, Sonnet medium. After ticket 1.
-3. **ion-repo, task: the charter's syntax rules run by ast-grep** (takes over ion-repo#T-144's third
+   `rejected.md` with its reason. Effort M, Sonnet medium. After ion-repo#T-490.
+3. **ion-repo#T-492, task: the charter's syntax rules run by ast-grep** (takes over ion-repo#T-144's third
    box). `constant-time`, `personal-data`, `logging`, `signals`, `django-locks` become patterns,
    run in one pass; written reasons, ratchets and waivers stay in the engine, applied to its
    findings. Done when: same rule IDs and messages; same findings as today on the training repo, less
@@ -218,7 +218,7 @@ IDs to be given by the planning session. ion-score's rows amend existing tickets
    Reasoned `zizmor: ignore` honoured; threshold for low-severity `template-injection` chosen.
    With it, a **bug**: `move_to_env` breaks an expression inside single quotes or a quoted heredoc;
    test first, these cases left as they are and reported.
-7. **ion-score, bug: one network error stops the whole pinning of actions.** Done when: the action
+7. **ion-score#T-144, bug: one network error stops the whole pinning of actions.** Done when: the action
    that failed is reported and left, the others pinned. Effort XS, Sonnet low.
 
 `ion repo ci`: kept, no ticket.

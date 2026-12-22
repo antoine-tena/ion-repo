@@ -14,8 +14,8 @@ A slow check ends up not being run, and the time goes into the tools, not into i
   Django code.
 - [ ] Each one a grid rule (ion-repo#T-123): `trial` in the template only when it finds at least what the
   old tool found on the rules it covers, `assess` otherwise; the measurement kept as its source.
-- [ ] ion-repo's own rules written as ast-grep patterns where a pattern can say them; Rust only where
-  a measurement shows ion-repo's code is the slow part.
+
+ion-repo's own rules written as ast-grep patterns: moved to ion-repo#T-492.
 
 ## Measured on 22 December 2026
 Verdicts, figures and limits in [fast-checks.md](../../measurements/fast-checks.md): oxlint, ty and
@@ -28,8 +28,8 @@ still in alpha, and typescript-eslint requires TypeScript below 6.1.
    ships them. Their measurement link answers once this file is on `main`.
 2. The charter takes 8 s of CPU on the reference repo (ruff: 1 s), about half in `ast.parse` and
    `ast.walk`: parse each file once per run (`src/ion_repo/charter/repo.py`, rules of `bans.py` and
-   `constants.py`), measure again, then write as ast-grep patterns the rules a pattern can say
-   (tried on constant-time: same findings, same CPU, 4 threads). ion-repo#T-359 weighs ast-grep too.
+   `constants.py`), measure again. The ast-grep part is ion-repo#T-492's, its
+   evidence in `docs/_archive/2026-12-22-engines-weighed/`.
 
 ## Rules to add in ion-score
 
