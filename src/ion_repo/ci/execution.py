@@ -128,6 +128,7 @@ def _run_lane(plans: list[Plan], workspace: Workspace) -> list[JobOutcome]:
 
 def run_job(plan: Plan, workspace: Workspace) -> JobOutcome:
     name = plan.job.name
+    started = time.monotonic()
     log_path = workspace.log_dir / f"{name}.log"
     if workspace.progress:
         workspace.progress.start_job(name)
@@ -157,7 +158,10 @@ def run_job(plan: Plan, workspace: Workspace) -> JobOutcome:
     say(f"[{name}] {'FAILED at "' + failed_step + '"' if failed_step else 'ok'}")
     if failed_step:
         say(_tail(log_path))
-    return JobOutcome(name, not failed_step, failed_step)
+    elapsed = time.monotonic() - started
+    return JobOutcome(
+        name, not failed_step, failed_step, elapsed, is_informative=plan.is_informative
+    )
 
 
 def _run_batch(

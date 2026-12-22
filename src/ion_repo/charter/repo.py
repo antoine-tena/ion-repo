@@ -107,11 +107,22 @@ class Repo:
         return self.is_generated(path)
 
 
+class Failure(str):
+    """A failure as printed, its parts kept for who compares two of them (`introduced.py`)."""
+
+    rule: str
+    message: str
+    culprits: list[str]
+
+
 def failure(rule: str, message: str, culprits: list[str]) -> str:
+    """The failure as printed: a `Failure`, for who needs its parts."""
     listed = "\n".join(f"      {culprit}" for culprit in culprits[:MAX_LISTED])
     more = len(culprits) - MAX_LISTED
     rest = f"\n      … and {more} more" if more > 0 else ""
-    return f"  [{rule}] {message}\n{listed}{rest}"
+    found = Failure(f"  [{rule}] {message}\n{listed}{rest}")
+    found.rule, found.message, found.culprits = rule, message, list(culprits)
+    return found
 
 
 def justified(lines: list[str], number: int, *markers: str, above: int = 8) -> bool:
