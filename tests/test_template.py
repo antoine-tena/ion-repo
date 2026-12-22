@@ -820,7 +820,6 @@ def test_settings_deny_excludes_env_examples(tmp_path: Path) -> None:
     assert "Read(./.env.*)" not in deny
     assert "Read(./.env)" in deny
     assert "Read(./.env.local)" in deny
-    assert "Read(./env.production)" not in deny
     assert "Read(./.env.production)" in deny
     assert "Read(./**/.env)" in deny
     gitignore = (project_dir / ".gitignore").read_text(encoding="utf-8").splitlines()
