@@ -471,6 +471,18 @@ def _dispatch_version(arguments: argparse.Namespace, root: Path) -> None:
         release.show_release_status(root, milestone=arguments.minor, stable=arguments.stable)
 
 
+# Outputs of `score` that are not the report on screen: no grid date after them.
+NOT_THE_REPORT = (
+    "json", "badge", "roadmap", "rule",
+    # ion-score after 0.1.2.
+    "for_claude", "budget", "write_issues", "write_agents",
+)  # fmt: skip
+
+
+def _is_score_subset(arguments: argparse.Namespace) -> bool:
+    return any(getattr(arguments, option, None) for option in NOT_THE_REPORT)
+
+
 def _dispatch_score(arguments: argparse.Namespace) -> None:
     from ion_score import cli as score_cli
 
@@ -478,7 +490,7 @@ def _dispatch_score(arguments: argparse.Namespace) -> None:
 
     # Only a person at a terminal says yes: a script or a Claude session is never asked.
     score_cli.run_score(arguments, input if is_interactive() else None, sys.stdout)
-    if not (arguments.json or arguments.badge or arguments.roadmap or arguments.rule):
+    if not _is_score_subset(arguments):
         from ion_repo import quality_sheet
 
         print(ui.paint(quality_sheet.grid_date_line(), ui.STONE))
