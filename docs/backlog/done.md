@@ -6,6 +6,7 @@ The closed tickets of kiln, most recent first, one line each:
 
 Earlier months: [done/](done/).
 
+- **2026-12-22** · ion-repo#T-355 · The repo's update offered outside Claude Code too — a command typed in a terminal in a repo behind the latest release ends by offering `ion repo update`, at the pace of `update_reminders`: a yes updates on a branch and merges when the checks pass, a conflict sends to `/repo:update` (feat/t355-terminal-repo-update-offer) · opened 2026-10-26
 - **2026-12-22** · ion-repo#T-441 · A worktree already used by another session is refused or redirected — a `PreToolUse` hook on `EnterWorktree` refuses a worktree where another live session works, any account, and proposes a new one from its branch; `/repo:prompt` lists the open sessions first (feat/t441-worktree-in-use) · opened 2026-11-09
 - **2026-12-22** · ion-repo#T-134 · The reference repo's score in every release note — `ion repo version cut` scores the machine's `reference_repo` read-only, then a copy after `ion repo fix`, and writes the line in the entry; an unexplained drop stops the candidate (feat/t134-reference-repo-score) · opened 2026-10-17
 - **2026-12-22** · ion-repo#T-122 · `ion repo version` proposes 1.0.0 — `ion repo version --stable` and `cut --stable` propose 1.0.0 once the `## v1.0.0` note states the promise; a planned milestone is named instead of a patch (feat/t122-version-stable) · opened 2026-10-16

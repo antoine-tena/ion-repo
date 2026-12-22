@@ -582,7 +582,7 @@ def _merge_clean_repos(
     _, _, merge_left = _run_fleet(
         code_dir,
         [prepared.root for prepared in clean],
-        lambda root: _merge_prepared(by_root[root]),
+        lambda root: merge_prepared(by_root[root]),
         verbose=verbose,
         logs=logs,
         suffix="-merge",
@@ -684,7 +684,7 @@ def _prepare_one(root: Path, *, allow_major: bool, push_on_failed_checks: bool) 
     )
 
 
-def _merge_prepared(prepared: PreparedRepo) -> str:
+def merge_prepared(prepared: PreparedRepo) -> str:
     """Merges a clean prepared repo into its integration branch and removes its worktree."""
     step(f"Merge {prepared.root.name} into {prepared.integration}")
     try:
@@ -702,7 +702,7 @@ def update_one(root: Path, *, allow_major: bool) -> str:
     prepared = _prepare_one(root, allow_major=allow_major, push_on_failed_checks=True)
     if not prepared.is_clean:
         return prepared.outcome
-    return _merge_prepared(prepared)
+    return merge_prepared(prepared)
 
 
 def _update_worktree(worktree: Path, *, allow_major: bool) -> None:
