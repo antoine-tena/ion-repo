@@ -38,4 +38,4 @@ Trains on the association's repo (Django+Nuxt reference, grid ground; path in gl
 
 Merge into `develop`: `uv run ruff check` and `ruff format --check` on changed files only; no mypy, tests, GitHub CI. GitHub CI (`ion-repo.yml`) only on `release/**`, before `main`, and by hand. `uv run pytest -q` (xdist; `-n 0` to debug) in full at `version cut`. Pre-commit runs ruff at commit; nothing before push.
 
-This machine runs ion-repo editable from this checkout (channel `beta`); local plugin catalog means open sessions call hooks and status line from the main tree's `plugins/`. Reaching `develop` is live: a removed/renamed plugin path blocks tools everywhere, so keep a forward (`plugins/base/`, `test_plugins.py`).
+This machine runs ion-repo editable from this checkout (channel `edge`); local plugin catalog means open sessions call hooks and status line from the main tree's `plugins/`. Reaching `develop` is live: a removed/renamed plugin path blocks tools everywhere, so keep a forward (`plugins/base/`, `test_plugins.py`).

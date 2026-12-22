@@ -14,12 +14,12 @@ from ion_score import ui
 
 from ion_repo import renames
 from ion_repo.config import (
-    BETA_CHANNEL,
     CHANNELS,
     DEFAULT_PALETTE,
     DEFAULT_STATUSLINE,
     DEFAULT_UPDATE_PACE,
     DISCLOSE_TRAILERS,
+    EDGE_CHANNEL,
     STATUSLINE_CHOICES,
     STATUSLINE_PALETTES,
     SYSTEMS,
@@ -33,7 +33,7 @@ from ion_repo.config import (
 from ion_repo.shell import KilnError
 from ion_repo.statusline import apply_statusline_choice
 from ion_repo.trailers import apply_trailers_choice
-from ion_repo.versions import beta_install_command
+from ion_repo.versions import edge_install_command
 
 MACHINE_KEYS = (
     "system",
@@ -58,8 +58,9 @@ def show_machine(config: UserConfig) -> None:
         "team": ", ".join(config.team) or "(none)",
         "code_dir": str(config.code_dir),
         "channel": (
-            f"{config.channel} (public: promoted releases; internal: candidates too; "
-            "beta: ion-repo's develop, live)"
+            f"{config.channel} (public: promoted releases, soaked and CI-verified; "
+            "beta: release candidates too, CI-verified but not yet soaked; "
+            "edge: ion-repo's develop live from the checkout, linter-checked only)"
         ),
         "statusline": f"{statusline} ({' / '.join(STATUSLINE_CHOICES)})",
         "statusline_palette": (
@@ -170,7 +171,7 @@ def run_machine(assignments: list[str]) -> None:
             ui.note(apply_statusline_choice(config.statusline))
         if config.ai_trailers and config.ai_trailers != previous.ai_trailers:
             ui.note(apply_trailers_choice(config.ai_trailers))
-        if config.channel == BETA_CHANNEL != previous.channel:
-            command = beta_install_command(config.code_dir)
-            ui.note(f"Beta channel: make the tool ion-repo's develop now: {command}")
+        if config.channel == EDGE_CHANNEL != previous.channel:
+            command = edge_install_command(config.code_dir)
+            ui.note(f"Edge channel: make the tool ion-repo's develop now: {command}")
     show_machine(config)
