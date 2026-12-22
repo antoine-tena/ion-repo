@@ -41,6 +41,20 @@ def test_a_bare_machine_gets_the_command_the_catalogue_and_the_plugin(
     ]
 
 
+def test_without_claude_code_among_the_agents_nothing_of_it_is_installed(
+    machine: list[list[str]], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(
+        install, "load_config", lambda: UserConfig(system="linux", agents=("codex",))
+    )
+    monkeypatch.setattr(install, "ensure_trailers", lambda config: pytest.fail("Claude's trailers"))
+
+    install.install_machine()
+
+    assert machine == []
+    assert "not among your agents" in " ".join(capsys.readouterr().out.split())
+
+
 def test_run_again_it_does_nothing(machine: list[list[str]]) -> None:
     install.KNOWN_MARKETPLACES.write_text(json.dumps({"ion-repo": {}}))
     install.CLAUDE_SETTINGS.write_text(json.dumps({"enabledPlugins": {"repo@ion-repo": True}}))

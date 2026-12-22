@@ -77,7 +77,7 @@ Puis ouvrir {{ open_url }}.
 {%- elif front_text %}
 - `{{ fdir }}` : {{ front_text }}.
 {%- endif %}
-- [`CLAUDE.md`](CLAUDE.md) et [`.claude/rules/ion-repo/`](.claude/rules/ion-repo/) : la charte du code
+- [`{{ 'CLAUDE.md' if agents == ['claude'] else 'AGENTS.md' }}`]({{ 'CLAUDE.md' if agents == ['claude'] else 'AGENTS.md' }}) et [`.claude/rules/ion-repo/`](.claude/rules/ion-repo/) : la charte du code
   et la façon de travailler, pour les humains comme pour les agents.
 - `.vscode/` : réglages et extensions recommandées, partagés par toute l'équipe.
 {%- if claude_plugin | default(false) %}
@@ -195,7 +195,7 @@ ticket), `releases/` (un fichier par version prévue), `done.md` (ceux qui sont 
 ## Contribuer
 
 1. Créer une branche depuis `develop` : `feat/…`, `fix/…` ([BRANCHES]).
-2. Respecter la charte ([`.claude/rules/ion-repo/`](.claude/rules/ion-repo/), [`CLAUDE.md`](CLAUDE.md)).
+2. Respecter la charte ([`.claude/rules/ion-repo/`](.claude/rules/ion-repo/), [`{{ 'CLAUDE.md' if agents == ['claude'] else 'AGENTS.md' }}`]({{ 'CLAUDE.md' if agents == ['claude'] else 'AGENTS.md' }})).
 3. Fusionner la branche dans `develop` (`git merge --no-ff`, puis push), sans attendre
    d'approbation : skill `/repo:merge` avec Claude Code. Une pull request reste possible pour
    demander un avis. On ne commite jamais directement sur `main` ou `develop`.
@@ -262,7 +262,7 @@ Then open {{ open_url }}.
 {%- elif front_text %}
 - `{{ fdir }}`: {{ front_text }}.
 {%- endif %}
-- [`CLAUDE.md`](CLAUDE.md) and [`.claude/rules/ion-repo/`](.claude/rules/ion-repo/): the code charter
+- [`{{ 'CLAUDE.md' if agents == ['claude'] else 'AGENTS.md' }}`]({{ 'CLAUDE.md' if agents == ['claude'] else 'AGENTS.md' }}) and [`.claude/rules/ion-repo/`](.claude/rules/ion-repo/): the code charter
   and the way of working, for humans and agents alike.
 - `.vscode/`: settings and recommended extensions, shared by the whole team.
 {%- if claude_plugin | default(false) %}
@@ -380,7 +380,7 @@ ticket), `releases/` (a file per planned release), `done.md` (closed ones), `rej
 ## Contributing
 
 1. Branch off `develop`: `feat/…`, `fix/…` ([BRANCHES]).
-2. Follow the charter ([`.claude/rules/ion-repo/`](.claude/rules/ion-repo/), [`CLAUDE.md`](CLAUDE.md)).
+2. Follow the charter ([`.claude/rules/ion-repo/`](.claude/rules/ion-repo/), [`{{ 'CLAUDE.md' if agents == ['claude'] else 'AGENTS.md' }}`]({{ 'CLAUDE.md' if agents == ['claude'] else 'AGENTS.md' }})).
 3. Merge the branch into `develop` (`git merge --no-ff`, then push), without waiting for an
    approval: the `/repo:merge` skill with Claude Code. A pull request stays possible to ask for
    an opinion. Never commit directly on `main` or `develop`.

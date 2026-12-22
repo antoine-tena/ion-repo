@@ -20,6 +20,16 @@ _exclude:
   - "{% if backend == 'none' and frontend == 'none' and claude_plugin | default(false) %}.claude/rules/ion-repo/production.md{% endif %}"
   - "{% if backend == 'none' and frontend == 'none' and claude_plugin | default(false) %}docs/versions.md{% endif %}"
   - "{% if plugin_root | default(false) %}plugins{% endif %}"
+  # The instructions of the agents the person uses (`agents`): Claude Code alone reads CLAUDE.md,
+  # as before the question existed; any other answer, none included, gets AGENTS.md. What only
+  # Claude Code reads leaves with it; the rules (`.claude/rules/`) are plain text and stay.
+  - "{% if agents == ['claude'] %}/AGENTS.md{% endif %}"
+  - "{% if 'gemini' not in agents %}/GEMINI.md{% endif %}"
+  - "{% if 'claude' not in agents %}/CLAUDE.md{% endif %}"
+  - "{% if 'claude' not in agents %}/.claude/settings.json{% endif %}"
+  - "{% if 'claude' not in agents %}/.claude/hooks{% endif %}"
+  - "{% if 'claude' not in agents %}/.claude/plans{% endif %}"
+  - "{% if 'claude' not in agents %}/.claude/skills{% endif %}"
   # A repo that is its own plugin, its CI on the machine: no `.github/`; `ion repo ci` replays
   # the charter and the secret scan without a `ci.yml`, and pre-commit scans each commit.
   - "{% if plugin_root | default(false) and ci_runner | default('local') == 'local' %}.github/workflows/ci.yml{% endif %}"
@@ -27,6 +37,8 @@ _exclude:
   - "{% if plugin_root | default(false) and ci_runner | default('local') == 'local' %}.github/CODEOWNERS{% endif %}"
 _skip_if_exists:
   - CLAUDE.md
+  - AGENTS.md
+  - GEMINI.md
   - docs/backlog/README.md
   - docs/backlog/done.md
   # The project adds its own processes to it (`ion repo dev` runs each line).
@@ -345,6 +357,17 @@ worker:
     "Celery: a worker and a broker, built by the project": celery
   default: "{{ 'celery' if size == 'large' else 'none' }}"
   when: "{{ backend == 'django' }}"
+
+# The coding agents the instructions are laid for: claude, codex, cursor, gemini, copilot; an empty
+# list: none, a person alone. `ion repo install` asks it once per machine, `ion repo new` and
+# `ion repo adopt` take that answer; a repo of before the question answers nothing and keeps its
+# CLAUDE.md. Kept in the answers only when it differs. Later with `ion repo set agents=…`.
+agents:
+  type: yaml
+  default: "[claude]"
+  when: "{{ agents | default(['claude']) != ['claude'] }}"
+  validator: >-
+    {% for agent in agents %}{% if agent not in ['claude', 'codex', 'cursor', 'gemini', 'copilot'] %}Agents: claude, codex, cursor, gemini, copilot (an empty list for none).{% endif %}{% endfor %}
 
 # Optional payments module for a Django backend: Stripe and HelloAsso clients behind
 # `PAYMENT_PROVIDER`, integer-cent money helpers, verified webhooks routed through the `jobs`
