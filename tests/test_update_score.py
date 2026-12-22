@@ -91,7 +91,30 @@ def test_score_works_offline_and_says_how_old_its_data_is(
     (tmp_path / "README.md").write_text("# x\n")
     monkeypatch.setattr("sys.argv", ["ion-repo", "score", str(tmp_path)])
     cli.main()
-    assert "Grid data checked on 20" in capsys.readouterr().out
+    assert "Ion standard checked on 20" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("styled", "options", "is_drawn"),
+    [(True, [], True), (False, [], False), (True, ["--badge"], False)],
+)
+def test_the_ion_stands_above_the_score_of_a_terminal_report_only(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    styled: bool,
+    options: list[str],
+    is_drawn: bool,
+) -> None:
+    shown: list[str] = []
+    monkeypatch.setattr("ion_repo.banner.show_banner", lambda action, root: shown.append(action))
+    monkeypatch.setattr("ion_score.ui.is_styled", lambda stream=None: styled)
+    monkeypatch.setattr("ion_repo.dev.menu.is_interactive", lambda: False)
+    (tmp_path / "README.md").write_text("# x\n")
+    monkeypatch.setattr("sys.argv", ["ion-repo", "score", str(tmp_path), *options])
+
+    cli.main()
+
+    assert shown == (["score"] if is_drawn else [])
 
 
 def test_new_rules_are_counted_once_and_kept_for_offline(

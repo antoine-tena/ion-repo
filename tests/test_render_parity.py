@@ -26,7 +26,7 @@ ION_RENDER = os.environ.get("ION_RENDER", "")
 pytestmark = pytest.mark.skipif(not ION_RENDER, reason="ION_RENDER names no ion-render binary")
 
 # What a render reads: the questions, the macros, the files.
-TEMPLATE_PARTS = ("copier.yml", "macros.jinja", "template")
+TEMPLATE_PARTS = ("copier.yml", "macros.jinja", "instructions.jinja", "template")
 # git away from the machine's config (hooks, signing) and with an identity, as on GitHub's CI.
 GIT_ENVIRONMENT = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
 GIT_IDENTITY = ("-c", "user.name=Test", "-c", "user.email=test@example.com")
@@ -43,6 +43,8 @@ RENDERED: dict[str, dict[str, Any]] = {
     "adopt-none-none": stack("none", "none", kept=[".gitignore", "README.md", "backend"]),
     "adopt-django": {**ANSWERS, "kept": ["backend", "CLAUDE.md"]},
     "tiny": {**ANSWERS, "size": "tiny"},
+    "agents": {**ANSWERS, "agents": ["claude", "codex", "gemini"]},
+    "no-agent": {**ANSWERS, "agents": []},
     "medium": {**ANSWERS, "size": "medium"},
     "large": stack("fastapi", "next", size="large"),
     "vps-django": {**ANSWERS, "deploy": "vps", "podman": True},

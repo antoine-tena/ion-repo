@@ -171,7 +171,7 @@
 <text x="55.6" y="563.5" textLength="58.8" fill="#b9b9b4" font-weight="bold">session</text>
 <text x="181.6" y="563.5" textLength="504.0">The line that opens a Claude Code session on backlog tickets</text>
 <text x="55.6" y="581.5" textLength="67.2" fill="#b9b9b4" font-weight="bold">worktree</text>
-<text x="181.6" y="581.5" textLength="428.4">Create a work branch in a ready-to-use git worktree</text>
+<text x="181.6" y="581.5" textLength="588.0">Create a work branch in a ready worktree; see, merge or remove several</text>
 <text x="55.6" y="599.5" textLength="58.8" fill="#b9b9b4" font-weight="bold">cleanup</text>
 <text x="181.6" y="599.5" textLength="487.2">Classify worktrees and branches, remove safe ones, or undo</text>
 <text x="55.6" y="617.5" textLength="42.0" fill="#b9b9b4" font-weight="bold">pause</text>

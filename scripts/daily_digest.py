@@ -31,7 +31,8 @@ DEFAULT_HOURS = 24
 DEFAULT_PORT = 587
 REQUEST_TIMEOUT = 20
 
-GAP_TITLE_PREFIXES = ("grid gap:", "grid misfire:")
+# "Grid …": the titles ion-score gave before "the Ion standard".
+GAP_TITLE_PREFIXES = ("standard gap:", "standard misfire:", "grid gap:", "grid misfire:")
 GAP_LABEL = "gap-report"
 
 DISCUSSIONS_QUERY = """

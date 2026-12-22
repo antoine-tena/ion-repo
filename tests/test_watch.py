@@ -115,7 +115,7 @@ def test_collect_show_hn_and_ecosystems_and_gap_reports() -> None:
             return 200, json.dumps(
                 [
                     {
-                        "title": "Grid gap: Ruff format check",
+                        "title": "Standard gap: Ruff format check",
                         "html_url": "https://github.com/antoine-tena/ion-repo/issues/42",
                         "reactions": {"+1": 2},
                         "updated_at": recent_iso,

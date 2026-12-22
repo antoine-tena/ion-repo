@@ -9,7 +9,7 @@ from pathlib import Path
 import copier
 import pytest
 import yaml
-from ion_score import score
+from ion_score import fix, score
 
 TEMPLATE_DIR = Path(__file__).resolve().parent.parent
 ANSWERS = {
@@ -987,6 +987,9 @@ def test_a_released_project_scores_100_on_kiln_grid(
     # The lockfiles are written by `ion repo new` right after the template (`lock_dependencies`).
     expected = {"LOCKED-DEPENDENCIES"}
     assert {gap.rule for gap in report.gaps} <= expected
+    # ion-repo#T-195, P02: `ion repo fix` changes nothing there, the lockfiles `ion repo new`
+    # writes itself aside; a rule it would run says the template is behind the grid.
+    assert {rule.id for rule in fix.plan(project_dir)} <= {"LOCKED-DEPENDENCIES"}
 
 
 @pytest.mark.parametrize(
@@ -1433,6 +1436,37 @@ def test_the_conftest_reruns_only_quarantined_tests_and_never_a_money_one(
     assert "RERUN test_flaky.py::test_money" not in done.stdout
     assert "RERUN test_flaky.py::test_plain" not in done.stdout
     assert "2 failed, 1 passed, 1 rerun" in done.stdout
+
+
+def test_a_django_backend_wires_schemathesis_hypothesis_crosshair_and_snapshots(
+    tmp_path: Path,
+) -> None:
+    project_dir = generate(tmp_path / "demo", backend="django", frontend="none", size="large")
+    backend = project_dir / "backend"
+    dev = tomllib.loads((backend / "pyproject.toml").read_text())["dependency-groups"]["dev"]
+    names = {re.split(r"[<>=!~]", spec, maxsplit=1)[0] for spec in dev}
+    assert {"schemathesis", "hypothesis", "hypothesis-crosshair", "syrupy"} <= names
+    fuzz = (backend / "tests/test_api_fuzzing.py").read_text()
+    assert "schemathesis.openapi.from_wsgi" in fuzz
+    assert 'backend="crosshair"' in (backend / "tests/test_timeutils.py").read_text()
+    rules = (project_dir / ".claude/rules/ion-repo/django.md").read_text()
+    for rule in ("API-FUZZING", "PROPERTY-TESTS", "SNAPSHOTS-IN-CHECK"):
+        assert rule in rules
+
+
+def test_a_nuxt_front_wires_playwright_recorder_and_e2e_tests(tmp_path: Path) -> None:
+    project_dir = generate(tmp_path / "demo", backend="none", frontend="nuxt", size="large")
+    front = project_dir / "frontend"
+    package = json.loads((front / "package.json").read_text())
+    # The browser of the pinned version, downloaded once, or the first run fails without it.
+    assert package["scripts"]["test:e2e"] == "playwright install chromium && playwright test"
+    assert package["scripts"]["e2e:record"] == "playwright codegen http://localhost:3000"
+    assert "@playwright/test" in package["devDependencies"]
+    assert (front / "playwright.config.ts").is_file()
+    assert (front / "test/e2e/home.spec.ts").is_file()
+    rules = (project_dir / ".claude/rules/ion-repo/nuxt.md").read_text()
+    for rule in ("E2E-JOURNEYS", "SNAPSHOTS-IN-CHECK"):
+        assert rule in rules
 
 
 def test_a_nuxt_repos_own_vitest_setup_survives_an_update() -> None:

@@ -56,7 +56,7 @@ ion-repo itself calls no AI and needs no API key.
   and `/repo:modernize` works through it, each gap proven closed by `ion repo score --rule`.
   [ion-repo-bot](docs/reference.md) brings the fixes as a weekly pull request, in one
   copy-paste.
-- Skills for worktrees (`ion repo worktree`, `ion repo cleanup` with `--undo`), merges, releases and reviews; hooks that keep Claude off `main` and
+- Skills for worktrees (`ion repo worktree` to start, see, merge or remove several, `ion repo cleanup` with `--undo`), merges, releases and reviews; hooks that keep Claude off `main` and
   `develop`; a status line that shows CI, tickets and production; an end-of-work report, the
   `debrief` output style, that gives the real git state, what is broken and what comes next
   (alone, without the rest: `claude plugin install debrief@ion-repo`).

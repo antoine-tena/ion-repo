@@ -41,7 +41,7 @@ def scored_rules_of(lines: list[str]) -> int | None:
 def grid_date_line() -> str:
     """How old the grid's data is, said under a score read offline."""
     checked = max(source.checked for rule in load_rules() for source in rule.sources)
-    return f"  Grid data checked on {checked.isoformat()} (ion-score {grid_version()})."
+    return f"  Ion standard checked on {checked.isoformat()} (ion-score {grid_version()})."
 
 
 def new_rules_in(tag: str) -> int | None:
