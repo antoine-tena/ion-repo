@@ -10,11 +10,18 @@ entries before v0.4.0 quote kiln's former French names.
 - **Breaking**: `ion repo new` in a terminal asks about your situation, not about tools: what it is for, who uses it, who works on it, what happens if it breaks (the size follows), private or open source; then a recap where a number changes its line. `--tailored` asks everything and replaces `--all-questions`, still read with a warning. Outside a terminal, with `--defaults`, or with the type, the size and the language given, nothing changes.
 - `ion repo set profile`: say once per machine what you know well, a little, or want to learn; the advised stack fits it, and Claude Code reads it in every session.
 - `ion repo new` in a repo that already holds code offers `ion repo adopt`.
+- **Breaking**: the release channels change names: `beta` is now the release candidates, open to anyone (the former `internal`), and ion-repo's own development, read live from its checkout, is `edge` (the former `beta`). A machine keeps what it follows: its setting is read under the new name at once, and rewritten by `ion repo update`.
+- A compaction no longer loses the session's place: branch, ticket, uncommitted files, open tasks, last request and last words are handed back to Claude right after it.
+- Near the end of the 5-hour usage window (90 %, or sooner at a fast pace), Claude is told to finish its step, commit and pause the session (needs ion-repo's status line).
+- Claude can no longer call a task done with findings it just added: when it stops, the charter's bans and ratchets are checked on the files the session edited, and only what was added comes back to it, once. `ion repo set stop_check=all|bans|off`.
+- `ion repo new` and `ion repo publish` push `main` alone before `develop`, and say so when GitHub did not register the CI workflow of the new repo.
+- `/repo:release` checks that every name `.env.example` declares is set on the host (Worker secrets and variables, or the server's `backend/.env`), by names only: a missing one stops the release with the command that sets it, one marked `optional` only warns.
 - CI: the coverage and reports of a project in a nested folder (`app/api`) are uploaded: the reusable `python`, `django`, `maven` and `pnpm` workflows replace the `/` an artifact name may not hold.
 - The branch guard refuses bulk staging (`git add -A`, `git add --all`, `git add .`, `git commit -a`, `git commit --all`) and asks Claude to name the files.
 - `ion repo check` without `--tests` now ends on "All checks pass (tests not run: --tests).", not as if the tests had passed.
 - `ion repo check` that writes a missing `backend/.env` without starting its database now says how to start it.
 - `ion repo check` types what the mypy config names (`files`, `packages`, `modules`) instead of the whole folder, which could stop on files kept out of mypy.
+- `/repo:release` proves the deployment started: a Cloudflare Worker that built nothing within a minute of the push, or a server still running an older image, is reported instead of waited on.
 - The end-of-work report is drawn in color in Claude Code (a banner for the result, a pill for each part's title), its parts marked `·`, `!`, `›`, `×` instead of `◆`.
 - The end-of-work report reads faster: it opens with the result, Done appears only when it adds to it, Critical keeps what would change your answer, and `detail` gives the rest.
 - The answer of an Ion tool's skill is no longer framed by two double lines; `ion repo frame` still prints them on demand.

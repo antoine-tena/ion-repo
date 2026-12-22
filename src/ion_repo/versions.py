@@ -2,8 +2,8 @@
 
 In 0.x, each release bumps the patch, breaking ones included (`0.3.4 → 0.3.5`); the minor only
 moves for a milestone (CLAUDE.md, Versions). Two channels: a release first ships as a candidate
-(`v0.3.5-rc.1`), followed by the machines on the `internal` channel (`ion repo set
-channel=internal`); it is promoted (`v0.3.5`, merged into `main`) when the next one is ready.
+(`v0.3.5-rc.1`), followed by the machines on the `beta` channel (`ion repo set
+channel=beta`); it is promoted (`v0.3.5`, merged into `main`) when the next one is ready.
 The `public` channel, the default, only sees promoted releases. Each release has its entry in
 `CHANGELOG.md`, which `ion repo update` shows when moving from one version to the next.
 """
@@ -19,7 +19,7 @@ from pathlib import Path
 
 from packaging.version import InvalidVersion, Version
 
-from ion_repo.config import BETA_CHANNEL, INTERNAL_CHANNEL, load_config
+from ion_repo.config import BETA_CHANNEL, EDGE_CHANNEL, load_config
 
 ION_REPO_GIT_URL = "https://github.com/antoine-tena/ion-repo"
 # The tool's package name, in the Ion family's `ion-<tool>`, never published on PyPI again
@@ -69,17 +69,17 @@ def tag_of(ref: str) -> str | None:
 
 
 def follows_candidates() -> bool:
-    """Does this machine follow the candidates (`internal` or `beta` channel)?"""
-    return load_config().channel in (INTERNAL_CHANNEL, BETA_CHANNEL)
+    """Does this machine follow the candidates (`beta` or `edge` channel)?"""
+    return load_config().channel in (BETA_CHANNEL, EDGE_CHANNEL)
 
 
-def is_beta() -> bool:
-    """Does this machine run ion-repo's `develop` (`beta` channel)?"""
-    return load_config().channel == BETA_CHANNEL
+def is_edge() -> bool:
+    """Does this machine run ion-repo's `develop` (`edge` channel)?"""
+    return load_config().channel == EDGE_CHANNEL
 
 
 def latest_release(source: str = ION_REPO_GIT_URL, *, candidates: bool | None = None) -> str | None:
-    """Tag of the repo's latest release, candidates included on the `internal` channel; None
+    """Tag of the repo's latest release, candidates included on the `beta` or `edge` channel; None
     without network or release."""
     if candidates is None:
         candidates = follows_candidates()
@@ -145,8 +145,8 @@ def upgrade_command(version: str) -> str:
     return replacing_legacy(f'"git+{ION_REPO_GIT_URL}@{version}"')
 
 
-def beta_install_command(code_dir: Path) -> str:
-    """Command that makes the tool ion-repo's `develop` (`beta` channel): the checkout of the code
+def edge_install_command(code_dir: Path) -> str:
+    """Command that makes the tool ion-repo's `develop` (`edge` channel): the checkout of the code
     directory installed editable, read live (each merge into `develop` is there at once),
     otherwise GitHub's `develop`."""
     checkout = kiln_checkout(code_dir)
