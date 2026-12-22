@@ -68,6 +68,13 @@ class PreparedRepo:
     integration: str
     outcome: str
     is_clean: bool
+    # Where an update left on its branch stopped, for the next `--prepare` run (fleet_prepare).
+    stage: str = ""
+
+
+# `stage`: the template's conflicts stopped the update, or it is whole and was checked.
+STOPPED_AT_CONFLICTS = "conflicts"
+PREPARED = "prepared"
 
 
 # A repo with this file at its root stays out of the commands over all repos: a witness that must
@@ -440,7 +447,9 @@ def update_all(
     roots = [repo.root for repo in find_repos(code_dir)] + find_adopted(code_dir)
     frozen = {code_dir / repo for repo in load_config().frozen_repos}
     if prepare:
-        _prepare_and_merge_all(
+        from ion_repo import fleet_prepare
+
+        fleet_prepare.prepare_and_merge_all(
             code_dir,
             roots,
             frozen,
@@ -459,7 +468,7 @@ def update_all(
         return update_one(root, allow_major=allow_major)
 
     started = time.monotonic()
-    _, _, left = _run_fleet(code_dir, roots, work, verbose=verbose)
+    _, _, left = run_fleet(code_dir, roots, work, verbose=verbose)
     if verbose:
         return
     total = ui.format_duration(time.monotonic() - started)
@@ -469,7 +478,7 @@ def update_all(
         ui.success(f"{len(roots)} repos updated in {total}")
 
 
-def _run_fleet(
+def run_fleet(
     code_dir: Path,
     roots: list[Path],
     work: Callable[[Path], str],
@@ -501,93 +510,6 @@ def _run_fleet(
             left += 1
             print(ui.paint(f"    log: {log}", ui.STONE_DARK), flush=True)
     return logs, width, left
-
-
-def _prepare_and_merge_all(
-    code_dir: Path,
-    roots: list[Path],
-    frozen: set[Path],
-    *,
-    allow_major: bool,
-    assume_yes: bool,
-    verbose: bool,
-    ask: Callable[[str], str] | None,
-) -> None:
-    clean: list[PreparedRepo] = []
-
-    def work(root: Path) -> str:
-        if root in frozen:
-            return FROZEN_OUTCOME
-        prepared = prepare_one(root, allow_major=allow_major)
-        if prepared.is_clean:
-            clean.append(prepared)
-        return prepared.outcome
-
-    started = time.monotonic()
-    logs, width, left = _run_fleet(code_dir, roots, work, verbose=verbose)
-    total = ui.format_duration(time.monotonic() - started)
-    if not clean:
-        if left:
-            ui.note(
-                f"\n{left} of {len(roots)} repos to finish by hand ({total}): each log says why"
-            )
-        else:
-            ui.success(f"{len(roots)} repos checked in {total}: nothing to merge")
-        return
-    ready_names = ", ".join(str(p.root.relative_to(code_dir)) for p in clean)
-    ui.note(f"\n{len(clean)} clean repos ready to merge: {ready_names}")
-    if left:
-        ui.note(f"{left} of {len(roots)} repos left on their branch (conflicts or failed checks)")
-    if not _confirm_merge(len(clean), assume_yes=assume_yes, ask=ask):
-        return
-    merge_left = _merge_clean_repos(code_dir, clean, logs=logs, width=width, verbose=verbose)
-    merged = len(clean) - merge_left
-    if left or merge_left:
-        ui.note(f"\n{merged} merged, {left + merge_left} of {len(roots)} repos to finish by hand")
-    else:
-        ui.success(f"{merged} repos merged ({len(roots)} checked)")
-
-
-def _confirm_merge(count: int, *, assume_yes: bool, ask: Callable[[str], str] | None) -> bool:
-    if assume_yes:
-        return True
-    if ask is None:
-        ui.note(
-            "Not merged, nobody to ask: clean repos stay on their branch "
-            "(re-run with --yes, or answer yes at a terminal)."
-        )
-        return False
-    try:
-        answer = ask(f"Merge {count} clean repos? [y/N] ").strip().lower()
-    except EOFError, KeyboardInterrupt:
-        answer = ""
-        print()
-    if answer not in ("y", "yes", "o", "oui"):
-        ui.note("Nothing merged: prepared branches and worktrees are kept.")
-        return False
-    return True
-
-
-def _merge_clean_repos(
-    code_dir: Path,
-    clean: list[PreparedRepo],
-    *,
-    logs: Path | None,
-    width: int,
-    verbose: bool,
-) -> int:
-    by_root = {prepared.root: prepared for prepared in clean}
-    if not verbose:
-        print()
-    _, _, merge_left = _run_fleet(
-        code_dir,
-        [prepared.root for prepared in clean],
-        lambda root: _merge_prepared(by_root[root]),
-        verbose=verbose,
-        logs=logs,
-        suffix="-merge",
-    )
-    return merge_left
 
 
 def run_logged(label: str, log: Path, work: Callable[[], str]) -> str:
@@ -640,18 +562,19 @@ def _prepare_one(root: Path, *, allow_major: bool, push_on_failed_checks: bool) 
     worktree = root / WORKTREES_DIR / branch.replace("/", "-")
     try:
         _create_worktree(root, worktree, branch, integration)
-        _update_worktree(worktree, allow_major=allow_major)
+        update_worktree(worktree, allow_major=allow_major)
         # Checked only once the update is whole and changed something: the checks read the
         # conflicted files (pnpm-workspace.yaml), and a repo with nothing to take has no branch.
         conflicted = conflicted_files(worktree)
         if conflicted:
             outcome = f"conflicts to resolve ({', '.join(conflicted)}) in {worktree}"
-            return PreparedRepo(root, worktree, branch, integration, outcome, False)
+            return PreparedRepo(
+                root, worktree, branch, integration, outcome, False, STOPPED_AT_CONFLICTS
+            )
         if not capture(["git", "status", "--porcelain"], worktree):
             _remove_worktree(root, worktree, branch=branch)
             return PreparedRepo(root, worktree, branch, integration, "already up to date", False)
-        failed_checks = run_checks(worktree)
-        commit_in_batches(worktree)
+        failed_checks = check_and_commit(worktree)
         if failed_checks:
             if push_on_failed_checks:
                 run(["git", "push", "-q", "-u", "origin", branch], worktree)
@@ -664,10 +587,10 @@ def _prepare_one(root: Path, *, allow_major: bool, push_on_failed_checks: bool) 
                     f"failed checks ({', '.join(failed_checks)}): branch {branch}, "
                     f"worktree {worktree}"
                 )
-            return PreparedRepo(root, worktree, branch, integration, outcome, False)
+            return PreparedRepo(root, worktree, branch, integration, outcome, False, PREPARED)
     except KilnError as error:
         try:
-            cleared = _clear_stale_worktree(root, worktree, branch, integration)
+            cleared = clear_stale_worktree(root, worktree, branch, integration)
         except KilnError:
             cleared = False
         outcome = (
@@ -681,10 +604,18 @@ def _prepare_one(root: Path, *, allow_major: bool, push_on_failed_checks: bool) 
         integration,
         f"ready to merge into {integration} (branch {branch})",
         True,
+        PREPARED,
     )
 
 
-def _merge_prepared(prepared: PreparedRepo) -> str:
+def check_and_commit(worktree: Path) -> list[str]:
+    """Checks the updated worktree, then commits; returns the checks that failed."""
+    failed_checks = run_checks(worktree)
+    commit_in_batches(worktree)
+    return failed_checks
+
+
+def merge_prepared(prepared: PreparedRepo) -> str:
     """Merges a clean prepared repo into its integration branch and removes its worktree."""
     step(f"Merge {prepared.root.name} into {prepared.integration}")
     try:
@@ -702,15 +633,16 @@ def update_one(root: Path, *, allow_major: bool) -> str:
     prepared = _prepare_one(root, allow_major=allow_major, push_on_failed_checks=True)
     if not prepared.is_clean:
         return prepared.outcome
-    return _merge_prepared(prepared)
+    return merge_prepared(prepared)
 
 
-def _update_worktree(worktree: Path, *, allow_major: bool) -> None:
-    """Installs, then updates the template and dependencies."""
+def update_worktree(worktree: Path, *, allow_major: bool, template: bool = True) -> None:
+    """Installs, then updates the template and dependencies; without `template`, only what
+    follows it (conversions, dependencies), once its conflicts are settled."""
     install_project(worktree)
     update_project(
         worktree,
-        should_update_template=True,
+        should_update_template=template,
         should_update_deps=True,
         allow_major=allow_major,
         should_check=False,
@@ -746,33 +678,26 @@ def _has_ref(root: Path, reference: str) -> bool:
     return found.returncode == 0
 
 
-def _clear_stale_worktree(root: Path, worktree: Path, branch: str, integration: str) -> bool:
+def clear_stale_worktree(root: Path, worktree: Path, branch: str, integration: str) -> bool:
     """Removes the worktree and branch of an update that left nothing (no change, no commit of
-    its own), so that the next one starts afresh; never a changed worktree. Returns true if
+    its own), so that the next one starts afresh; never a worktree holding work. Returns true if
     nothing is left."""
+    if worktree.exists() and capture(["git", "status", "--porcelain"], worktree):
+        return False
+    exists = _has_ref(root, f"refs/heads/{branch}")
+    if exists and capture(["git", "rev-list", f"origin/{integration}..{branch}"], root):
+        return False
     if worktree.exists():
-        if capture(["git", "status", "--porcelain"], worktree):
-            return False
         run(["git", "worktree", "remove", str(worktree)], root)
     run(["git", "worktree", "prune"], root)
-    exists = subprocess.run(
-        ["git", "rev-parse", "-q", "--verify", f"refs/heads/{branch}"],
-        cwd=root,
-        check=False,
-        capture_output=True,
-    )
-    if exists.returncode != 0:
-        return True
-    own_commits = capture(["git", "rev-list", f"origin/{integration}..{branch}"], root)
-    if own_commits:
-        return False
-    run(["git", "branch", "-q", "-D", branch], root)
+    if exists:
+        run(["git", "branch", "-q", "-D", branch], root)
     return True
 
 
 def _create_worktree(root: Path, worktree: Path, branch: str, integration: str) -> None:
     run(["git", "fetch", "-q", "origin", integration], root)
-    if not _clear_stale_worktree(root, worktree, branch, integration):
+    if not clear_stale_worktree(root, worktree, branch, integration):
         raise KilnError(
             f"a previous update left work in {worktree} (branch {branch}):"
             " merge or remove it, then run again"
@@ -835,19 +760,20 @@ def _commit(worktree: Path, paths: list[str], message: str) -> None:
 
 
 def _merge_into_integration(worktree: Path, branch: str, integration: str) -> None:
-    """Merge commit on top of the published integration branch, pushed as is ([MERGE])."""
+    """Merge commit on top of the published integration branch, pushed as is ([MERGE]). On
+    failure the worktree goes back to its branch, without a merge in progress."""
     run(["git", "fetch", "-q", "origin", integration], worktree)
     run(["git", "switch", "-q", "--detach", f"origin/{integration}"], worktree)
-    run(
-        [
-            "git",
-            "merge",
-            "-q",
-            "--no-ff",
-            branch,
-            "-m",
-            f"Merge branch '{branch}' into {integration}",
-        ],
-        worktree,
-    )
-    run(["git", "push", "-q", "origin", f"HEAD:{integration}"], worktree)
+    message = f"Merge branch '{branch}' into {integration}"
+    try:
+        run(["git", "merge", "-q", "--no-ff", branch, "-m", message], worktree)
+        run(["git", "push", "-q", "origin", f"HEAD:{integration}"], worktree)
+    except KilnError:
+        abort_merge(worktree)
+        run(["git", "switch", "-q", branch], worktree)
+        raise
+
+
+def abort_merge(worktree: Path) -> None:
+    """Drops the merge in progress in `worktree`, if any."""
+    subprocess.run(["git", "merge", "--abort"], cwd=worktree, capture_output=True, check=False)

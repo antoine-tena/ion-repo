@@ -235,7 +235,7 @@ def test_an_update_with_nothing_to_take_runs_no_check_and_leaves_no_branch(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     clone = _clone_with_develop(tmp_path)
-    monkeypatch.setattr(fleet, "_update_worktree", lambda worktree, **_: None)
+    monkeypatch.setattr(fleet, "update_worktree", lambda worktree, **_: None)
     monkeypatch.setattr(fleet, "run_checks", lambda root: pytest.fail("checks run"))
 
     assert fleet.update_one(clone, allow_major=False) == "already up to date"
@@ -253,7 +253,7 @@ def test_conflicts_of_the_template_are_reported_before_any_check(
     def conflicted_update(worktree: Path, **_: object) -> None:
         (worktree / "pnpm-workspace.yaml").write_text("<<<<<<< before updating\n")
 
-    monkeypatch.setattr(fleet, "_update_worktree", conflicted_update)
+    monkeypatch.setattr(fleet, "update_worktree", conflicted_update)
     monkeypatch.setattr(fleet, "conflicted_files", lambda root: ["pnpm-workspace.yaml"])
     # The checks would install from the conflicted pnpm-workspace.yaml, and fail on it.
     monkeypatch.setattr(fleet, "run_checks", lambda root: pytest.fail("checks run"))
@@ -322,7 +322,7 @@ def test_prepare_mode_merges_only_clean_repos_after_a_yes(
         return f"merged into {prepared.integration}"
 
     monkeypatch.setattr(fleet, "prepare_one", fake_prepare)
-    monkeypatch.setattr(fleet, "_merge_prepared", fake_merge)
+    monkeypatch.setattr(fleet, "merge_prepared", fake_merge)
 
     fleet.update_all(code_dir, allow_major=False, prepare=True, ask=lambda _: "y")
 
@@ -354,9 +354,7 @@ def test_prepare_mode_leaves_branches_untouched_without_yes(
             True,
         ),
     )
-    monkeypatch.setattr(
-        fleet, "_merge_prepared", lambda prepared: pytest.fail("merged without yes")
-    )
+    monkeypatch.setattr(fleet, "merge_prepared", lambda prepared: pytest.fail("merged without yes"))
 
     fleet.update_all(code_dir, allow_major=False, prepare=True, ask=lambda _: "n")
     assert "Nothing merged" in capfd.readouterr().out
@@ -375,7 +373,7 @@ def test_prepare_one_commits_without_merging_when_clean(
     def clean_update(worktree: Path, **_: object) -> None:
         (worktree / "updated.txt").write_text("ok\n")
 
-    monkeypatch.setattr(fleet, "_update_worktree", clean_update)
+    monkeypatch.setattr(fleet, "update_worktree", clean_update)
     monkeypatch.setattr(fleet, "run_checks", lambda root: [])
 
     prepared = fleet.prepare_one(clone, allow_major=False)
