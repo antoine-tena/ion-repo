@@ -20,6 +20,8 @@ paths, for a limited time; they are listed at each check.
 
 Usage: charter [check]      the rules of the charter (default)
        charter file <path>… the bans on those files alone, fast (edit hook, ion repo check)
+       charter introduced [--bans] <before> <file>…
+                            what those files gained since their copies in <before> (Stop hook)
        charter types        mypy typing as a ratchet ([types])
        charter coverage     coverage floors of the backend ([coverage])
        charter versions     the stack's versions against docs/versions.md (pre-commit)
@@ -44,6 +46,7 @@ from ion_score.waivers import load as load_waivers
 from ion_repo.charter import migrations as migrations_lint
 from ion_repo.charter.bans import BANS
 from ion_repo.charter.config import CHARTER_FILE, charter_path, load
+from ion_repo.charter.introduced import introduced
 from ion_repo.charter.python_tools import coverage, types
 from ion_repo.charter.ratchets import COUNTERS
 from ion_repo.charter.repo import Params, Repo, failure
@@ -96,9 +99,9 @@ def unverified_rules(repo: Repo) -> list[str]:
 
 
 def waivers_of(repo: Repo, today: datetime.date | None = None) -> Waivers:
-    """Waivers of `waivers.toml` as of `today`, checked against the rules and the files of
-    the repo; a rule of the grid counts (a false positive of `ion repo score` dismissed on its
-    path)."""
+    """Waivers of `waivers.toml` as of `today`, checked against the rules and the files of the
+    repo; a rule of the Ion standard counts (a false positive of `ion repo score` dismissed on
+    its path)."""
     from ion_score.model import load_rules
 
     waivers = load_waivers(repo.root, today)
@@ -289,6 +292,12 @@ def main() -> int:
     if action == "file" and len(sys.argv) >= 3:
         repo = open_repo()
         return max(check_file(repo, path) for path in sys.argv[2:])
+    if action == "introduced":
+        arguments = [one for one in sys.argv[2:] if one != "--bans"]
+        if len(arguments) >= 2:
+            before, *files = arguments
+            bans_only = "--bans" in sys.argv[2:]
+            return introduced(open_repo(), Path(before), files, bans_only=bans_only)
     if action == "migrations":
         return migrations_lint.run(open_repo(), sys.argv[2:])
     if action not in ACTIONS:

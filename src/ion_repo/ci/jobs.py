@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ion_repo.ci.workflow import INLINE_KIND, Job
+from ion_repo.shell import container_engine
 
 GENERATED_DIFF = "git diff --exit-code -- ':(top,attr:linguist-generated=true)'"
 EXPORT_OPENAPI = "uv run python manage.py export_openapi --check --output ../openapi.json"
@@ -67,6 +68,7 @@ DEFAULTS: Mapping[str, Mapping[str, str]] = {
         "audit-level": "high",
     },
     "secrets": {},
+    "sbom": {"backend": "backend", "frontend": "frontend"},
     "infra": {
         "image": "",
         "containerfiles": "",
@@ -174,6 +176,7 @@ class Plan:
     pnpm_dirs: tuple[str, ...] = ()
     url_names: Mapping[str, str] = field(default_factory=dict)  # DATABASE_URL → the job's name
     is_after_build: bool = False  # runs after the other jobs of its lane (shared build folder)
+    is_informative: bool = False  # `continue-on-error`: a failure does not turn the verdict red
 
 
 def plan_job(job: Job) -> Plan:
@@ -290,11 +293,12 @@ OASDIFF_CONFIG = (
 
 def _breaking(schema: str, base: str) -> str:
     """The `breaking` job of api-contract.yml: the schema against the base branch's, by oasdiff."""
+    engine = container_engine() or "podman"
     return (
         f'base="$(mktemp)"; if ! git show "origin/{base}:{schema}" > "$base" 2>/dev/null; then\n'
         f'  echo "No {schema} on {base} yet: nothing to compare."; exit 0\nfi\n'
         f"{OASDIFF_CONFIG}"
-        f'podman run --rm -v "$base:/specs/base.json:ro" -v "$PWD/{schema}:/specs/head.json:ro" '
+        f'{engine} run --rm -v "$base:/specs/base.json:ro" -v "$PWD/{schema}:/specs/head.json:ro" '
         "$mounts "
         f"{OASDIFF} breaking /specs/base.json /specs/head.json --fail-on ERR $options"
     )
@@ -374,6 +378,31 @@ def _secrets(job: Job, inputs: Mapping[str, str]) -> Plan:
     return Plan(job, (Step("gitleaks (whole history)", GITLEAKS_SCAN),))
 
 
+# The two generators of sbom.yml. The backend's environment without its dev group goes to a
+# throwaway folder: the other jobs keep the `.venv` they test in. The files land at the root of
+# the worktree (`--keep` to read them), where GitHub keeps them as an artifact.
+SBOM_BACKEND = '''\
+root="$(git rev-parse --show-toplevel)"
+scratch="$(mktemp -d)"
+trap 'rm -rf "$scratch"' EXIT
+export UV_PROJECT_ENVIRONMENT="$scratch/venv"
+uv sync --locked --no-dev
+uv run --no-sync --with cyclonedx-bom cyclonedx-py environment "$UV_PROJECT_ENVIRONMENT" \\
+  --of JSON -o "$root/sbom-backend.cdx.json"'''
+SBOM_FRONTEND = """\
+npx --yes @cyclonedx/cdxgen@11 -t pnpm --required-only \\
+  -o "$(git rev-parse --show-toplevel)/sbom-frontend.cdx.json" ."""
+
+
+def _sbom(job: Job, inputs: Mapping[str, str]) -> Plan:
+    steps = []
+    if inputs["backend"]:
+        steps.append(Step("Backend SBOM", SBOM_BACKEND, inputs["backend"]))
+    if inputs["frontend"]:
+        steps.append(Step("Front SBOM", SBOM_FRONTEND, inputs["frontend"]))
+    return Plan(job, tuple(steps), is_informative=True)
+
+
 def _infra(job: Job, inputs: Mapping[str, str]) -> Plan:
     from ion_repo.ci.infra import plan_infra  # infra.py builds on Step and Plan, defined here
 
@@ -388,5 +417,6 @@ PLANNERS: Mapping[str, Callable[[Job, Mapping[str, str]], Plan]] = {
     "pnpm": _pnpm,
     "security": _security,
     "secrets": _secrets,
+    "sbom": _sbom,
     "infra": _infra,
 }

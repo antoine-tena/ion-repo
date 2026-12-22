@@ -13,7 +13,13 @@ rules.
 
 - [ ] **I11** New `adopt` rules announced one release ahead ("counts from v0.5.7: you meet it", or
   "you will lose 2 points: `ion repo fix` closes it"): no score drops overnight.
-- [ ] **K16** Offline on a plane: all but `--online` works; the data's date shown, with "12 new
+- [x] **K16** Offline on a plane: all but `--online` works; the data's date shown, with "12 new
   rules since your version" when the tool is old (`tool_update.py`).
-- [ ] **P08** `ion repo update` shows the score before and after, and the grid changes that touch this
+- [x] **P08** `ion repo update` shows the score before and after, and the grid changes that touch this
   repo; a lower score stops the update unless the grid explains it.
+
+Done: K16 (`ion repo score` dates the grid's data; `tool_update.py` counts the new rules from the
+newer release's quality sheet) and P08 (`update_score.py`; "grid changes" are the rules added since
+the repo's version; no comparison when the template leaves conflicts). Left: I11, which needs the
+grid itself (ion-score) to carry rules that count only from a later version and `ion repo score` to
+announce them.
