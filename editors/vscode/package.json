@@ -59,7 +59,8 @@
         "ionRepo.executable": {
           "type": "string",
           "default": "ion",
-          "description": "Path or command used to invoke ion-repo (for example 'ion' or 'ion-repo')."
+          "description": "Path or command used to invoke ion-repo (for example 'ion' or 'ion-repo').",
+          "scope": "machine"
         },
         "ionRepo.runOnSave": {
           "type": "boolean",
