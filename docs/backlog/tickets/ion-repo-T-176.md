@@ -1,7 +1,7 @@
 # ion-repo#T-176 · `ion repo fix` options: several rules, `--skip`, `--json`, `--pr`, `--dry-run --verify`
 - **Type**: improvement
 - **Priority**: 🟡 normal
-- **Status**: in progress — branch feat/t176-t195-fix-options, since 2026-12-22; code done in ion-score (same branch name, 2e54d17, `ion repo check` green); waits for the next ion-score release
+- **Status**: todo — written and merged in ion-score's develop on 2026-12-22 (d51eeaa); waits for ion-score's next release ([the list](../releases/README.md#waits-for-ion-scores-next-release))
 - **Opened**: 2026-10-24
 - **Effort**: M · **Owner**: @antoine-tena · **Due**: —
 - **Origin**: review of `ion repo fix` asked by antoine, 24 October 2026

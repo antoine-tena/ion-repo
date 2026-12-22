@@ -1,7 +1,7 @@
 # ion-repo#T-195 · Fixes that close and stay closed: `ion repo score --fix`, a fix block per rule
 - **Type**: improvement
 - **Priority**: 🟡 normal
-- **Status**: in progress — branch feat/t176-t195-fix-options, since 2026-12-22; code done in ion-score (same branch name, 2e54d17, `ion repo check` green); waits for the next ion-score release
+- **Status**: todo — written and merged in ion-score's develop on 2026-12-22 (d51eeaa); waits for ion-score's next release ([the list](../releases/README.md#waits-for-ion-scores-next-release))
 - **Opened**: 2026-10-25
 - **Effort**: M · **Owner**: — · **Due**: —
 - **Origin**: ion-repo score ideas of 24 October 2026 (Mature tools as detectors, Rule format v2 and
@@ -25,7 +25,9 @@ Done on 22 December 2026:
   WORKFLOW-PERMISSIONS closed) get their pre-commit hook, the config written when there is none,
   and their CI step, only when the tool passes on the tree.
 - G08: the scored and advice rules have a `[fix]` block, and MODERN-PYTHON (`ruff = "UP"`); the
-  other rules not shown by the score have none yet. `unsafe` is said, nothing is held back.
+  other rules not shown by the score have none yet. `unsafe` is said, nothing is held back:
+  decided, no option for it. A `.pre-commit-config.yaml` may be created where there is none:
+  decided too.
 - P02: holds for a released ion-repo (`tests/test_template.py`). From a development checkout the
   template follows `@develop` on purpose, and PINNED-ACTIONS would pin it.
 
