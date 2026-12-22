@@ -27,7 +27,10 @@ from packaging.version import Version
 
 from ion_repo import github_ci
 from ion_repo.backlog import AFTER_UPDATING
+from ion_repo.quality_sheet import sheet_line
 from ion_repo.release import (
+    STABLE_NOTE,
+    STABLE_VERSION,
     VERSION_MODULE,
     Evidence,
     Tag,
@@ -38,6 +41,7 @@ from ion_repo.release import (
     next_version,
     promotion_verdict,
     read_tags,
+    require_stable_promise,
 )
 from ion_repo.shell import KilnError, capture, run, run_status
 from ion_repo.stack import is_production
@@ -100,16 +104,18 @@ def _open_release(root: Path, tags: list[Tag]) -> str | None:
 # --- cut ---------------------------------------------------------------------------------------
 
 
-def cut(root: Path, *, milestone: bool = False) -> None:
+def cut(root: Path, *, milestone: bool = False, stable: bool = False) -> None:
     """Tags the open release when it has new commits (its draft rewritten, or a fix), otherwise
     starts the next one: a release whose last commit is already a candidate is done here."""
     _require_kiln_repo(root)
     tags = read_tags(root)
     version = _open_release(root, tags)
+    if stable and version not in (None, STABLE_VERSION):
+        raise KilnError(f"release/v{version} is open: promote or drop it before --stable")
     if version is not None and not _is_candidate(root, version, tags):
         _tag_candidate(root, version, tags)
     else:
-        _start_release(root, tags, milestone=milestone)
+        _start_release(root, tags, milestone=milestone, stable=stable)
 
 
 def _is_candidate(root: Path, version: str, tags: list[Tag]) -> bool:
@@ -122,13 +128,15 @@ def _is_candidate(root: Path, version: str, tags: list[Tag]) -> bool:
     )
 
 
-def _start_release(root: Path, tags: list[Tag], *, milestone: bool) -> None:
+def _start_release(root: Path, tags: list[Tag], *, milestone: bool, stable: bool) -> None:
     last = tags[-1] if tags else None
     subjects = _subjects_since(root, last.name if last else None)
     if last and not subjects:
         raise KilnError(f"nothing new on develop since {last.name}")
     baseline = last.version if last else Version("0.0.0")
-    version = next_version(baseline, subjects, milestone=milestone)
+    version = next_version(baseline, subjects, milestone=milestone, stable=stable)
+    if stable:
+        require_stable_promise(root)
     tree = release_worktree(root, version)
     ui.step(f"Branch release/v{version}")
     branch = f"release/v{version}"
@@ -142,8 +150,11 @@ def _draft_release(root: Path, tree: Path, version: str, last: Tag | None) -> No
     ui.step("Changelog draft and numbers")
     subjects = _subjects_since(root, last.name if last else None)
     changelog = tree / CHANGELOG
-    entry = draft_entry(version, subjects, today=_today())
-    changelog.write_text(insert_entry(changelog.read_text("utf-8"), entry), "utf-8")
+    entry = draft_entry(version, subjects, today=_today()) + sheet_line(tree) + "\n"
+    existing = changelog.read_text("utf-8")
+    if version == STABLE_VERSION:
+        entry, existing = _with_promise(entry, existing)
+    changelog.write_text(insert_entry(existing, entry), "utf-8")
     bump_package(tree / "pyproject.toml", version)
     bump_docs(tree, version)
     bumped = bump_changed_plugins(tree, last.name if last else None)
@@ -204,6 +215,17 @@ def draft_entry(version: str, subjects: list[str], *, today: str) -> str:
     lines = [*breaking, *others] or ["- Maintenance."]
     lines += after_updating
     return "\n".join([f"## v{version} — {today}", DRAFT_MARKER, *lines]) + "\n"
+
+
+def _with_promise(entry: str, changelog: str) -> tuple[str, str]:
+    """The v1.0.0 note written by hand moves to the top of the drafted entry, the promise first;
+    returns the entry and the changelog without the former note."""
+    note = STABLE_NOTE.search(changelog)
+    if note is None:
+        return entry, changelog
+    heading, _, commits = entry.partition(f"{DRAFT_MARKER}\n")
+    merged = f"{heading}{DRAFT_MARKER}\n{note['body'].strip()}\n\n{commits}"
+    return merged, changelog[: note.start()] + changelog[note.end() :]
 
 
 def insert_entry(changelog: str, entry: str) -> str:
