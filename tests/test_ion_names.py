@@ -87,3 +87,12 @@ def test_kiln_waivers_toml_next_to_waivers_toml_is_left_for_charter(tmp_path: Pa
 
     assert (tmp_path / "kiln-waivers.toml").read_text() == "# old\n"
     assert (tmp_path / "waivers.toml").read_text() == "# new\n"
+
+
+def test_a_project_that_only_names_the_old_waivers_file_keeps_it(tmp_path: Path) -> None:
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    code = 'FILE = "waivers.toml"\nLEGACY_FILE = "kiln-waivers.toml"\n'
+    (tmp_path / "waivers.py").write_text(code)
+
+    assert convert_ion_names(tmp_path) == []
+    assert (tmp_path / "waivers.py").read_text() == code

@@ -18,13 +18,17 @@ debt the charter finds at adoption is shown: to pay off, or its rule to remove.
 import re
 import shutil
 import tempfile
+from collections.abc import Sequence
 from pathlib import Path
 
 from ion_score import ui
 
 from ion_repo import adopted, engine
+from ion_repo.agents import CLAUDE_ALONE, agents_found, parse_agents
 from ion_repo.charter.config import LEGACY_CHARTER_FILE
+from ion_repo.config import load_config
 from ion_repo.dev.processes import node_manager
+from ion_repo.instructions import AGENTS_FILE
 from ion_repo.migrations import ci_runner_for
 from ion_repo.new import user_defaults
 from ion_repo.rules import write_unverified_rules
@@ -64,7 +68,15 @@ FRONT_PROJECT_TYPES = {
 _GITHUB_REMOTE = re.compile(r"github\.com[:/]([^/]+)/")
 
 
-def adopt_project(root: Path, *, size: str = DEFAULT_SIZE, template: str | None = None) -> None:
+def adopt_project(
+    root: Path,
+    *,
+    size: str = DEFAULT_SIZE,
+    template: str | None = None,
+    agents: Sequence[str] | None = None,
+) -> None:
+    """`agents`: those said on the command line, otherwise the machine's and those the repo is
+    already set up for."""
     require_tools("git", "uv")
     check_adoptable(root)
     # The repo's own workflows only: the template's quote the release they come from.
@@ -74,6 +86,9 @@ def adopt_project(root: Path, *, size: str = DEFAULT_SIZE, template: str | None 
     step("Template: what ion repo new would have written")
     source = template_source(template)
     answers = adoption_answers(root, size, stack)
+    laid_for = adopted_agents(root) if agents is None else parse_agents(agents)
+    if laid_for != CLAUDE_ALONE:
+        answers["agents"] = list(laid_for)
     with tempfile.TemporaryDirectory() as tmp:
         rendered = Path(tmp) / "rendered"
         _render(source, rendered, answers)
@@ -88,6 +103,11 @@ def adopt_project(root: Path, *, size: str = DEFAULT_SIZE, template: str | None 
     write_unverified_rules(root, stack)
     apply_statusline_settings(root)
     _report(added, kept)
+    if AGENTS_FILE in kept:
+        ui.note(
+            f"{AGENTS_FILE} is yours: add to it that the rules are in .claude/rules/, "
+            "project.md and charter.md first, the others by the paths at their head"
+        )
     if _remote_owner(root):
         ui.note("already on GitHub: ion repo publish makes develop and protects main and develop")
     step("Debt found by the charter")
@@ -135,6 +155,14 @@ def adoption_answers(root: Path, size: str, stack: Stack) -> dict[str, object]:
     if stack.frontend != NO_FRAMEWORK and node_manager(root / stack.frontend_dir) == "npm":
         answers["node_manager"] = "npm"
     return answers
+
+
+def adopted_agents(root: Path) -> tuple[str, ...]:
+    """The person's agents and those the repo already has files for: an `AGENTS.md` beside a full
+    `CLAUDE.md` would no longer be read by Claude Code."""
+    chosen = load_config().agents
+    found = agents_found(root)
+    return parse_agents([*(CLAUDE_ALONE if chosen is None else chosen), *found])
 
 
 def kept_paths(root: Path, rendered: Path, stack: Stack) -> list[str]:

@@ -10,14 +10,17 @@ leaves it.
 import re
 from pathlib import Path
 
+from ion_repo.agents import CLAUDE_ALONE, agents_in
 from ion_repo.charter.config import load
 from ion_repo.renames import rule_id
-from ion_repo.stack import PNPM_FRONTENDS, Stack, is_plugin_alone
+from ion_repo.stack import PNPM_FRONTENDS, Stack, answers_if_any, is_plugin_alone
 
 DEFAULT_UNVERIFIED_RULES_FILE = Path("scripts") / "ci" / "unverified-rules.txt"
 # Where the rules are written: ion-repo's rules (`.claude/rules/`), and the `CLAUDE.md` files that
 # held them before kiln 0.4.0 (adopted repos still do).
 INSTRUCTION_FILES = ("CLAUDE.md", "backend/CLAUDE.md", "frontend/CLAUDE.md")
+# Beside them where the repo is laid for another agent than Claude Code alone (`agents`).
+AGENTS_FILE = "AGENTS.md"
 RULES_DIR = Path(".claude") / "rules"
 RULE_PATTERN = re.compile(r"\*\*\[([A-Z0-9+-]+)\]\*\*")
 RULE_SECTIONS = ("bans", "ratchets", "floors")
@@ -38,7 +41,9 @@ HEADER = """\
 def instruction_files(root: Path) -> list[Path]:
     rules_dir = root / RULES_DIR
     rule_files = sorted(rules_dir.rglob("*.md")) if rules_dir.is_dir() else []
-    return [*(root / name for name in INSTRUCTION_FILES), *rule_files]
+    others = agents_in(answers_if_any(root)) != CLAUDE_ALONE
+    names = (*INSTRUCTION_FILES, AGENTS_FILE) if others else INSTRUCTION_FILES
+    return [*(root / name for name in names), *rule_files]
 
 
 def charter_rules(root: Path) -> list[str]:

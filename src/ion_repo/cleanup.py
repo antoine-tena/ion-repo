@@ -622,14 +622,15 @@ def _current_branch(tree: Path) -> str | None:
 
 
 def _is_dirty(wt_path: Path) -> bool:
+    """Also when git cannot say: nothing is called clean without a real `git status`."""
     completed = subprocess.run(
-        ["git", "status", "--porcelain"],
+        ["git", "status", "--porcelain", "--untracked-files=normal"],
         cwd=wt_path,
         capture_output=True,
         text=True,
         check=False,
     )
-    return bool(completed.stdout.strip())
+    return completed.returncode != 0 or bool(completed.stdout.strip())
 
 
 def _is_ancestor(main_tree: Path, commit: str, target: str) -> bool:

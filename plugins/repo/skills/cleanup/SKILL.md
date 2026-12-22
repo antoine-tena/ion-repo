@@ -15,4 +15,5 @@ From the root of the repo, never switching the branch of the main tree:
 3. **Ask for confirmation**, then run `ion repo cleanup --json` to remove only the `safe` ones
    (it keeps what it removed so `ion repo cleanup --undo` can restore it). Never delete a remote
    branch or force-remove a non-`safe` worktree without explicit agreement.
-4. Report in the `repo` plugin's `debrief` format (`output-styles/debrief.md`), noting `ion repo cleanup --undo` if anything was removed.
+4. Worktrees the user picks one by one ("delete those"): `ion repo worktree` shows them all with their verdict, `ion repo worktree --delete <branch…>` removes the chosen ones and keeps uncommitted work and unmerged commits.
+5. Report in the `repo` plugin's `debrief` format (`output-styles/debrief.md`), noting `ion repo cleanup --undo` if anything was removed.
