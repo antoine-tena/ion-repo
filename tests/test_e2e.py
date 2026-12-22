@@ -131,12 +131,12 @@ def test_a_new_project_passes_its_own_checks(
     )  # fmt: skip
     assert_succeeded(created)
     assert_succeeded(run_kiln("check", cwd=tmp_path / "demo", env=kiln_env))
-    report = score.score_repo(tmp_path / "demo")
-    if backend == "none" and frontend == "astro":
-        assert {gap.rule for gap in report.gaps} <= {"TESTS-PRESENT"}
-    else:
-        assert report.gaps == ()
-        assert report.score == 100
+    # From this checkout, between two releases, the workflows follow develop: only a release pins
+    # them by SHA (`test_a_released_project_scores_100_on_kiln_grid`).
+    expected = {"PINNED-ACTIONS"}
+    if (backend, frontend) == ("none", "astro"):
+        expected.add("TESTS-PRESENT")  # a front alone has no test yet (ion-repo#T-160)
+    assert {gap.rule for gap in score.score_repo(tmp_path / "demo").gaps} <= expected
 
 
 def git_tags(*options: str) -> list[str]:
@@ -252,8 +252,7 @@ def test_a_project_of_an_earlier_release_updates_cleanly(
     assert_updated_cleanly(project, tag)
     assert score_of(project, kiln_env) >= before
     report = score.score_repo(project)
-    assert report.gaps == ()
-    assert report.score == 100
+    assert (report.score, [gap.rule for gap in report.gaps]) == (100, [])
 
 
 @pytest.fixture(scope="session")
