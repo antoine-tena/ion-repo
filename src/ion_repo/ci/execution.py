@@ -155,6 +155,7 @@ def run_job(plan: Plan, workspace: Workspace) -> JobOutcome:
     workspace.advance(uncounted)
     if not failed_step:
         _save_job_caches(plan, workspace)
+    shutil.rmtree(_scratch(plan, workspace), ignore_errors=True)  # hundreds of MB a run
     say(f"[{name}] {'FAILED at "' + failed_step + '"' if failed_step else 'ok'}")
     if failed_step:
         say(_tail(log_path))
