@@ -4,9 +4,9 @@ Each run checks the commit out in a fresh worktree, so mypy, ruff, ESLint and th
 build info would start cold. They live instead under `<cache dir>/<repo>/`: a job works on a
 copy (mypy and ruff through `MYPY_CACHE_DIR` and `RUFF_CACHE_DIR`; the front's
 `node_modules/.cache`, restored after the install) and a copy goes back to the store only after
-the job is green, so a red run never writes. These tools compare file content (mypy and ESLint
-with `--cache-strategy content`, tsc build info) or a fresh checkout's mtimes, never trust a
-stale entry.
+the job is green, so a red run never writes. The job's own copy is removed once it is over.
+These tools compare file content (mypy and ESLint with `--cache-strategy content`, tsc build
+info) or a fresh checkout's mtimes, never trust a stale entry.
 """
 
 import shutil

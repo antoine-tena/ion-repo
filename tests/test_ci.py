@@ -524,6 +524,14 @@ def test_a_red_job_never_writes_the_cache(tmp_path: Path) -> None:
     assert not (tmp_path / "store" / "ruff").exists()
 
 
+@pytest.mark.parametrize("command", ["true", "false"])
+def test_a_job_removes_its_cache_copy_once_over(tmp_path: Path, command: str) -> None:
+    workspace = _cached_workspace(tmp_path)
+    run_job(plan_job(Job("demo", INLINE_KIND, commands=(command,))), workspace)
+    assert not (workspace.log_dir / "cache" / "demo").exists()
+    assert (workspace.log_dir / "demo.log").exists()
+
+
 def test_a_cold_run_sets_no_cache_variable_and_writes_nothing(tmp_path: Path) -> None:
     workspace = Workspace(tmp_path, tmp_path, "ion-repo-ci-test")
     command = 'test -z "$MYPY_CACHE_DIR$RUFF_CACHE_DIR"'
@@ -857,6 +865,9 @@ def test_remove_orphan_workspaces_cleans_only_dead_runs(
     kept_wt.mkdir(parents=True)
     (ci_cache / f"{dead_wt.name}.pid").write_text("999999")
     (ci_cache / f"{dead_wt.name}.progress").write_text("{}")
+    dead_logs = ci_cache / "logs" / dead_wt.name
+    (dead_logs / "cache" / "demo").mkdir(parents=True)
+    (dead_logs / "demo.log").write_text("interrupted")
     monkeypatch.setattr(runner, "CACHE_DIR", ci_cache)
     monkeypatch.setattr(runner, "LEGACY_CACHE_DIR", tmp_path / "legacy")
     monkeypatch.setattr(runner, "is_alive", lambda _pid: False)
@@ -865,6 +876,8 @@ def test_remove_orphan_workspaces_cleans_only_dead_runs(
     assert not dead_wt.exists()
     assert not (ci_cache / f"{dead_wt.name}.pid").exists()
     assert not (ci_cache / f"{dead_wt.name}.progress").exists()
+    assert not (dead_logs / "cache").exists()
+    assert (dead_logs / "demo.log").exists()
     assert kept_wt.exists()
 
 

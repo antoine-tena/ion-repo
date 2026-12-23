@@ -272,6 +272,7 @@ def _remove_orphan_workspaces(root: Path) -> int:
     ]
     for worktree in orphans:
         _remove_workspace(root, worktree)
+        shutil.rmtree(worktree.parent / "logs" / worktree.name / "cache", ignore_errors=True)
         _owner_file(worktree).unlink(missing_ok=True)
         worktree.with_name(f"{worktree.name}.progress").unlink(missing_ok=True)
     return len(orphans)
