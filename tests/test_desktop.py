@@ -161,3 +161,39 @@ def test_cli_dispatches_open_command(monkeypatch: pytest.MonkeyPatch) -> None:
     cli.main()
 
     assert received == [("https://example.com", "firefox")]
+
+
+def test_reads_the_registry_of_a_french_windows(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """reg.exe writes in the console's code page: "défaut" is not valid UTF-8."""
+    reg = tmp_path / "reg.exe"
+    reg.write_text(
+        "#!/bin/sh\nprintf '    (par d\\202faut)    REG_SZ    /mnt/c/firefox.exe\\r\\n'\n"
+    )
+    reg.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
+
+    assert desktop.find_windows_browser("firefox") == "/mnt/c/firefox.exe"
+
+
+def test_wsl_opens_a_store_browser_by_its_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A Store package's executable is not runnable from WSL: Windows starts it by name."""
+    exe = "/mnt/c/Program Files/WindowsApps/Mozilla.Firefox_1/firefox.exe"
+    reg_out = f"    (Default)    REG_SZ    {exe}\r\n"
+    calls: list[tuple[list[str], bool]] = []
+    launched: list[list[str]] = []
+    monkeypatch.setattr(subprocess, "run", _fake_run(calls, reg_stdout=reg_out, reg_rc=0))
+    monkeypatch.setattr(subprocess, "Popen", lambda cmd, **_: launched.append(cmd))
+
+    desktop.open_target("https://example.com/?q=l'arbre&n=1", browser="firefox", system="wsl")
+
+    assert launched == [
+        [
+            "powershell.exe",
+            "-NoProfile",
+            "-Command",
+            "Start-Process -FilePath 'firefox.exe' "
+            "-ArgumentList '\"https://example.com/?q=l''arbre&n=1\"'",
+        ]
+    ]
