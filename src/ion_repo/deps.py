@@ -176,7 +176,8 @@ def update_node(project_dir: Path, *, allow_major: bool) -> None:
     upgrades: dict[bool, list[str]] = {True: [], False: []}
     held_back = []
     for name, info in outdated.items():
-        if name in ignored:
+        # pnpm lists itself among the outdated: its version is the `packageManager` pin.
+        if name in ignored or name == manager:
             continue
         current = info["current"]
         latest = held_latest(project_dir, manager, name, current, info["latest"])

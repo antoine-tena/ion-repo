@@ -76,3 +76,26 @@ def test_update_never_passes_a_held_major(
     update_node(project_dir, allow_major=allow_major)
 
     assert (project_dir / "added.txt").read_text().split() == added
+
+
+FAKE_PNPM_OUTDATED_ITSELF = """#!/bin/sh
+case "$1" in
+  outdated) echo '{"pnpm": {"current": "12.8.1", "latest": "12.31.0"},
+    "vitest": {"current": "5.0.0", "latest": "5.1.0", "dependencyType": "devDependencies"}}' ;;
+  add) shift; echo "$@" > added.txt ;;
+esac
+"""
+
+
+def test_update_leaves_the_manager_itself_to_its_pin(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """pnpm 12 lists itself as outdated: its version is `packageManager`, set by the template."""
+    pnpm = tmp_path / "pnpm"
+    pnpm.write_text(FAKE_PNPM_OUTDATED_ITSELF)
+    pnpm.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+
+    update_node(tmp_path, allow_major=False)
+
+    assert (tmp_path / "added.txt").read_text().split() == ["--save-dev", "vitest@5.1.0"]
