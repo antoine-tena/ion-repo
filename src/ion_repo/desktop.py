@@ -67,6 +67,8 @@ def find_windows_browser(browser: str) -> str:
                 ["reg.exe", "query", f"{root_key}\\{exe_name}", "/ve"],
                 capture_output=True,
                 text=True,
+                # The console's code page, not UTF-8, on a localized Windows.
+                errors="replace",
                 check=False,
             )
         except FileNotFoundError:
@@ -81,6 +83,22 @@ def find_windows_browser(browser: str) -> str:
     if found := shutil.which(exe_name):
         return found
     raise KilnError(f"browser not found on Windows: {browser}")
+
+
+def _powershell_quoted(text: str) -> str:
+    """`text` as a PowerShell literal, which curly quotes would also close."""
+    return "'" + re.sub("(['\u2018\u2019\u201a\u201b])", r"\1\1", text) + "'"
+
+
+def _windows_browser_command(browser: str, target: str) -> list[str]:
+    exe = find_windows_browser(browser)
+    if "/WindowsApps/" not in exe:
+        return [exe, target]
+    # A Store package's executable is refused to WSL: Windows starts it by name.
+    name = _powershell_quoted(_windows_exe_name(browser))
+    quoted_target = '"' + target.replace('"', "%22") + '"'
+    start = f"Start-Process -FilePath {name} -ArgumentList {_powershell_quoted(quoted_target)}"
+    return ["powershell.exe", "-NoProfile", "-Command", start]
 
 
 def _launch(cmd: list[str], *, detach: bool = False, check: bool = True) -> None:
@@ -108,7 +126,7 @@ def open_target(target: str, *, browser: str | None = None, system: str | None =
     if resolved_system == "wsl":
         win_target = target if resolved_path is None else _wslpath("-w", str(resolved_path))
         if browser:
-            _launch([find_windows_browser(browser), win_target], detach=True)
+            _launch(_windows_browser_command(browser, win_target), detach=True)
             return
         if resolved_path is not None and resolved_path.is_dir():
             # explorer.exe exits with 1 even when it opens the folder.
