@@ -12,6 +12,8 @@ main_tree="$(dirname "$(git -C "$worktree" rev-parse --path-format=absolute --gi
 git -C "$main_tree" ls-files --others --ignored --exclude-standard -- '*.env' '*.env.*' '.env' '.env.*' '.vercel/*' '*/.vercel/*' \
   | { grep -vE '(^|/)node_modules/|\.(example|sample)$|^\.claude/worktrees/' || true; } \
   | while read -r f; do
+      # A repository nested in an ignored folder is listed as a directory, whatever the patterns.
+      [ -f "$main_tree/$f" ] || continue
       mkdir -p "$worktree/$(dirname "$f")"
       cp -p "$main_tree/$f" "$worktree/$f"
       case "$(basename "$f")" in

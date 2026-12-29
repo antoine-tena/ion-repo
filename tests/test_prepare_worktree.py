@@ -77,6 +77,25 @@ def test_worktree_shifts_copied_env_ports_by_worktree_offset(tmp_path: Path) -> 
     assert "TIMEOUT=3000" in copied
 
 
+def test_worktree_leaves_out_a_repository_nested_in_an_ignored_folder(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "develop")
+    (repo / ".gitignore").write_text("private/\n.env\n", encoding="utf-8")
+    _git(repo, "add", ".gitignore")
+    _git(repo, "commit", "-q", "-m", "init")
+    nested = repo / "private" / "clone"
+    nested.mkdir(parents=True)
+    _git(nested, "init", "-q")
+    (nested / ".env").write_text("KEY=nested\n", encoding="utf-8")
+    (repo / ".env").write_text("KEY=local\n", encoding="utf-8")
+
+    created = worktree.create_worktree(repo, "feat/nested")
+
+    assert (created / ".env").read_text(encoding="utf-8") == "KEY=local\n"
+    assert not (created / "private").exists()
+
+
 def test_worktree_attaches_a_branch_that_already_exists(tmp_path: Path) -> None:
     _git(tmp_path, "init", "-q", "-b", "develop")
     _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "init")
