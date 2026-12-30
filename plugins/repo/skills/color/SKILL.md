@@ -1,6 +1,7 @@
 ---
 name: color
 description: Change the color of the bar beside the person's messages in the chat, or of the gray one of a task or another session, or move the person's messages to the right. Use when the user wants other colors for their messages or the gray ones, theirs on the right, or from `/repo:look`.
+disable-model-invocation: true
 argument-hint: "[a color, by name or #rrggbb]"
 ---
 

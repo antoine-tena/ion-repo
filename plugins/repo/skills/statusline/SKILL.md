@@ -1,6 +1,7 @@
 ---
 name: statusline
 description: Change the look of the status line - its style, its colors, among them the chat's (the person's and Claude's) - each shown before it is chosen. Use when the user wants another status line, other colors for it, or from `/repo:look`.
+disable-model-invocation: true
 argument-hint: "[a style] [a palette]"
 ---
 
