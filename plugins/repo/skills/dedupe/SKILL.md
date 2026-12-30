@@ -1,6 +1,7 @@
 ---
 name: dedupe
 description: Merge a whole repo's duplicates - look (two buttons or cards alike), behavior (one job done two ways), logic (copied code) - on a plan the user approves. Use when asked to deduplicate, factor out, unify components, or says the same thing is done twice.
+disable-model-invocation: true
 argument-hint: "[back|front|all]"
 ---
 

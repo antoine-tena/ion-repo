@@ -1,6 +1,7 @@
 ---
 name: document
 description: Bring a whole repo's documentation up to date - README, repo map, stale or misleading comments - proven by an install from scratch that follows the README. Use when asked to update the docs or README, clean up comments, or says the docs no longer match the code.
+disable-model-invocation: true
 argument-hint: "[back|front|all]"
 ---
 
