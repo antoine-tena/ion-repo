@@ -1,6 +1,7 @@
 ---
 name: good-first-issues
 description: Keep a small stock of `good first issue` issues open on GitHub, drawn from the backlog for outside contributors; nothing posted without the user's yes. Use when the user asks for good first issues or to attract contributors, or when /repo:contribution has just merged a PR that closed one.
+disable-model-invocation: true
 argument-hint: "[target number | off]"
 ---
 

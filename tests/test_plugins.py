@@ -79,6 +79,25 @@ def test_each_skill_is_named_after_its_folder() -> None:
         assert re.search(r"^description: \S", front_matter, re.M), skill
 
 
+def manual_skills() -> set[str]:
+    """The `repo` skills only the person can start: Claude's Skill tool refuses them."""
+    return {
+        skill.parent.name
+        for skill in (ROOT / "plugins/repo/skills").glob("*/SKILL.md")
+        if "\ndisable-model-invocation: true\n" in skill.read_text().split("---")[1]
+    }
+
+
+def test_no_hook_nor_trigger_case_expects_claude_to_start_a_manual_skill() -> None:
+    hooks = "".join(path.read_text() for path in (ROOT / "plugins/repo/hooks").glob("*.py"))
+    asked = set(re.findall(r"skill `/repo:([a-z-]+)", hooks))
+    cases = (ROOT / "plugins/repo/evals").glob("*/prompt.md")
+    triggered = {
+        tag for case in cases for tag in re.findall(r"tags: \[trigger, ([a-z-]+)", case.read_text())
+    }
+    assert manual_skills() & (asked | triggered) == set()
+
+
 # Paths of the `base` plugin before kiln 0.4: sessions started before an update keep calling
 # them in the main tree, and a missing hook blocks every tool call.
 LEGACY_PATHS = (

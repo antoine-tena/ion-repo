@@ -8,7 +8,9 @@ is touched.
 
 Each part has its own skill, which holds how it is done: `/repo:color` (the bar beside their
 messages), `/repo:names` (the names above the messages), `/repo:statusline` (the status line's
-style and palette). This one asks all of them at once.
+style and palette). This one asks all of them at once. Those three are typed by the person only:
+read their steps in `${CLAUDE_PLUGIN_ROOT}/skills/<color|names|statusline>/SKILL.md` and follow
+them here, never through the Skill tool.
 
 1. Read the current state as those skills do: the theme and its `professionalBlue`
    (`/repo:color` step 1) and `person_side` in `~/.claude/chat-colors.json`, `~/.claude/chat-names.json` and `git config user.name`
@@ -27,7 +29,7 @@ style and palette). This one asks all of them at once.
    Any name, color or palette typed in "Other" is taken.
 3. Apply only what changed, each by its skill's own steps (`/repo:color` step 3,
    `/repo:names` step 3, `/repo:statusline` step 4). An answer that asks for more choices ("other
-   colors", "show me the styles") runs that skill with what is known so far.
+   colors", "show me the styles") follows that skill's file with what is known so far.
 4. `python3 "${CLAUDE_PLUGIN_ROOT}/hooks/reminders.py" yes look`: the start question comes back
    only when this skill offers something new.
 5. Say in one line what changed and where it shows: the bar at once, the names and the status

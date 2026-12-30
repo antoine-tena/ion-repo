@@ -7,6 +7,7 @@ releases a project crosses; `kiln version cut` drafts the entry of the release i
 entries before v0.4.0 quote kiln's former French names.
 
 ## Unreleased
+- Fifteen skills of the `repo` plugin run only when you type them (`/repo:tidy`, `/repo:split`, `/repo:color`…): their descriptions no longer weigh on every session.
 - Nuxt: `experimentalMinChunkSize` leaves `nuxt.config.ts`: Vite 8 refuses this Rollup option, which only made `nuxt typecheck` fail.
 - `ion repo dev` finds more of what a repo runs (workspaces, poe tasks, Laravel, .NET Aspire) and never starts a server twice.
 - Docs: short guides in `docs/`, from the first score to the updates, a page per theme of the Ion standard, and ion-repo compared with its neighbours.

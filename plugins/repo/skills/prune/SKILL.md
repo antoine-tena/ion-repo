@@ -1,6 +1,7 @@
 ---
 name: prune
 description: Remove a whole repo's dead code - unused files, exports, dependencies and routes - scripts first (`ion repo fix`), then what only judgment sees, on a plan the user approves. Use when asked to remove dead code, unused files or dependencies, or says nothing calls this.
+disable-model-invocation: true
 argument-hint: "[back|front|all]"
 ---
 

@@ -1,6 +1,7 @@
 ---
 name: tighten
 description: Tighten a whole repo's rigor - lint, strict typing, error handling, hard-coded constants and settings - beyond the Ion standard, on a plan the user approves. Use for "make the code stricter"; /repo:modernize closes the standard's gaps (`ion repo score --roadmap`), this starts where they end.
+disable-model-invocation: true
 argument-hint: "[back|front|all]"
 ---
 

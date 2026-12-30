@@ -1,6 +1,7 @@
 ---
 name: names
 description: Choose the names above the chat's messages - the person's, their Claude's, a task's or another session's - by default their git name, Claude and each one's own. Use when the user wants another name for themselves, Claude or a gray message in the chat, or from `/repo:look`.
+disable-model-invocation: true
 argument-hint: "[the person's name] [Claude's name]"
 ---
 

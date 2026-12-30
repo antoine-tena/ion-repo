@@ -1,6 +1,7 @@
 ---
 name: modernize
 description: Close the Ion standard's gaps that need judgment (type, test, fix) one by one from `ion repo score --roadmap`, proof by `--rule ID`, a commit per gap. Only the standard's: strictness beyond it is /repo:tighten. Use to modernize, raise the score or work the roadmap.
+disable-model-invocation: true
 argument-hint: "[RULE-ID]"
 ---
 
