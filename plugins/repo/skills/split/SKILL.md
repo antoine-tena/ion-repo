@@ -1,6 +1,7 @@
 ---
 name: split
 description: Split a whole repo's files and functions over the size limits (300 and 30 lines) by responsibility, behavior unchanged, on a plan the user approves. Use when asked to cut big files or long functions, enforce a max size, or says a file is too long.
+disable-model-invocation: true
 argument-hint: "[back|front|all]"
 ---
 

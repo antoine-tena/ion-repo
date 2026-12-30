@@ -1,6 +1,7 @@
 ---
 name: safeguard
 description: Put a safety net under a whole repo before refactoring - tests that pin what the code does today, main journeys first, no change to the code. Use when asked to add tests before touching old code, pin its behavior, or says refactoring without tests is risky.
+disable-model-invocation: true
 argument-hint: "[back|front|all]"
 ---
 

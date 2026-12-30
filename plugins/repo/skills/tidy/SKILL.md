@@ -1,6 +1,7 @@
 ---
 name: tidy
 description: Refactor a whole repo's structure and names (folders, files, modules, components), back or front, behavior unchanged, on a plan the user approves. Use when asked to tidy or reorganize the tree, rename files, or says the repo is badly organized.
+disable-model-invocation: true
 argument-hint: "[back|front|all]"
 ---
 
