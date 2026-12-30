@@ -1,6 +1,7 @@
 ---
 name: upstream-pr
 description: Prepare a PR for the maintainer of the repo the user forked, from a backlog ticket - a branch of their layout, a title and body written for them, shown first, opened only on the user's yes. Use to send a change, a fix or a ticket upstream.
+disable-model-invocation: true
 argument-hint: "[ticket ID, e.g. repo#T-95]"
 ---
 

@@ -1,6 +1,7 @@
 ---
 name: skill
 description: Write or sharpen a skill of an Ion tool's plugin - intent, SKILL.md in the right craft's plugin, one trigger case, docs; tested with `claude plugin eval` only on request. Use when the user wants a new skill, to fix one, or to check one fires and does its job.
+disable-model-invocation: true
 argument-hint: "[skill, or what it must do]"
 metadata:
   author: Anthropic (skill-creator), adapted for Ion
