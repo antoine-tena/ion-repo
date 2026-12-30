@@ -1,6 +1,7 @@
 ---
 name: resize
 description: Move a repo up or down ion-repo's sizes (tiny, small, medium, large) - what the new size brings or removes shown before the merge, the settings that go with it, ion repo set on a branch, merged. Use when the user asks to change a project's size, or it outgrew its size or is heavier than it needs.
+disable-model-invocation: true
 argument-hint: "[tiny|small|medium|large]"
 ---
 
